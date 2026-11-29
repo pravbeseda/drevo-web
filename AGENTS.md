@@ -145,9 +145,9 @@ Never reach across projects with a relative path — always the alias. Library e
 - `app-` — application components (`apps/client/`)
 - `ui-` — UI library components (`libs/ui/`)
 
-### Legacy backend (Yii1)
+### Backend (Yii1 and Symfony)
 
-Before creating an API service, look for its endpoint in `legacy-drevo-yii/protected/controllers/api/` and for an existing service in `app/services/` — every `/api` call goes to the Yii backend, and a duplicate service is the usual result of skipping that check. Working in the Yii1 app itself: [`docs/legacy-yii.md`](docs/legacy-yii.md).
+Before creating an API service, look for its endpoint and for an existing service in `app/services/` — a duplicate service is the usual result of skipping that check. `/api/v2/` goes to Symfony — the contract is `legacy-drevo-yii/symfony/openapi.json`, and the body comes without the `ApiResponse` envelope ([`docs/patterns.md`](docs/patterns.md)); every other `/api` call goes to Yii, `legacy-drevo-yii/yii/protected/controllers/api/`. Working in the Yii1 app itself: [`docs/legacy-yii.md`](docs/legacy-yii.md).
 
 ## Design principles
 

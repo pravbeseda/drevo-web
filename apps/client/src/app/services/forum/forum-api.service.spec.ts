@@ -279,14 +279,14 @@ describe('ForumApiService', () => {
     });
 
     describe('getUnreadCount', () => {
-        it('should GET /api/forum/unread-count and unwrap data', () => {
+        it('should GET /api/v2/forum/unread-count and return the body as is', () => {
             let result: ForumUnreadCountDto | undefined;
             spectator.service.getUnreadCount().subscribe(dto => (result = dto));
 
-            const req = httpController.expectOne('/api/forum/unread-count');
+            const req = httpController.expectOne('/api/v2/forum/unread-count');
             expect(req.request.method).toBe('GET');
             expect(req.request.withCredentials).toBe(true);
-            req.flush({ success: true, data: { unreadCount: 12 } });
+            req.flush({ unreadCount: 12 });
 
             expect(result).toEqual({ unreadCount: 12 });
         });
@@ -294,9 +294,12 @@ describe('ForumApiService', () => {
         it('should keep a failure of the background request away from the error toast', () => {
             spectator.service.getUnreadCount().subscribe({ error: () => undefined });
 
-            const req = httpController.expectOne('/api/forum/unread-count');
+            const req = httpController.expectOne('/api/v2/forum/unread-count');
             expect(req.request.context.get(SKIP_ERROR_NOTIFICATION)).toBe(true);
-            req.flush({ success: false }, { status: 500, statusText: 'Server Error' });
+            req.flush(
+                { type: 'https://drevo-info.ru/problems/login-unavailable', title: 'Login unavailable', status: 503 },
+                { status: 503, statusText: 'Service Unavailable', headers: { 'Retry-After': '5' } },
+            );
         });
     });
 });
