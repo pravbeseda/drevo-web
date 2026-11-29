@@ -53,6 +53,8 @@ export class ArticleService {
 }
 ```
 
+A `/api/v2/` endpoint is Symfony's and follows `legacy-drevo-yii/symfony/openapi.json`: the body of a 200 is the DTO itself, so the API service returns `http.get<Dto>(…)` with no `ApiResponse` and no unwrapping `map`, as `ForumApiService.getUnreadCount()` does. A failure is an RFC 9457 `application/problem+json`, told apart by its `type` URI. A 503 with `Retry-After` means Symfony could not ask Yii who the reader is — the reader is still signed in; only a 401 means a guest.
+
 ## Authentication & HTTP
 
 - **AuthInterceptor** — CSRF tokens (auto-added to POST/PUT/DELETE/PATCH), 401/403 handling

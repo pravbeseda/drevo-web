@@ -1007,9 +1007,9 @@ export async function mockHistoryCounts(
     await page.route('**/api/counts', route => route.fulfill({ json: apiSuccess(counts) }));
 }
 
-/** Mock GET /api/forum/unread-count — the total behind the forum badge in the sidebar */
+/** Mock GET /api/v2/forum/unread-count — the total behind the forum badge in the sidebar; v2 has no envelope */
 export async function mockForumUnreadCount(page: Page, unreadCount: number): Promise<void> {
-    await page.route('**/api/forum/unread-count', route => route.fulfill({ json: apiSuccess({ unreadCount }) }));
+    await page.route('**/api/v2/forum/unread-count', route => route.fulfill({ json: { unreadCount } }));
 }
 
 // ---------------------------------------------------------------------------
