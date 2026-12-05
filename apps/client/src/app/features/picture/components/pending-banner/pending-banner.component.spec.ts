@@ -73,6 +73,20 @@ describe('PendingBannerComponent', () => {
         expect(spectator.query('[data-testid="pending-banner-author"]')).toHaveText('Another User');
     });
 
+    // A red "reject" on a delete request reads as "delete", so both decisions stay neutral.
+    it('should render moderation buttons with the neutral accent', () => {
+        spectator = createComponent({
+            props: {
+                pending: { ...mockPending, pendingType: 'delete', user: 'Another User' },
+                currentUserName: 'Editor',
+                canModerate: true,
+            },
+        });
+
+        expect(spectator.query('[data-testid="pending-banner-approve"]')).toHaveClass('accent-secondary');
+        expect(spectator.query('[data-testid="pending-banner-reject"]')).toHaveClass('accent-secondary');
+    });
+
     it('should render title and image previews when pending contains them', () => {
         expect(spectator.query('[data-testid="pending-banner-new-title"]')).toHaveText('Новое описание');
         const preview = spectator.query('[data-testid="pending-banner-new-image"]') as HTMLImageElement;
