@@ -60,8 +60,8 @@
             </ui-button>
         } @else if (canModerate()) {
             <ui-button
-                variant="outlined"
-                accent="success"
+                variant="filled"
+                accent="primary"
                 testId="pending-banner-approve"
                 [disabled]="isBusy()"
                 (click)="emitAction('approve')"
@@ -70,7 +70,6 @@
             </ui-button>
             <ui-button
                 variant="outlined"
-                accent="danger"
                 testId="pending-banner-reject"
                 [disabled]="isBusy()"
                 (click)="emitAction('reject')"
