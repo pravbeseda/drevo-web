@@ -451,6 +451,14 @@ export class PictureDetailComponent {
         this._refreshPendingSubject.next();
     }
 
+    private afterPendingResolved(pendingAction: PendingAction): void {
+        if (pendingAction === 'cancel') {
+            this.reloadCurrentPage();
+            return;
+        }
+        void this.router.navigate(['/history/pictures']);
+    }
+
     private reloadCurrentPage(): void {
         const currentUrl = this.router.url;
         this.router
@@ -506,11 +514,7 @@ export class PictureDetailComponent {
                 next: () => {
                     this.notificationService.success(successMessage);
                     this.logger.info(logMessage, { pendingId: pending.id, pictureId: pending.pictureId });
-                    if (pendingAction === 'approve' && pending.pendingType === 'delete') {
-                        void this.router.navigate(['/pictures']);
-                        return;
-                    }
-                    this.reloadCurrentPage();
+                    this.afterPendingResolved(pendingAction);
                 },
                 error: (error: unknown) => {
                     if (error instanceof HttpErrorResponse && error.status === 404) {
@@ -519,11 +523,7 @@ export class PictureDetailComponent {
                                 ? 'Решение по этому предложению уже принято'
                                 : 'Решение по этому предложению уже принято, либо пользователь отменил предложение';
                         this.notificationService.info(notFoundMessage);
-                        if (pendingAction === 'approve' && pending.pendingType === 'delete') {
-                            void this.router.navigate(['/pictures']);
-                        } else {
-                            this.reloadCurrentPage();
-                        }
+                        this.afterPendingResolved(pendingAction);
                         this.logger.info('Pending action returned 404', {
                             pendingId: pending.id,
                             action: pendingAction,

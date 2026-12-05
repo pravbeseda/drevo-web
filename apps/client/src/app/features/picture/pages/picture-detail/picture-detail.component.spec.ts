@@ -987,9 +987,10 @@ describe('PictureDetailComponent', () => {
             expect(spectator.query('[data-testid="pending-banner-author"]')).toBeTruthy();
         });
 
-        it('should approve pending and reload page', () => {
+        it('should approve pending and open pictures history', () => {
             const notification = spectator.inject(NotificationService);
             const router = spectator.inject(Router);
+            jest.spyOn(router, 'navigate').mockResolvedValue(true);
             jest.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
 
             spectator.detectChanges();
@@ -997,12 +998,14 @@ describe('PictureDetailComponent', () => {
 
             expect(pictureService.approvePending).toHaveBeenCalledWith(1);
             expect(notification.success).toHaveBeenCalledWith('Изменение одобрено');
-            expect(router.navigateByUrl).toHaveBeenCalledWith('/', { skipLocationChange: true });
+            expect(router.navigate).toHaveBeenCalledWith(['/history/pictures']);
+            expect(router.navigateByUrl).not.toHaveBeenCalled();
         });
 
-        it('should reject pending and reload page', () => {
+        it('should reject pending and open pictures history', () => {
             const notification = spectator.inject(NotificationService);
             const router = spectator.inject(Router);
+            jest.spyOn(router, 'navigate').mockResolvedValue(true);
             jest.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
 
             spectator.detectChanges();
@@ -1010,85 +1013,11 @@ describe('PictureDetailComponent', () => {
 
             expect(pictureService.rejectPending).toHaveBeenCalledWith(1);
             expect(notification.success).toHaveBeenCalledWith('Изменение отклонено');
-            expect(router.navigateByUrl).toHaveBeenCalledWith('/', { skipLocationChange: true });
+            expect(router.navigate).toHaveBeenCalledWith(['/history/pictures']);
+            expect(router.navigateByUrl).not.toHaveBeenCalled();
         });
 
-        it('should show info notification on approve 404 and reload page', () => {
-            pictureService.approvePending.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
-            const notification = spectator.inject(NotificationService);
-            const router = spectator.inject(Router);
-            jest.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
-
-            spectator.detectChanges();
-            spectator.click('[data-testid="pending-banner-approve"]');
-
-            expect(notification.info).toHaveBeenCalledWith(
-                'Решение по этому предложению уже принято, либо пользователь отменил предложение',
-            );
-            expect(notification.error).not.toHaveBeenCalled();
-            expect(router.navigateByUrl).toHaveBeenCalledWith('/', { skipLocationChange: true });
-        });
-
-        it('should show info notification on reject 404 and reload page', () => {
-            pictureService.rejectPending.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
-            const notification = spectator.inject(NotificationService);
-            const router = spectator.inject(Router);
-            jest.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
-
-            spectator.detectChanges();
-            spectator.click('[data-testid="pending-banner-reject"]');
-
-            expect(notification.info).toHaveBeenCalledWith(
-                'Решение по этому предложению уже принято, либо пользователь отменил предложение',
-            );
-            expect(notification.error).not.toHaveBeenCalled();
-            expect(router.navigateByUrl).toHaveBeenCalledWith('/', { skipLocationChange: true });
-        });
-
-        it('should show error notification on approve generic error', () => {
-            pictureService.approvePending.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
-            const notification = spectator.inject(NotificationService);
-
-            spectator.detectChanges();
-            spectator.click('[data-testid="pending-banner-approve"]');
-
-            expect(notification.error).toHaveBeenCalledWith('Не удалось одобрить изменение');
-            expect(notification.info).not.toHaveBeenCalled();
-        });
-
-        it('should show error notification on reject generic error', () => {
-            pictureService.rejectPending.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
-            const notification = spectator.inject(NotificationService);
-
-            spectator.detectChanges();
-            spectator.click('[data-testid="pending-banner-reject"]');
-
-            expect(notification.error).toHaveBeenCalledWith('Не удалось отклонить изменение');
-            expect(notification.info).not.toHaveBeenCalled();
-        });
-
-        it('should reload page on reject delete pending 404 (not redirect)', () => {
-            pictureService.rejectPending.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
-            const notification = spectator.inject(NotificationService);
-            const router = spectator.inject(Router);
-            jest.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
-            jest.spyOn(router, 'navigate').mockResolvedValue(true);
-
-            spectator.component.runPendingAction(
-                createPending({ user: 'Другой пользователь', pendingType: 'delete' }),
-                'reject',
-            );
-
-            expect(notification.info).toHaveBeenCalledWith(
-                'Решение по этому предложению уже принято, либо пользователь отменил предложение',
-            );
-            expect(router.navigateByUrl).toHaveBeenCalledWith('/', { skipLocationChange: true });
-            expect(router.navigate).not.toHaveBeenCalled();
-        });
-
-        it('should navigate to pictures list on approve delete pending 404', () => {
-            pictureService.approvePending.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
-            const notification = spectator.inject(NotificationService);
+        it('should open pictures history on approve delete pending', () => {
             const router = spectator.inject(Router);
             jest.spyOn(router, 'navigate').mockResolvedValue(true);
 
@@ -1097,10 +1026,67 @@ describe('PictureDetailComponent', () => {
                 'approve',
             );
 
+            expect(router.navigate).toHaveBeenCalledWith(['/history/pictures']);
+        });
+
+        it('should show info notification on approve 404 and open pictures history', () => {
+            pictureService.approvePending.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+            const notification = spectator.inject(NotificationService);
+            const router = spectator.inject(Router);
+            jest.spyOn(router, 'navigate').mockResolvedValue(true);
+
+            spectator.detectChanges();
+            spectator.click('[data-testid="pending-banner-approve"]');
+
             expect(notification.info).toHaveBeenCalledWith(
                 'Решение по этому предложению уже принято, либо пользователь отменил предложение',
             );
-            expect(router.navigate).toHaveBeenCalledWith(['/pictures']);
+            expect(notification.error).not.toHaveBeenCalled();
+            expect(router.navigate).toHaveBeenCalledWith(['/history/pictures']);
+        });
+
+        it('should show info notification on reject 404 and open pictures history', () => {
+            pictureService.rejectPending.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+            const notification = spectator.inject(NotificationService);
+            const router = spectator.inject(Router);
+            jest.spyOn(router, 'navigate').mockResolvedValue(true);
+
+            spectator.detectChanges();
+            spectator.click('[data-testid="pending-banner-reject"]');
+
+            expect(notification.info).toHaveBeenCalledWith(
+                'Решение по этому предложению уже принято, либо пользователь отменил предложение',
+            );
+            expect(notification.error).not.toHaveBeenCalled();
+            expect(router.navigate).toHaveBeenCalledWith(['/history/pictures']);
+        });
+
+        it('should show error notification on approve generic error and stay on page', () => {
+            pictureService.approvePending.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+            const notification = spectator.inject(NotificationService);
+            const router = spectator.inject(Router);
+            jest.spyOn(router, 'navigate').mockResolvedValue(true);
+
+            spectator.detectChanges();
+            spectator.click('[data-testid="pending-banner-approve"]');
+
+            expect(notification.error).toHaveBeenCalledWith('Не удалось одобрить изменение');
+            expect(notification.info).not.toHaveBeenCalled();
+            expect(router.navigate).not.toHaveBeenCalled();
+        });
+
+        it('should show error notification on reject generic error and stay on page', () => {
+            pictureService.rejectPending.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+            const notification = spectator.inject(NotificationService);
+            const router = spectator.inject(Router);
+            jest.spyOn(router, 'navigate').mockResolvedValue(true);
+
+            spectator.detectChanges();
+            spectator.click('[data-testid="pending-banner-reject"]');
+
+            expect(notification.error).toHaveBeenCalledWith('Не удалось отклонить изменение');
+            expect(notification.info).not.toHaveBeenCalled();
+            expect(router.navigate).not.toHaveBeenCalled();
         });
     });
 
