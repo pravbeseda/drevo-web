@@ -14,6 +14,7 @@ import {
     mockPictureRejectPendingNotFound,
     mockPictureImages,
     mockPicturesEmpty,
+    mockPicturesPendingEmpty,
 } from '../../fixtures';
 import { getNotification, watchForNotification } from '../../helpers/notification';
 import { createPictureDto, createPicturePendingDto, mockUsers } from '../../mocks';
@@ -183,51 +184,6 @@ test.describe('Picture detail pending banners', () => {
 
         await expect(detail.pendingBanners).toHaveCount(0);
     });
-
-    test('removes foreign pending banner after moderator approval refresh', async ({ page }) => {
-        const pendingItem = createPicturePendingDto({
-            pp_id: 17,
-            pp_pic_id: PICTURE_ID,
-            pp_user: 'Другой пользователь',
-            pp_title: 'Ожидает одобрения',
-        });
-        let pendingRequestCount = 0;
-        let resolveRefreshedPending: (() => void) | undefined;
-        const refreshedPending = new Promise<void>(resolve => {
-            resolveRefreshedPending = resolve;
-        });
-
-        await mockAuthApi(page, mockUsers.moderator);
-        await bypassSsr(page, `**/pictures/${PICTURE_ID}`);
-        await mockPictureImages(page);
-        await mockPictureDetail(page, PICTURE_ID, PICTURE);
-        await mockPictureArticles(page, PICTURE_ID, []);
-        await page.route(`**/api/pictures/${PICTURE_ID}/pending`, route => {
-            const method = route.request().method();
-            if (method !== 'GET') return route.fallback();
-            pendingRequestCount += 1;
-            const items = pendingRequestCount === 1 ? [pendingItem] : [];
-            if (pendingRequestCount === 2) {
-                resolveRefreshedPending?.();
-            }
-            return route.fulfill({ json: { success: true, data: { items } } });
-        });
-        await mockPictureApprovePending(page, 17);
-        await mockPictureRejectPending(page, 17);
-
-        const detail = new PictureDetailPage(page);
-        await page.goto(`/pictures/${PICTURE_ID}`);
-        await detail.waitForReady();
-
-        await expect(detail.pendingBanners).toHaveCount(1);
-        await Promise.all([
-            refreshedPending,
-            page.waitForResponse(`**/api/pictures/pending/17/approve`),
-            detail.pendingApprove.click(),
-        ]);
-
-        await expect(detail.pendingBanners).toHaveCount(0);
-    });
 });
 
 test.describe('Pending banner labels and previews', () => {
@@ -322,53 +278,104 @@ test.describe('Pending banner labels and previews', () => {
     });
 });
 
-test.describe('Moderator approves delete pending', () => {
-    test('redirects to pictures list on approve delete', async ({ page }) => {
-        const PENDING_ID = 50;
-        const pendingItem = createPendingByType('delete', PENDING_ID, 'Другой пользователь');
+// The mocks and the button travel with the action so the test bodies stay branch-free.
+const MODERATOR_ACTIONS: readonly {
+    label: string;
+    successMessage: string;
+    mockSuccess: (page: Page, pendingId: number) => Promise<void>;
+    mockNotFound: (page: Page, pendingId: number) => Promise<void>;
+    button: (detail: PictureDetailPage) => Locator;
+}[] = [
+    {
+        label: 'принять',
+        successMessage: 'Изменение одобрено',
+        mockSuccess: mockPictureApprovePending,
+        mockNotFound: mockPictureApprovePendingNotFound,
+        button: detail => detail.pendingApprove,
+    },
+    {
+        label: 'отклонить',
+        successMessage: 'Изменение отклонено',
+        mockSuccess: mockPictureRejectPending,
+        mockNotFound: mockPictureRejectPendingNotFound,
+        button: detail => detail.pendingReject,
+    },
+];
 
-        await mockPictureApprovePending(page, PENDING_ID);
-        await mockPicturesEmpty(page);
+test.describe('Moderator resolves pending', () => {
+    for (const { type, label: typeLabel } of PENDING_TYPES) {
+        for (const { label: actionLabel, successMessage, mockSuccess, button } of MODERATOR_ACTIONS) {
+            test(`${typeLabel} — ${actionLabel}: opens pictures history`, async ({ page }) => {
+                const PENDING_ID = 50;
+                const pendingItem = createPendingByType(type, PENDING_ID, 'Другой пользователь');
 
-        const detail = await setupPageWithDynamicPending(page, [pendingItem], [], {
+                await mockSuccess(page, PENDING_ID);
+                await mockPicturesHistoryEmpty(page);
+
+                const detail = await setupPageWithDynamicPending(page, [pendingItem], [], {
+                    asModerator: true,
+                });
+                await expect(detail.pendingBanners).toHaveCount(1);
+
+                await button(detail).click();
+
+                const successNotification = getNotification(page, 'success');
+                await expect(successNotification).toContainText(successMessage);
+                await expect(page).toHaveURL('/history/pictures');
+            });
+        }
+    }
+
+    test('отклонить: stays on the picture while another foreign pending remains', async ({ page }) => {
+        const rejected = createPendingByType('edit_title', 60, 'Другой пользователь');
+        const remaining = createPendingByType('edit_title', 61, 'Третий пользователь');
+
+        await mockPictureRejectPending(page, 60);
+
+        const detail = await setupPageWithDynamicPending(page, [rejected, remaining], [remaining], {
             asModerator: true,
         });
+        await expect(detail.pendingBanners).toHaveCount(2);
+
+        await detail.pendingReject.first().click();
+
+        await expect(getNotification(page, 'success')).toContainText('Изменение отклонено');
         await expect(detail.pendingBanners).toHaveCount(1);
+        await expect(page).toHaveURL(`/pictures/${PICTURE_ID}`);
+    });
 
-        await detail.pendingApprove.click();
+    test('принять: opens pictures history even with another foreign pending, since approval clears them all', async ({
+        page,
+    }) => {
+        const approved = createPendingByType('edit_title', 60, 'Другой пользователь');
+        const sibling = createPendingByType('edit_title', 61, 'Третий пользователь');
 
-        const successNotification = getNotification(page, 'success');
-        await expect(successNotification).toContainText('Изменение одобрено');
-        await expect(page).toHaveURL('/pictures');
+        await mockPictureApprovePending(page, 60);
+        await mockPicturesHistoryEmpty(page);
+
+        const detail = await setupPageWithDynamicPending(page, [approved, sibling], [], {
+            asModerator: true,
+        });
+        await expect(detail.pendingBanners).toHaveCount(2);
+
+        await detail.pendingApprove.first().click();
+
+        await expect(getNotification(page, 'success')).toContainText('Изменение одобрено');
+        await expect(page).toHaveURL('/history/pictures');
     });
 });
 
 test.describe('Moderator pending action returns 404', () => {
-    // The mock and the button travel with the action so the test body stays branch-free.
-    const MODERATOR_ACTIONS: readonly {
-        label: string;
-        mockNotFound: (page: Page, pendingId: number) => Promise<void>;
-        button: (detail: PictureDetailPage) => Locator;
-    }[] = [
-        {
-            label: 'принять',
-            mockNotFound: mockPictureApprovePendingNotFound,
-            button: detail => detail.pendingApprove,
-        },
-        {
-            label: 'отклонить',
-            mockNotFound: mockPictureRejectPendingNotFound,
-            button: detail => detail.pendingReject,
-        },
-    ];
-
     for (const { type, label: typeLabel } of PENDING_TYPES) {
         for (const { label: actionLabel, mockNotFound, button } of MODERATOR_ACTIONS) {
-            test(`${typeLabel} — ${actionLabel}: shows info notification on 404`, async ({ page }) => {
+            test(`${typeLabel} — ${actionLabel}: shows info notification on 404 and opens pictures history`, async ({
+                page,
+            }) => {
                 const PENDING_ID = 100;
                 const pendingItem = createPendingByType(type, PENDING_ID, 'Другой пользователь');
 
                 await mockNotFound(page, PENDING_ID);
+                await mockPicturesHistoryEmpty(page);
 
                 const detail = await setupPageWithDynamicPending(page, [pendingItem], [], {
                     asModerator: true,
@@ -384,7 +391,7 @@ test.describe('Moderator pending action returns 404', () => {
                 );
                 expect(await didErrorAppear()).toBe(false);
 
-                await expect(detail.pendingBanners).toHaveCount(0);
+                await expect(page).toHaveURL('/history/pictures');
             });
         }
     }
@@ -449,6 +456,11 @@ async function setupPageWithDynamicPending(
     await page.goto(`/pictures/${PICTURE_ID}`);
     await detail.waitForReady();
     return detail;
+}
+
+async function mockPicturesHistoryEmpty(page: Page): Promise<void> {
+    await mockPicturesPendingEmpty(page);
+    await mockPicturesEmpty(page);
 }
 
 function createPendingByType(type: PicturePendingType, ppId: number, user: string): PicturePendingDto {
