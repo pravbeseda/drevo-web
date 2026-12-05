@@ -42,7 +42,7 @@
         "prepare": "husky"
     },
     "private": true,
-    "packageManager": "pnpm@12.22.0",
+    "packageManager": "pnpm@12.24.0",
     "engines": {
         "node": ">=26.0.0"
     },
@@ -109,10 +109,10 @@
         "@types/diff-match-patch": "^1.0.36",
         "@types/express": "^5.0.6",
         "@types/jest": "^30.0.0",
-        "@types/node": "26.6.6",
+        "@types/node": "26.6.11",
         "angular-eslint": "22.8.0",
         "eslint": "^10.0.0",
-        "eslint-config-prettier": "10.1.8",
+        "eslint-config-prettier": "10.1.9",
         "eslint-plugin-import-x": "^4.17.1",
         "eslint-plugin-no-null": "^1.0.2",
         "eslint-plugin-playwright": "^2.11.0",
