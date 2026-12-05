@@ -451,8 +451,13 @@ export class PictureDetailComponent {
         this._refreshPendingSubject.next();
     }
 
-    private afterPendingResolved(pendingAction: PendingAction): void {
-        if (pendingAction === 'cancel') {
+    private afterPendingResolved(resolved: PicturePending, pendingAction: PendingAction): void {
+        const approvesDeletion = pendingAction === 'approve' && resolved.pendingType === 'delete';
+        // shortcut: the list may be stale under concurrent moderation; refetch it if that becomes common
+        const hasMoreToModerate = this.pendingChanges().some(
+            pending => pending.id !== resolved.id && pending.user !== this.currentUserName(),
+        );
+        if (pendingAction === 'cancel' || (hasMoreToModerate && !approvesDeletion)) {
             this.reloadCurrentPage();
             return;
         }
@@ -514,7 +519,7 @@ export class PictureDetailComponent {
                 next: () => {
                     this.notificationService.success(successMessage);
                     this.logger.info(logMessage, { pendingId: pending.id, pictureId: pending.pictureId });
-                    this.afterPendingResolved(pendingAction);
+                    this.afterPendingResolved(pending, pendingAction);
                 },
                 error: (error: unknown) => {
                     if (error instanceof HttpErrorResponse && error.status === 404) {
@@ -523,7 +528,7 @@ export class PictureDetailComponent {
                                 ? 'Решение по этому предложению уже принято'
                                 : 'Решение по этому предложению уже принято, либо пользователь отменил предложение';
                         this.notificationService.info(notFoundMessage);
-                        this.afterPendingResolved(pendingAction);
+                        this.afterPendingResolved(pending, pendingAction);
                         this.logger.info('Pending action returned 404', {
                             pendingId: pending.id,
                             action: pendingAction,

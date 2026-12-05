@@ -1029,6 +1029,73 @@ describe('PictureDetailComponent', () => {
             expect(router.navigate).toHaveBeenCalledWith(['/history/pictures']);
         });
 
+        describe('when the picture has more than one pending', () => {
+            const resolved = createPending({ id: 1, user: 'Другой пользователь' });
+
+            function setUpRouter(): Router {
+                const router = spectator.inject(Router);
+                jest.spyOn(router, 'navigate').mockResolvedValue(true);
+                jest.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+                return router;
+            }
+
+            it('should reload page after approve while another foreign pending remains', () => {
+                pictureService.getPicturePending.mockReturnValueOnce(
+                    of([resolved, createPending({ id: 2, user: 'Третий пользователь' })]),
+                );
+                const router = setUpRouter();
+
+                spectator.detectChanges();
+                spectator.component.runPendingAction(resolved, 'approve');
+
+                expect(router.navigateByUrl).toHaveBeenCalledWith('/', { skipLocationChange: true });
+                expect(router.navigate).not.toHaveBeenCalled();
+            });
+
+            it('should reload page after reject 404 while another foreign pending remains', () => {
+                pictureService.rejectPending.mockReturnValueOnce(
+                    throwError(() => new HttpErrorResponse({ status: 404 })),
+                );
+                pictureService.getPicturePending.mockReturnValueOnce(
+                    of([resolved, createPending({ id: 2, user: 'Третий пользователь' })]),
+                );
+                const router = setUpRouter();
+
+                spectator.detectChanges();
+                spectator.component.runPendingAction(resolved, 'reject');
+
+                expect(router.navigateByUrl).toHaveBeenCalledWith('/', { skipLocationChange: true });
+                expect(router.navigate).not.toHaveBeenCalled();
+            });
+
+            it('should open pictures history when only the moderator own pending remains', () => {
+                pictureService.getPicturePending.mockReturnValueOnce(
+                    of([resolved, createPending({ id: 2, user: moderatorUser.name })]),
+                );
+                const router = setUpRouter();
+
+                spectator.detectChanges();
+                spectator.component.runPendingAction(resolved, 'approve');
+
+                expect(router.navigate).toHaveBeenCalledWith(['/history/pictures']);
+                expect(router.navigateByUrl).not.toHaveBeenCalled();
+            });
+
+            it('should open pictures history after approving a delete even if other pending remains', () => {
+                const deletion = createPending({ id: 1, user: 'Другой пользователь', pendingType: 'delete' });
+                pictureService.getPicturePending.mockReturnValueOnce(
+                    of([deletion, createPending({ id: 2, user: 'Третий пользователь' })]),
+                );
+                const router = setUpRouter();
+
+                spectator.detectChanges();
+                spectator.component.runPendingAction(deletion, 'approve');
+
+                expect(router.navigate).toHaveBeenCalledWith(['/history/pictures']);
+                expect(router.navigateByUrl).not.toHaveBeenCalled();
+            });
+        });
+
         it('should show info notification on approve 404 and open pictures history', () => {
             pictureService.approvePending.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
             const notification = spectator.inject(NotificationService);

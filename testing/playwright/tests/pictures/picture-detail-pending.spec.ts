@@ -325,6 +325,27 @@ test.describe('Moderator resolves pending', () => {
             });
         }
     }
+
+    for (const { label: actionLabel, successMessage, mockSuccess, button } of MODERATOR_ACTIONS) {
+        test(`${actionLabel}: stays on the picture while another foreign pending remains`, async ({ page }) => {
+            const resolved = createPendingByType('edit_title', 60, 'Другой пользователь');
+            const remaining = createPendingByType('edit_title', 61, 'Третий пользователь');
+
+            await mockSuccess(page, 60);
+
+            const detail = await setupPageWithDynamicPending(page, [resolved, remaining], [remaining], {
+                asModerator: true,
+            });
+            await expect(detail.pendingBanners).toHaveCount(2);
+
+            await button(detail).first().click();
+
+            const successNotification = getNotification(page, 'success');
+            await expect(successNotification).toContainText(successMessage);
+            await expect(detail.pendingBanners).toHaveCount(1);
+            await expect(page).toHaveURL(`/pictures/${PICTURE_ID}`);
+        });
+    }
 });
 
 test.describe('Moderator pending action returns 404', () => {
