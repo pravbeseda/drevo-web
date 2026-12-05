@@ -452,15 +452,21 @@ export class PictureDetailComponent {
     }
 
     private afterPendingResolved(resolved: PicturePending, pendingAction: PendingAction): void {
-        const approvesDeletion = pendingAction === 'approve' && resolved.pendingType === 'delete';
+        // The backend's approval deletes every pending of the picture, so only a rejection can leave work here.
         // shortcut: the list may be stale under concurrent moderation; refetch it if that becomes common
-        const hasMoreToModerate = this.pendingChanges().some(
-            pending => pending.id !== resolved.id && pending.user !== this.currentUserName(),
-        );
-        if (pendingAction === 'cancel' || (hasMoreToModerate && !approvesDeletion)) {
+        const hasMoreToModerate =
+            pendingAction === 'reject' &&
+            this.pendingChanges().some(
+                pending => pending.id !== resolved.id && pending.user !== this.currentUserName(),
+            );
+        if (pendingAction === 'cancel' || hasMoreToModerate) {
             this.reloadCurrentPage();
             return;
         }
+        this.openPicturesHistory();
+    }
+
+    private openPicturesHistory(): void {
         void this.router.navigate(['/history/pictures']);
     }
 
@@ -528,7 +534,12 @@ export class PictureDetailComponent {
                                 ? 'Решение по этому предложению уже принято'
                                 : 'Решение по этому предложению уже принято, либо пользователь отменил предложение';
                         this.notificationService.info(notFoundMessage);
-                        this.afterPendingResolved(pending, pendingAction);
+                        // After a 404 the loaded list is stale, so the fresh queue shows what is left.
+                        if (pendingAction === 'cancel') {
+                            this.reloadCurrentPage();
+                        } else {
+                            this.openPicturesHistory();
+                        }
                         this.logger.info('Pending action returned 404', {
                             pendingId: pending.id,
                             action: pendingAction,

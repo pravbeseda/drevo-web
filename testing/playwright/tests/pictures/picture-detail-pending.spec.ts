@@ -326,26 +326,43 @@ test.describe('Moderator resolves pending', () => {
         }
     }
 
-    for (const { label: actionLabel, successMessage, mockSuccess, button } of MODERATOR_ACTIONS) {
-        test(`${actionLabel}: stays on the picture while another foreign pending remains`, async ({ page }) => {
-            const resolved = createPendingByType('edit_title', 60, 'Другой пользователь');
-            const remaining = createPendingByType('edit_title', 61, 'Третий пользователь');
+    test('отклонить: stays on the picture while another foreign pending remains', async ({ page }) => {
+        const rejected = createPendingByType('edit_title', 60, 'Другой пользователь');
+        const remaining = createPendingByType('edit_title', 61, 'Третий пользователь');
 
-            await mockSuccess(page, 60);
+        await mockPictureRejectPending(page, 60);
 
-            const detail = await setupPageWithDynamicPending(page, [resolved, remaining], [remaining], {
-                asModerator: true,
-            });
-            await expect(detail.pendingBanners).toHaveCount(2);
-
-            await button(detail).first().click();
-
-            const successNotification = getNotification(page, 'success');
-            await expect(successNotification).toContainText(successMessage);
-            await expect(detail.pendingBanners).toHaveCount(1);
-            await expect(page).toHaveURL(`/pictures/${PICTURE_ID}`);
+        const detail = await setupPageWithDynamicPending(page, [rejected, remaining], [remaining], {
+            asModerator: true,
         });
-    }
+        await expect(detail.pendingBanners).toHaveCount(2);
+
+        await detail.pendingReject.first().click();
+
+        await expect(getNotification(page, 'success')).toContainText('Изменение отклонено');
+        await expect(detail.pendingBanners).toHaveCount(1);
+        await expect(page).toHaveURL(`/pictures/${PICTURE_ID}`);
+    });
+
+    test('принять: opens pictures history even with another foreign pending, since approval clears them all', async ({
+        page,
+    }) => {
+        const approved = createPendingByType('edit_title', 60, 'Другой пользователь');
+        const sibling = createPendingByType('edit_title', 61, 'Третий пользователь');
+
+        await mockPictureApprovePending(page, 60);
+        await mockPicturesHistoryEmpty(page);
+
+        const detail = await setupPageWithDynamicPending(page, [approved, sibling], [], {
+            asModerator: true,
+        });
+        await expect(detail.pendingBanners).toHaveCount(2);
+
+        await detail.pendingApprove.first().click();
+
+        await expect(getNotification(page, 'success')).toContainText('Изменение одобрено');
+        await expect(page).toHaveURL('/history/pictures');
+    });
 });
 
 test.describe('Moderator pending action returns 404', () => {

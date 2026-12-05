@@ -1039,39 +1039,10 @@ describe('PictureDetailComponent', () => {
                 return router;
             }
 
-            it('should reload page after approve while another foreign pending remains', () => {
-                pictureService.getPicturePending.mockReturnValueOnce(
-                    of([resolved, createPending({ id: 2, user: 'Третий пользователь' })]),
-                );
-                const router = setUpRouter();
+            const another = createPending({ id: 2, user: 'Третий пользователь' });
 
-                spectator.detectChanges();
-                spectator.component.runPendingAction(resolved, 'approve');
-
-                expect(router.navigateByUrl).toHaveBeenCalledWith('/', { skipLocationChange: true });
-                expect(router.navigate).not.toHaveBeenCalled();
-            });
-
-            it('should reload page after reject 404 while another foreign pending remains', () => {
-                pictureService.rejectPending.mockReturnValueOnce(
-                    throwError(() => new HttpErrorResponse({ status: 404 })),
-                );
-                pictureService.getPicturePending.mockReturnValueOnce(
-                    of([resolved, createPending({ id: 2, user: 'Третий пользователь' })]),
-                );
-                const router = setUpRouter();
-
-                spectator.detectChanges();
-                spectator.component.runPendingAction(resolved, 'reject');
-
-                expect(router.navigateByUrl).toHaveBeenCalledWith('/', { skipLocationChange: true });
-                expect(router.navigate).not.toHaveBeenCalled();
-            });
-
-            it('should open pictures history when only the moderator own pending remains', () => {
-                pictureService.getPicturePending.mockReturnValueOnce(
-                    of([resolved, createPending({ id: 2, user: moderatorUser.name })]),
-                );
+            it('should open pictures history after approve, since approval clears every pending', () => {
+                pictureService.getPicturePending.mockReturnValueOnce(of([resolved, another]));
                 const router = setUpRouter();
 
                 spectator.detectChanges();
@@ -1081,15 +1052,39 @@ describe('PictureDetailComponent', () => {
                 expect(router.navigateByUrl).not.toHaveBeenCalled();
             });
 
-            it('should open pictures history after approving a delete even if other pending remains', () => {
-                const deletion = createPending({ id: 1, user: 'Другой пользователь', pendingType: 'delete' });
+            it('should reload page after reject while another foreign pending remains', () => {
+                pictureService.getPicturePending.mockReturnValueOnce(of([resolved, another]));
+                const router = setUpRouter();
+
+                spectator.detectChanges();
+                spectator.component.runPendingAction(resolved, 'reject');
+
+                expect(router.navigateByUrl).toHaveBeenCalledWith('/', { skipLocationChange: true });
+                expect(router.navigate).not.toHaveBeenCalled();
+            });
+
+            it('should open pictures history after reject 404 even with another foreign pending loaded', () => {
+                pictureService.rejectPending.mockReturnValueOnce(
+                    throwError(() => new HttpErrorResponse({ status: 404 })),
+                );
+                pictureService.getPicturePending.mockReturnValueOnce(of([resolved, another]));
+                const router = setUpRouter();
+
+                spectator.detectChanges();
+                spectator.component.runPendingAction(resolved, 'reject');
+
+                expect(router.navigate).toHaveBeenCalledWith(['/history/pictures']);
+                expect(router.navigateByUrl).not.toHaveBeenCalled();
+            });
+
+            it('should open pictures history after reject when only the moderator own pending remains', () => {
                 pictureService.getPicturePending.mockReturnValueOnce(
-                    of([deletion, createPending({ id: 2, user: 'Третий пользователь' })]),
+                    of([resolved, createPending({ id: 2, user: moderatorUser.name })]),
                 );
                 const router = setUpRouter();
 
                 spectator.detectChanges();
-                spectator.component.runPendingAction(deletion, 'approve');
+                spectator.component.runPendingAction(resolved, 'reject');
 
                 expect(router.navigate).toHaveBeenCalledWith(['/history/pictures']);
                 expect(router.navigateByUrl).not.toHaveBeenCalled();
