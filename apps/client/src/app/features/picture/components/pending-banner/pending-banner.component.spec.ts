@@ -68,7 +68,7 @@ describe('PendingBannerComponent', () => {
             },
         });
 
-        expect(spectator.query('[data-testid="pending-banner-approve"]')).toBeTruthy();
+        expect(spectator.query('[data-testid="pending-banner-approve"]')).toHaveExactTrimmedText('OK');
         expect(spectator.query('[data-testid="pending-banner-reject"]')).toBeTruthy();
         expect(spectator.query('[data-testid="pending-banner-author"]')).toHaveText('Another User');
     });
