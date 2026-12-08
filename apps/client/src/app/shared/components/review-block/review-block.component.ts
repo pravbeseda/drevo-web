@@ -274,6 +274,17 @@ export class ReviewBlockComponent {
             )
             .subscribe(reviews => this._reviews.set(reviews));
 
+        // The same version can be open in the moderation sheet and on the page under it.
+        this.reviewService.reviewsChanged$
+            .pipe(
+                filter(change => change.type === this.type() && change.versionId === this.versionId()),
+                takeUntilDestroyed(this.destroyRef),
+            )
+            .subscribe(change => {
+                this._loadFailed.set(false);
+                this._reviews.set(change.reviews);
+            });
+
         // Keep the form in sync with the saved vote when reviews (re)load, but
         // never clobber unsaved edits in progress.
         effect(() => {

@@ -1,9 +1,9 @@
 import { AuthService } from '../../../services/auth/auth.service';
-import { ReviewService } from '../../../services/reviews/review.service';
+import { ReviewService, ReviewsChange } from '../../../services/reviews/review.service';
 import { Provider } from '@angular/core';
 import { Review, User } from '@drevo-web/shared';
 import { ConfirmationService } from '@drevo-web/ui/confirmation';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject, Subject, of } from 'rxjs';
 
 /**
  * Test doubles for the services <app-review-block> injects at construction.
@@ -17,6 +17,7 @@ export interface ReviewBlockStubs {
     readonly getReviews: jest.Mock;
     readonly setReview: jest.Mock;
     readonly deleteReview: jest.Mock;
+    readonly reviewsChangedSubject: Subject<ReviewsChange>;
     readonly confirmOpen: jest.Mock;
     readonly providers: Provider[];
 }
@@ -27,6 +28,7 @@ export function createReviewBlockStubs(): ReviewBlockStubs {
     const getReviews = jest.fn().mockReturnValue(of<readonly Review[]>([]));
     const setReview = jest.fn().mockReturnValue(of<readonly Review[]>([]));
     const deleteReview = jest.fn().mockReturnValue(of<readonly Review[]>([]));
+    const reviewsChangedSubject = new Subject<ReviewsChange>();
     const confirmOpen = jest.fn().mockReturnValue(of('cancel'));
 
     return {
@@ -34,10 +36,14 @@ export function createReviewBlockStubs(): ReviewBlockStubs {
         getReviews,
         setReview,
         deleteReview,
+        reviewsChangedSubject,
         confirmOpen,
         providers: [
             { provide: AuthService, useValue: { user$ } },
-            { provide: ReviewService, useValue: { getReviews, setReview, deleteReview } },
+            {
+                provide: ReviewService,
+                useValue: { getReviews, setReview, deleteReview, reviewsChanged$: reviewsChangedSubject },
+            },
             { provide: ConfirmationService, useValue: { open: confirmOpen } },
         ],
     };

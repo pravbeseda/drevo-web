@@ -2,7 +2,7 @@ import { ArticleHistoryService, buildDisplayItems } from './article-history.serv
 import { ArticleService } from '../../../services/articles/article.service';
 import { AuthService } from '../../../services/auth/auth.service';
 import { InworkService } from '../../../services/inwork/inwork.service';
-import { ReviewService } from '../../../services/reviews/review.service';
+import { ReviewService, ReviewsChange } from '../../../services/reviews/review.service';
 import { mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
 import { LoggerService, NotificationService, StorageService } from '@drevo-web/core';
 import {
@@ -16,7 +16,7 @@ import {
     User,
 } from '@drevo-web/shared';
 import { createMockUser, expectObjectLike } from '@drevo-web/shared/testing';
-import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
+import { createServiceFactory, mockProvider, SpectatorService } from '@ngneat/spectator/jest';
 import { signal } from '@angular/core';
 import { BehaviorSubject, NEVER, of, Subject, throwError } from 'rxjs';
 
@@ -125,12 +125,14 @@ describe('ArticleHistoryService', () => {
     let storageService: jest.Mocked<StorageService>;
     let reviewService: jest.Mocked<ReviewService>;
     let userSubject: BehaviorSubject<User | undefined>;
+    const reviewsChangedSubject = new Subject<ReviewsChange>();
 
     const createService = createServiceFactory({
         service: ArticleHistoryService,
-        mocks: [ArticleService, InworkService, NotificationService, StorageService, ReviewService],
+        mocks: [ArticleService, InworkService, NotificationService, StorageService],
         providers: [
             mockLoggerProvider(),
+            mockProvider(ReviewService, { reviewsChanged$: reviewsChangedSubject }),
             {
                 provide: AuthService,
                 useFactory: () => {
@@ -1185,6 +1187,50 @@ describe('ArticleHistoryService', () => {
 
             const summary = spectator.service.reviewSummaries().get(1);
             expect(summary?.voters).toEqual({ [ReviewStatus.Approve]: ['Анна'] });
+        });
+
+        describe('when the reviews of a version change', () => {
+            beforeEach(() => {
+                const items = [createMockHistoryItem({ versionId: 1 })];
+                articleService.getArticlesHistory.mockReturnValue(of(createMockResponse(items, 1)));
+                reviewService.getSummary.mockReturnValue(
+                    of([createSummary({ versionId: 1, voters: { [ReviewStatus.Disagree]: ['Борис'] } })]),
+                );
+                spectator.service.init();
+                reviewService.getSummary.mockClear();
+            });
+
+            it('reloads the summary of that version', () => {
+                const fresh = createSummary({ versionId: 1, voters: { [ReviewStatus.Approve]: ['Анна'] } });
+                reviewService.getSummary.mockReturnValue(of([fresh]));
+
+                reviewsChangedSubject.next({ type: 'article', versionId: 1, reviews: [] });
+
+                expect(reviewService.getSummary).toHaveBeenCalledWith('article', [1]);
+                expect(spectator.service.reviewSummaries().get(1)).toEqual(fresh);
+            });
+
+            it('drops the summary of a version the answer leaves out, which has nothing left to show', () => {
+                reviewService.getSummary.mockReturnValue(of([]));
+
+                reviewsChangedSubject.next({ type: 'article', versionId: 1, reviews: [] });
+
+                expect(spectator.service.reviewSummaries().has(1)).toBe(false);
+            });
+
+            it('keeps the summary when the reload fails', () => {
+                reviewService.getSummary.mockReturnValue(throwError(() => new Error('offline')));
+
+                reviewsChangedSubject.next({ type: 'article', versionId: 1, reviews: [] });
+
+                expect(spectator.service.reviewSummaries().has(1)).toBe(true);
+            });
+
+            it('ignores a news version while the list shows articles', () => {
+                reviewsChangedSubject.next({ type: 'news', versionId: 1, reviews: [] });
+
+                expect(reviewService.getSummary).not.toHaveBeenCalled();
+            });
         });
 
         it('degrades to no badges when the summary request fails', () => {
