@@ -28,17 +28,12 @@
         class="diff-page-meta"
         data-testid="diff-meta"
     >
-        <span class="diff-page-meta-versions">
-            <app-version-label
-                [version]="pairs.previous"
-                [kind]="kind()"
-            />
-            <span class="version-arrow">&rarr;</span>
-            <app-version-label
-                [version]="pairs.current"
-                [kind]="kind()"
-            />
-        </span>
+        <app-version-pair
+            class="diff-page-meta-versions"
+            [previous]="pairs.previous"
+            [current]="pairs.current"
+            [kind]="kind()"
+        />
         @if (pairs.current.info) {
             <span class="diff-page-meta-comment">
                 {{ pairs.current.info }}

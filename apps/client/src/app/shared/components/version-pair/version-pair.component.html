@@ -1,0 +1,21 @@
+@for (item of versions(); track item.version.versionId) {
+    @if (!$first) {
+        <span
+            class="version-pair-arrow"
+            data-testid="version-pair-arrow"
+        >
+            &rarr;
+        </span>
+    }
+    <span class="version-pair-version">
+        <ui-status-icon [status]="item.version.approved" />
+        <a
+            class="version-pair-link"
+            data-testid="version-pair-link"
+            [routerLink]="item.link"
+            [target]="target()"
+        >
+            {{ item.version.date | formatDate }}
+        </a>
+    </span>
+}

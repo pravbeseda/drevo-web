@@ -1,9 +1,11 @@
 import { Locator, Page } from '@playwright/test';
-import { test, expect, mockAuthApi, mockVersionPairs, bypassSsr } from '../../fixtures';
+import { test, expect, mockAuthApi, mockReviewSet, mockReviewsList, mockVersionPairs, bypassSsr } from '../../fixtures';
 import { mockUsers } from '../../mocks';
 import { createVersionPairsResponse } from '../../mocks/articles';
 import { DiffPage } from '../../pages/diff.page';
 import { ModerationSheetPage } from '../../pages/moderation-sheet.page';
+import { ReviewBlockPage } from '../../pages/review-block.page';
+import { ApprovalStatus, ReviewDto, ReviewStatus, User, VersionForDiffDto } from '@drevo-web/shared';
 
 const VERSION = 200;
 const FILLER = Array.from({ length: 8 }, (_, i) => `Неизменная строка ${i + 1}.`).join('\n');
@@ -61,10 +63,44 @@ function contentBottom(locator: Locator): Promise<number> {
     );
 }
 
-async function top(locator: Locator): Promise<number> {
+interface Box {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+}
+
+async function boxOf(locator: Locator): Promise<Box> {
     const box = await locator.boundingBox();
     expect(box).not.toBeNull();
-    return box?.y ?? 0;
+    return box ?? { x: 0, y: 0, width: 0, height: 0 };
+}
+
+async function top(locator: Locator): Promise<number> {
+    return (await boxOf(locator)).y;
+}
+
+/** Opens the diff of the version and the moderation sheet over it. */
+async function openSheet(
+    page: Page,
+    user: User = mockUsers.moderator,
+    current: Partial<VersionForDiffDto> = {},
+): Promise<{ diff: DiffPage; sheet: ModerationSheetPage }> {
+    await bypassSsr(page, '**/history/articles/diff/**');
+    await mockAuthApi(page, user);
+    await mockVersionPairs(
+        page,
+        VERSION,
+        createVersionPairsResponse({ content: CURRENT, ...current }, { content: PREVIOUS }),
+    );
+    const diff = new DiffPage(page);
+    const sheet = new ModerationSheetPage(page);
+    await page.goto(`/history/articles/diff/${VERSION}`);
+    await diff.waitForReady();
+    await diff.openMobileMenu();
+    await diff.moderationAction.click();
+    await sheet.waitForReady();
+    return { diff, sheet };
 }
 
 test.describe('Moderation sheet', () => {
@@ -72,20 +108,32 @@ test.describe('Moderation sheet', () => {
     let sheet: ModerationSheetPage;
 
     test.beforeEach(async ({ authenticatedPage: page }) => {
-        await bypassSsr(page, '**/history/articles/diff/**');
-        await mockAuthApi(page, mockUsers.moderator);
-        await mockVersionPairs(page, VERSION, createVersionPairsResponse({ content: CURRENT }, { content: PREVIOUS }));
-        diff = new DiffPage(page);
-        sheet = new ModerationSheetPage(page);
-        await page.goto(`/history/articles/diff/${VERSION}`);
-        await diff.waitForReady();
-        await diff.openMobileMenu();
-        await diff.moderationAction.click();
-        await sheet.waitForReady();
+        ({ diff, sheet } = await openSheet(page));
     });
 
     test.describe('on a wide screen', () => {
-        test.use({ viewport: { width: 1440, height: 900 } });
+        const viewport = { width: 1440, height: 900 };
+        test.use({ viewport });
+
+        test('covers the whole screen', async () => {
+            // The dialog scales in, so its edges reach the screen's only once the animation ends.
+            await expect(async () => {
+                const head = await boxOf(sheet.head);
+                const decision = await boxOf(sheet.decisionPane);
+
+                expect(head).toMatchObject({ x: 0, y: 0, width: viewport.width });
+                expect(decision.x + decision.width).toBe(viewport.width);
+                expect(decision.y + decision.height).toBe(viewport.height);
+            }).toPass();
+        });
+
+        test('names the compared versions in its head, each opening in a new tab', async () => {
+            await expect(sheet.versionLinks).toHaveCount(2);
+            await expect(sheet.versionLinks.first()).toHaveAttribute('href', `/articles/42/version/${VERSION - 1}`);
+            await expect(sheet.versionLinks.last()).toHaveAttribute('href', `/articles/42/version/${VERSION}`);
+            await expect(sheet.versionLinks.first()).toHaveAttribute('target', '_blank');
+            await expect(sheet.versionLinks.last()).toHaveAttribute('target', '_blank');
+        });
 
         test('shows the text beside the decision', async () => {
             await expect(sheet.editor).toBeVisible();
@@ -233,5 +281,44 @@ test.describe('Moderation sheet', () => {
             await sheet.decisionTab.click();
             await expect(sheet.findings).toHaveCount(3);
         });
+    });
+});
+
+test.describe('Moderation sheet reviews', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    const reviewingModerator: User = { ...mockUsers.moderator, isReviewer: true };
+    const saved: ReviewDto = {
+        reviewer: 'Пётр',
+        status: ReviewStatus.Suggest,
+        statusLabel: 'Нужны правки',
+        comment: 'Опечатка во втором абзаце',
+        updatedAt: '2025-01-02T10:00:00',
+    };
+    const mine: ReviewDto = {
+        reviewer: reviewingModerator.name,
+        status: ReviewStatus.Approve,
+        statusLabel: 'Одобряю',
+        comment: 'Согласен',
+        updatedAt: '2025-01-02T11:00:00',
+    };
+
+    test('shows the reviews above the text and shares a new vote with the page under the sheet', async ({
+        authenticatedPage: page,
+    }) => {
+        await mockReviewsList(page, [saved]);
+        await mockReviewSet(page, [saved, mine]);
+        const { sheet } = await openSheet(page, reviewingModerator, { approved: ApprovalStatus.Pending });
+
+        await expect(sheet.reviews.comments).toHaveCount(1);
+        expect(await contentBottom(sheet.reviews.block)).toBeLessThanOrEqual(await top(sheet.editor));
+
+        await sheet.reviews.selectStatus(ReviewStatus.Approve);
+        await sheet.reviews.writeComment(mine.comment);
+        await sheet.reviews.saveButton.click();
+        await expect(sheet.reviews.comments).toHaveCount(2);
+
+        await sheet.closeButton.click();
+        await expect(new ReviewBlockPage(page).comments).toHaveCount(2);
     });
 });

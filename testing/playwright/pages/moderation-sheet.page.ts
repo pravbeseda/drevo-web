@@ -1,4 +1,5 @@
 import { BasePage } from './base.page';
+import { ReviewBlockPage } from './review-block.page';
 import { Locator } from '@playwright/test';
 
 type SheetMode = 'unified' | 'side-by-side' | 'source';
@@ -6,8 +7,13 @@ type SheetEngine = 'codemirror' | 'js-diff' | 'diff-match-patch';
 
 /** The moderation sheet the «Модерация» action opens, on any page. */
 export class ModerationSheetPage extends BasePage {
+    readonly head = this.page.getByTestId('moderation-sheet-head');
+    /** The dates of the compared versions, the previous one first. */
+    readonly versionLinks = this.head.getByTestId('version-pair-link');
     readonly closeButton = this.page.getByTestId('moderation-sheet-close');
     readonly textPane = this.page.getByTestId('moderation-sheet-text');
+    /** The sheet's own reviews; the page under it may show the same version's block. */
+    readonly reviews = new ReviewBlockPage(this.page, this.textPane);
     readonly decisionPane = this.page.getByTestId('moderation-sheet-decision');
     readonly textTab = this.page.getByTestId('moderation-sheet-tab-text');
     readonly decisionTab = this.page.getByTestId('moderation-sheet-tab-decision');

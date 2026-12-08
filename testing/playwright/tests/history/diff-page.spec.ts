@@ -37,6 +37,22 @@ test.describe('Diff page', () => {
         await expect(diff.error).toBeHidden();
     });
 
+    test('paints the dates of the compared versions in the link colour of the theme', async ({
+        authenticatedPage: page,
+    }) => {
+        await mockVersionPairs(page, VERSION1);
+        const diff = new DiffPage(page);
+        const layout = new LayoutPage(page);
+        await page.goto(`/history/articles/diff/${VERSION1}`);
+        await diff.waitForReady();
+
+        const { '--themed-link-color': linkColor } = await layout.readColors(['--themed-link-color']);
+
+        await expect(diff.versionLinks).toHaveCount(2);
+        await expect(diff.versionLinks.first()).toHaveCSS('color', linkColor);
+        await expect(diff.versionLinks.last()).toHaveCSS('color', linkColor);
+    });
+
     test('colours the changed words like the JsDiff view, not the whole line', async ({ authenticatedPage: page }) => {
         await mockVersionPairs(page, VERSION1);
         const diff = new DiffPage(page);

@@ -124,6 +124,23 @@ describe('ModalService', () => {
             );
         });
 
+        it('should cover the whole viewport when position is fullscreen', () => {
+            spectator.service.open(mockLoader, { position: 'fullscreen' });
+
+            expect(dialogMock.open).toHaveBeenCalledWith(
+                ModalContainerComponent,
+                expect.objectContaining({
+                    width: '100vw',
+                    maxWidth: '100vw',
+                    height: '100dvh',
+                    maxHeight: '100dvh',
+                    position: undefined,
+                    enterAnimationDuration: undefined,
+                    panelClass: ['ui-modal-panel', 'ui-modal-fullscreen'],
+                }),
+            );
+        });
+
         it('should keep centered defaults when position is not set', () => {
             spectator.service.open(mockLoader);
 

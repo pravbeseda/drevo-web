@@ -10,6 +10,7 @@ import { ModerationCheckComponent } from '../moderation-check/moderation-check.c
 import { ArticleModerationPanelComponent } from './article-moderation-panel.component';
 
 const mockVersion: VersionForModeration = {
+    articleId: 1,
     versionId: 200,
     author: 'Author A',
     date: new Date('2025-01-15T14:30:00'),

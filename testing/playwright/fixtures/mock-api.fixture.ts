@@ -981,6 +981,11 @@ export async function mockReviewsList(page: Page, reviews: readonly ReviewDto[] 
     await page.route('**/api/reviews/list/**', route => route.fulfill({ json: apiSuccess(reviews) }));
 }
 
+/** Mock POST /api/reviews/set — the votes of the version once the vote is saved */
+export async function mockReviewSet(page: Page, reviews: readonly ReviewDto[]): Promise<void> {
+    await page.route('**/api/reviews/set', route => route.fulfill({ json: apiSuccess(reviews) }));
+}
+
 /** Mock GET /api/reviews/list/:type/:versionId — a server failure */
 export async function mockReviewsListError(page: Page): Promise<void> {
     await page.route('**/api/reviews/list/**', route =>

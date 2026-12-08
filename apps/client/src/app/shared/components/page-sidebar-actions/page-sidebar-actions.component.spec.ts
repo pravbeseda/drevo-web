@@ -11,6 +11,7 @@ import { createMockUser } from '@drevo-web/shared/testing';
 import { BehaviorSubject } from 'rxjs';
 
 const mockVersion: VersionForModeration = {
+    articleId: 1,
     versionId: 200,
     author: 'Author A',
     date: new Date('2025-01-15T14:30:00'),

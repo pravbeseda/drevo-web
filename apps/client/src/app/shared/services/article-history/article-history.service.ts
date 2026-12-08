@@ -17,7 +17,7 @@ import {
     REVIEW_TARGET,
     ReviewSummary,
 } from '@drevo-web/shared';
-import { catchError, EMPTY, map, mergeMap, Observable, of, startWith, Subject, switchMap } from 'rxjs';
+import { catchError, concatMap, EMPTY, filter, map, Observable, of, startWith, Subject, switchMap } from 'rxjs';
 
 export type HistoryFilter =
     'all' | 'unchecked' | 'unfinished' | 'unmarked' | 'outside_dictionaries' | 'required' | 'my';
@@ -164,18 +164,20 @@ export class ArticleHistoryService {
     );
 
     constructor() {
-        // switchMap cancels in-flight requests on reset; mergeMap keeps page
-        // loads accumulating, so a stale response can't overwrite fresh summaries.
+        // switchMap cancels in-flight requests on reset. concatMap keeps page loads
+        // accumulating and answers them in the order they were asked: a reload of
+        // one version must not be overwritten by a page asked before the vote.
         this._resetSummariesSubject
             .pipe(
                 startWith(undefined),
                 switchMap(() =>
                     this._loadSummariesSubject.pipe(
-                        mergeMap(versionIds =>
+                        concatMap(versionIds =>
                             this.reviewService.getSummary(REVIEW_TARGET[this._kind()], versionIds).pipe(
+                                map(summaries => ({ versionIds, summaries })),
                                 catchError((error: unknown) => {
                                     this.logger.info('Review summaries unavailable, skipping badges', { error });
-                                    return of([] as readonly ReviewSummary[]);
+                                    return EMPTY;
                                 }),
                             ),
                         ),
@@ -183,7 +185,14 @@ export class ArticleHistoryService {
                 ),
                 takeUntilDestroyed(this.destroyRef),
             )
-            .subscribe(summaries => this.mergeReviewSummaries(summaries));
+            .subscribe(({ versionIds, summaries }) => this.replaceReviewSummaries(versionIds, summaries));
+
+        this.reviewService.reviewsChanged$
+            .pipe(
+                filter(change => change.type === REVIEW_TARGET[this._kind()]),
+                takeUntilDestroyed(this.destroyRef),
+            )
+            .subscribe(change => this.loadReviewSummaries([change.versionId]));
 
         // switchMap drops the answer of whatever was loading when a newer load starts.
         this._historyLoadSubject
@@ -295,10 +304,13 @@ export class ArticleHistoryService {
         this._loadSummariesSubject.next(versionIds);
     }
 
-    private mergeReviewSummaries(summaries: readonly ReviewSummary[]): void {
-        if (summaries.length === 0) return;
+    /** The API leaves out a version with nothing to show, so a requested one it did not return loses its summary. */
+    private replaceReviewSummaries(versionIds: readonly number[], summaries: readonly ReviewSummary[]): void {
         this._reviewSummaries.update(current => {
             const next = new Map(current);
+            for (const versionId of versionIds) {
+                next.delete(versionId);
+            }
             for (const summary of summaries) {
                 next.set(summary.versionId, summary);
             }

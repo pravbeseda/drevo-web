@@ -14,8 +14,8 @@ import {
     SetReviewRequestDto,
     parseDate,
 } from '@drevo-web/shared';
-import { Observable } from 'rxjs';
-import { map } from 'rxjs/operators';
+import { Observable, Subject } from 'rxjs';
+import { map, tap } from 'rxjs/operators';
 
 /**
  * Raw backend status → domain status. Explicit table (not a cast) so a future
@@ -30,6 +30,13 @@ const DTO_TO_REVIEW_STATUS: Record<ReviewStatusDto, ReviewStatus> = {
 
 const VERDICT_STATUS_DTOS: readonly ReviewStatusDto[] = [1, 2, 3];
 
+/** The reviews of one version after a vote on it was saved or deleted. */
+export interface ReviewsChange {
+    readonly type: ReviewTarget;
+    readonly versionId: number;
+    readonly reviews: readonly Review[];
+}
+
 /**
  * Domain service for people's review (premoderation).
  *
@@ -41,6 +48,10 @@ const VERDICT_STATUS_DTOS: readonly ReviewStatusDto[] = [1, 2, 3];
 })
 export class ReviewService {
     private readonly reviewApiService = inject(ReviewApiService);
+
+    private readonly _reviewsChangedSubject = new Subject<ReviewsChange>();
+    /** One version can be on screen twice, a page and the sheet over it: each copy follows the other through this. */
+    readonly reviewsChanged$ = this._reviewsChangedSubject.asObservable();
 
     /**
      * Batch review summary for a list of versions (history badge).
@@ -75,7 +86,10 @@ export class ReviewService {
      * @returns Observable with the updated, mapped reviews
      */
     setReview(request: SetReviewRequestDto): Observable<readonly Review[]> {
-        return this.reviewApiService.setReview(request).pipe(map(reviews => reviews.map(dto => this.mapReview(dto))));
+        return this.reviewApiService.setReview(request).pipe(
+            map(reviews => reviews.map(dto => this.mapReview(dto))),
+            tap(reviews => this.announce(request, reviews)),
+        );
     }
 
     /**
@@ -85,9 +99,14 @@ export class ReviewService {
      * @returns Observable with the updated, mapped reviews
      */
     deleteReview(request: DeleteReviewRequestDto): Observable<readonly Review[]> {
-        return this.reviewApiService
-            .deleteReview(request)
-            .pipe(map(reviews => reviews.map(dto => this.mapReview(dto))));
+        return this.reviewApiService.deleteReview(request).pipe(
+            map(reviews => reviews.map(dto => this.mapReview(dto))),
+            tap(reviews => this.announce(request, reviews)),
+        );
+    }
+
+    private announce({ type, versionId }: Pick<ReviewsChange, 'type' | 'versionId'>, reviews: readonly Review[]): void {
+        this._reviewsChangedSubject.next({ type, versionId, reviews });
     }
 
     private mapSummary(dto: ReviewSummaryDto): ReviewSummary {

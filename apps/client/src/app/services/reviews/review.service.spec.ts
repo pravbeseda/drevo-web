@@ -1,5 +1,5 @@
 import { ReviewApiService } from './review-api.service';
-import { ReviewService } from './review.service';
+import { ReviewService, ReviewsChange } from './review.service';
 import { ReviewDto, ReviewStatus, ReviewSummaryDto } from '@drevo-web/shared';
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
 import { of } from 'rxjs';
@@ -124,6 +124,44 @@ describe('ReviewService', () => {
                 expect(result).toEqual([]);
                 done();
             });
+        });
+    });
+
+    describe('reviewsChanged$', () => {
+        let changes: ReviewsChange[];
+
+        beforeEach(() => {
+            changes = [];
+            spectator.service.reviewsChanged$.subscribe(change => changes.push(change));
+        });
+
+        it('reports the reviews of a version once a vote is saved', () => {
+            api.setReview.mockReturnValue(
+                of([{ reviewer: 'Иван', status: 1, statusLabel: 'Одобряю', comment: '', updatedAt: '2025-01-15' }]),
+            );
+
+            spectator.service.setReview({ type: 'article', versionId: 5, status: 1, comment: '' }).subscribe();
+
+            expect(changes).toHaveLength(1);
+            expect(changes[0].type).toBe('article');
+            expect(changes[0].versionId).toBe(5);
+            expect(changes[0].reviews.map(review => review.reviewer)).toEqual(['Иван']);
+        });
+
+        it('reports the reviews left once one is deleted', () => {
+            api.deleteReview.mockReturnValue(of([]));
+
+            spectator.service.deleteReview({ type: 'news', versionId: 9 }).subscribe();
+
+            expect(changes).toEqual([{ type: 'news', versionId: 9, reviews: [] }]);
+        });
+
+        it('stays silent while the reviews are only read', () => {
+            api.getReviews.mockReturnValue(of([]));
+
+            spectator.service.getReviews('article', 5).subscribe();
+
+            expect(changes).toEqual([]);
         });
     });
 });

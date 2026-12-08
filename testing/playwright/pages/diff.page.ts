@@ -4,6 +4,8 @@ import { Locator } from '@playwright/test';
 export class DiffPage extends BasePage {
     readonly error: Locator = this.page.getByTestId('diff-error');
     readonly meta: Locator = this.page.getByTestId('diff-meta');
+    /** The dates of the compared versions, the previous one first. */
+    readonly versionLinks: Locator = this.meta.getByTestId('version-pair-link');
     readonly toggleButton: Locator = this.sidebarAction('diff-toggle');
     /** Moderation sidebar action (desktop sidebar or mobile FAB, moderators only) */
     readonly moderationAction: Locator = this.sidebarAction('moderation-action');

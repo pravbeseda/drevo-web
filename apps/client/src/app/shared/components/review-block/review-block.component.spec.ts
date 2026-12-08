@@ -1,6 +1,6 @@
 import { ReviewBlockComponent } from './review-block.component';
 import { AuthService } from '../../../services/auth/auth.service';
-import { ReviewService } from '../../../services/reviews/review.service';
+import { ReviewService, ReviewsChange } from '../../../services/reviews/review.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { LoggerService } from '@drevo-web/core';
 import { MockLogger, MockLoggerService, mockLoggerProvider } from '@drevo-web/core/testing';
@@ -8,7 +8,7 @@ import { ApprovalStatus, Review, ReviewStatus, User } from '@drevo-web/shared';
 import { createMockUser } from '@drevo-web/shared/testing';
 import { ConfirmationService } from '@drevo-web/ui/confirmation';
 import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 
 const AUTHOR = 'Article Author';
 const VERSION_ID = 42;
@@ -31,13 +31,17 @@ describe('ReviewBlockComponent', () => {
     const setReview = jest.fn();
     const deleteReview = jest.fn();
     const confirmOpen = jest.fn();
+    const reviewsChangedSubject = new Subject<ReviewsChange>();
 
     const createComponent = createComponentFactory({
         component: ReviewBlockComponent,
         providers: [
             mockLoggerProvider(),
             { provide: AuthService, useValue: { user$ } },
-            { provide: ReviewService, useValue: { getReviews, setReview, deleteReview } },
+            {
+                provide: ReviewService,
+                useValue: { getReviews, setReview, deleteReview, reviewsChanged$: reviewsChangedSubject },
+            },
             { provide: ConfirmationService, useValue: { open: confirmOpen } },
         ],
     });
@@ -127,6 +131,72 @@ describe('ReviewBlockComponent', () => {
 
             spectator.setInput('versionId', VERSION_ID + 1);
             await spectator.fixture.whenStable();
+            spectator.detectChanges();
+
+            expect(spectator.query('[data-testid="review-load-error"]')).toBeNull();
+            expect(spectator.query('[data-testid="review-form"]')).toBeTruthy();
+        });
+    });
+
+    describe('when another block changes the reviews', () => {
+        const comments = (): string[] =>
+            spectator.queryAll('[data-testid="review-comment"]').map(comment => comment.textContent ?? '');
+
+        it('shows the reviews saved for the same version', () => {
+            render();
+
+            reviewsChangedSubject.next({
+                type: 'article',
+                versionId: VERSION_ID,
+                reviews: [review({ comment: 'Saved elsewhere' })],
+            });
+            spectator.detectChanges();
+
+            expect(comments()).toHaveLength(1);
+            expect(comments()[0]).toContain('Saved elsewhere');
+        });
+
+        it('ignores the reviews of another version', () => {
+            render();
+
+            reviewsChangedSubject.next({ type: 'article', versionId: VERSION_ID + 1, reviews: [review()] });
+            spectator.detectChanges();
+
+            expect(comments()).toEqual([]);
+        });
+
+        it('ignores a news version with the same id', () => {
+            render();
+
+            reviewsChangedSubject.next({ type: 'news', versionId: VERSION_ID, reviews: [review()] });
+            spectator.detectChanges();
+
+            expect(comments()).toEqual([]);
+        });
+
+        it('keeps the answer to a vote out of a version the block has moved on to', () => {
+            user$.next(createMockUser({ isReviewer: true }));
+            render();
+            const answer = new Subject<readonly Review[]>();
+            setReview.mockReturnValue(answer);
+            spectator.component.form.setValue({ status: ReviewStatus.Approve, comment: 'ok' });
+            spectator.component.form.markAsDirty();
+            spectator.component.submit();
+
+            spectator.setInput('versionId', VERSION_ID + 1);
+            spectator.detectChanges();
+            answer.next([review({ comment: 'Saved for the version left behind' })]);
+            spectator.detectChanges();
+
+            expect(comments()).toEqual([]);
+        });
+
+        it('offers the form again once the votes that failed to load arrive', () => {
+            user$.next(createMockUser({ isReviewer: true }));
+            getReviews.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+            render();
+
+            reviewsChangedSubject.next({ type: 'article', versionId: VERSION_ID, reviews: [] });
             spectator.detectChanges();
 
             expect(spectator.query('[data-testid="review-load-error"]')).toBeNull();
