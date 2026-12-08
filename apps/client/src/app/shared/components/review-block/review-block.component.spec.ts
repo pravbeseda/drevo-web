@@ -55,13 +55,14 @@ describe('ReviewBlockComponent', () => {
         confirmOpen.mockReturnValue(of('confirm'));
     });
 
-    function render(props: { approved?: ApprovalStatus; author?: string } = {}): void {
+    function render(props: { approved?: ApprovalStatus; author?: string; collapsible?: boolean } = {}): void {
         spectator = createComponent({
             props: {
                 versionId: VERSION_ID,
                 author: props.author ?? AUTHOR,
                 approved: props.approved ?? ApprovalStatus.Pending,
                 type: 'article',
+                collapsible: props.collapsible ?? false,
             },
         });
         spectator.detectChanges();
@@ -135,6 +136,79 @@ describe('ReviewBlockComponent', () => {
 
             expect(spectator.query('[data-testid="review-load-error"]')).toBeNull();
             expect(spectator.query('[data-testid="review-form"]')).toBeTruthy();
+        });
+    });
+
+    describe('when collapsible', () => {
+        const toggle = (): HTMLElement | null => spectator.query('[data-testid="review-toggle"]');
+        const shownComments = (): Element[] => spectator.queryAll('[data-testid="review-comment"]');
+        const commentCount = (): Element | null => spectator.query('[data-testid="review-comment-count"]');
+
+        beforeEach(() => {
+            getReviews.mockReturnValue(
+                of([
+                    review({ reviewer: 'Пётр' }),
+                    review({ reviewer: 'Анна', status: ReviewStatus.Disagree, comment: 'No source' }),
+                    review({ reviewer: 'Борис', status: ReviewStatus.Approve, comment: '' }),
+                ]),
+            );
+        });
+
+        it('starts as its header alone, with the number of comments and the votes', () => {
+            render({ collapsible: true });
+
+            expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+            expect(shownComments()).toHaveLength(0);
+            expect(commentCount()).toHaveText('2');
+            expect(spectator.queryAll('[data-testid="review-tally-item"]')).toHaveLength(3);
+        });
+
+        it('opens on a click on its header and closes on the next', () => {
+            render({ collapsible: true });
+
+            spectator.click('[data-testid="review-toggle"]');
+            expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+            expect(shownComments()).toHaveLength(2);
+
+            spectator.click('[data-testid="review-toggle"]');
+            expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+            expect(shownComments()).toHaveLength(0);
+        });
+
+        it('keeps the vote form for the opened block', () => {
+            user$.next(createMockUser({ isReviewer: true }));
+            render({ collapsible: true });
+            expect(spectator.query('[data-testid="review-form"]')).toBeNull();
+
+            spectator.click('[data-testid="review-toggle"]');
+
+            expect(spectator.query('[data-testid="review-form"]')).toBeTruthy();
+        });
+
+        it('shows no number while nobody has commented', () => {
+            getReviews.mockReturnValue(of([review({ comment: '' })]));
+
+            render({ collapsible: true });
+
+            expect(commentCount()).toBeNull();
+        });
+
+        it('marks its header when the votes failed to load, which the closed block would hide', () => {
+            user$.next(createMockUser({ isReviewer: true }));
+            getReviews.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+
+            render({ collapsible: true });
+
+            expect(spectator.query('[data-testid="review-load-failed-mark"]')).toBeTruthy();
+            expect(spectator.query('[data-testid="review-load-error"]')).toBeNull();
+        });
+
+        it('stays open, with no toggle and no number, where it is not asked to collapse', () => {
+            render();
+
+            expect(toggle()).toBeNull();
+            expect(commentCount()).toBeNull();
+            expect(shownComments()).toHaveLength(2);
         });
     });
 
