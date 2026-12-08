@@ -1,0 +1,20 @@
+@use 'tokens' as *;
+
+:host {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: $font-size-sm;
+    color: var(--themed-text-secondary);
+}
+
+.version-pair-version {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.version-pair-arrow {
+    color: var(--themed-text-muted);
+}

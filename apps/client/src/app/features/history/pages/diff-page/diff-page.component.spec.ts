@@ -10,6 +10,7 @@ import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { DiffPageComponent } from './diff-page.component';
 import { ModerationSidebarActionComponent } from '../../../../shared/components/moderation-sidebar-action/moderation-sidebar-action.component';
+import { VersionPairComponent } from '../../../../shared/components/version-pair/version-pair.component';
 
 const mockVersionPairs: VersionPairs = {
     current: {
@@ -150,12 +151,12 @@ describe('DiffPageComponent', () => {
             spectator = createComponent();
         });
 
-        it('should display version labels', () => {
-            const versions = spectator.query('.diff-page-meta-versions');
-            expect(versions).toBeTruthy();
+        it('should show the compared versions as a pair', () => {
+            const pair = spectator.query(VersionPairComponent);
 
-            const labels = spectator.queryAll('app-version-label');
-            expect(labels.length).toBe(2);
+            expect(pair?.previous()).toBe(mockVersionPairs.previous);
+            expect(pair?.current()).toBe(mockVersionPairs.current);
+            expect(pair?.newTab()).toBe(false);
         });
 
         it('should display version comment when present', () => {
