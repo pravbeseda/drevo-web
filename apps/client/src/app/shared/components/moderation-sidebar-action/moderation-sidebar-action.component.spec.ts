@@ -11,6 +11,7 @@ import { ModerationSheetComponent } from '../moderation-sheet/moderation-sheet.c
 import { ModerationSidebarActionComponent } from './moderation-sidebar-action.component';
 
 const mockVersion: VersionForModeration = {
+    articleId: 1,
     versionId: 200,
     author: 'Author A',
     date: new Date('2025-01-15T14:30:00'),
@@ -133,14 +134,12 @@ describe('ModerationSidebarActionComponent', () => {
                 spectator.triggerEventHandler(SidebarActionComponent, 'activated', undefined);
             }
 
-            it('should open the sheet for the version, near full screen', () => {
+            it('should open the sheet for the version, over the whole screen', () => {
                 activate();
 
                 expect(spectator.inject(ModalService).open).toHaveBeenCalledWith(expect.any(Function), {
                     data: { version: mockVersion, kind: 'articles' },
-                    width: '96vw',
-                    maxWidth: '96vw',
-                    height: '90vh',
+                    position: 'fullscreen',
                 });
             });
 

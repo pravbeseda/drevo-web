@@ -5,6 +5,9 @@ import { CheckReport, CheckReportItem } from '../../models/check-report.model';
 import { VersionForModeration } from '../../models/version-for-moderation.model';
 import { ArticleModerationPanelComponent } from '../article-moderation-panel/article-moderation-panel.component';
 import { CmDiffEditorComponent } from '../cm-diff-editor/cm-diff-editor.component';
+import { ReviewBlockComponent } from '../review-block/review-block.component';
+import { createReviewBlockStubs } from '../review-block/review-block.testing';
+import { VersionPairComponent } from '../version-pair/version-pair.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { createComponentFactory, mockProvider, Spectator, SpyObject } from '@ngneat/spectator/jest';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
@@ -12,10 +15,12 @@ import { NotificationService, StorageService, WINDOW } from '@drevo-web/core';
 import { ApprovalStatus, ArticleVersion, ModerationResult, VersionForDiff, PageKind } from '@drevo-web/shared';
 import { DiffMatchPatchEngine, JsDiffEngine } from '@drevo-web/shared/diff';
 import { MODAL_DATA } from '@drevo-web/ui/modal';
-import { Observable, of, throwError } from 'rxjs';
+import { provideRouter } from '@angular/router';
+import { NEVER, Observable, of, throwError } from 'rxjs';
 import { ModerationSheetComponent } from './moderation-sheet.component';
 
 const version: VersionForModeration = {
+    articleId: 1,
     versionId: 200,
     author: 'ivan_p',
     date: new Date('2026-10-24T14:05:00'),
@@ -24,7 +29,7 @@ const version: VersionForModeration = {
 };
 
 function diffVersion(versionId: number, content: string): VersionForDiff {
-    return { ...version, versionId, articleId: 1, content, title: 'Сергий', info: '' };
+    return { ...version, versionId, content, title: 'Сергий', info: '' };
 }
 
 function articleVersion(content: string): ArticleVersion {
@@ -78,12 +83,18 @@ describe('ModerationSheetComponent', () => {
             mockProvider(NotificationService),
             mockProvider(AiKeyService, { key: () => undefined }),
             mockProvider(AiReviewService),
+            provideRouter([]),
+            ...createReviewBlockStubs().providers,
         ],
         detectChanges: false,
     });
 
     const panel = (): ArticleModerationPanelComponent | null => spectator.query(ArticleModerationPanelComponent);
     const editor = (): CmDiffEditorComponent | null => spectator.query(CmDiffEditorComponent);
+    const head = (): VersionPairComponent | null => spectator.query(VersionPairComponent);
+    const reviews = (): ReviewBlockComponent | null => spectator.query(ReviewBlockComponent);
+    const firstVersion = (): Observable<unknown> =>
+        throwError(() => new HttpErrorResponse({ error: { errorCode: 'NO_PREVIOUS_VERSION' }, status: 404 }));
 
     function create(
         options: {
@@ -129,6 +140,67 @@ describe('ModerationSheetComponent', () => {
         expect(editor()?.oldText()).toBe('старый текст');
         expect(editor()?.newText()).toBe('новый текст');
         expect(editor()?.mode()).toBe('unified');
+    });
+
+    describe('head', () => {
+        it('should show the version against the one it is compared with, each opening in a new tab', () => {
+            create();
+            spectator.detectChanges();
+
+            expect(head()?.current()).toBe(version);
+            expect(head()?.previous()).toEqual(diffVersion(199, 'старый текст'));
+            expect(head()?.kind()).toBe('articles');
+            expect(head()?.newTab()).toBe(true);
+        });
+
+        it('should show the version alone until the one before it has loaded', () => {
+            create({ pairs: NEVER });
+            spectator.detectChanges();
+
+            expect(head()?.current()).toBe(version);
+            expect(head()?.previous()).toBeUndefined();
+        });
+
+        it('should show a first version alone', () => {
+            create({ pairs: firstVersion(), version: of(articleVersion('первый текст')) });
+            spectator.detectChanges();
+
+            expect(head()?.current()).toBe(version);
+            expect(head()?.previous()).toBeUndefined();
+        });
+
+        it('should link a news version to the news page', () => {
+            create({ kind: 'news' });
+            spectator.detectChanges();
+
+            expect(head()?.kind()).toBe('news');
+        });
+    });
+
+    describe('reviews', () => {
+        it('should show the reviews of the version', () => {
+            create();
+            spectator.detectChanges();
+
+            expect(reviews()?.versionId()).toBe(200);
+            expect(reviews()?.author()).toBe('ivan_p');
+            expect(reviews()?.approved()).toBe(ApprovalStatus.Pending);
+            expect(reviews()?.type()).toBe('article');
+        });
+
+        it('should read the reviews of a news version as news', () => {
+            create({ kind: 'news' });
+            spectator.detectChanges();
+
+            expect(reviews()?.type()).toBe('news');
+        });
+
+        it('should show them without waiting for the text', () => {
+            create({ pairs: NEVER });
+            spectator.detectChanges();
+
+            expect(reviews()).not.toBeNull();
+        });
     });
 
     it('should read and moderate a news version as news', () => {

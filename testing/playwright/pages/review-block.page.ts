@@ -1,27 +1,48 @@
 import { BasePage } from './base.page';
-import { Locator } from '@playwright/test';
+import { Locator, Page } from '@playwright/test';
 
 /**
  * Page Object for the shared `app-review-block` (people's review form). Used on
- * the version view and the diff page — exposes the vote form, status pills and
- * the collapsible comment field with its Save/Clear actions.
+ * the version view, the diff page and the moderation sheet — exposes the votes,
+ * the vote form, status pills and the collapsible comment field with its
+ * Save/Clear actions.
  */
 export class ReviewBlockPage extends BasePage {
-    readonly block: Locator = this.page.getByTestId('review-block');
-    readonly form: Locator = this.page.getByTestId('review-form');
-    readonly loadError: Locator = this.page.getByTestId('review-load-error');
-    readonly commentInput: Locator = this.page.getByTestId('review-comment-input');
-    readonly saveButton: Locator = this.page.getByTestId('review-save');
-    readonly clearButton: Locator = this.page.getByTestId('review-clear');
+    readonly block: Locator;
+    readonly form: Locator;
+    readonly loadError: Locator;
+    readonly comments: Locator;
+    readonly commentInput: Locator;
+    readonly saveButton: Locator;
+    readonly clearButton: Locator;
+
+    /** `scope` picks one block where the page shows two: the moderation sheet over the page it was opened from. */
+    constructor(
+        page: Page,
+        private readonly scope: Page | Locator = page,
+    ) {
+        super(page);
+        this.block = scope.getByTestId('review-block');
+        this.form = scope.getByTestId('review-form');
+        this.loadError = scope.getByTestId('review-load-error');
+        this.comments = scope.getByTestId('review-comment');
+        this.commentInput = scope.getByTestId('review-comment-input');
+        this.saveButton = scope.getByTestId('review-save');
+        this.clearButton = scope.getByTestId('review-clear');
+    }
 
     /** A status pill by its numeric value (0 undecided, 1 approve, 2 suggest, 3 disagree). */
     status(value: number): Locator {
-        return this.page.getByTestId(`toggle-${value}`);
+        return this.scope.getByTestId(`toggle-${value}`);
     }
 
     /** Click a status pill, exactly as a user would. */
     async selectStatus(value: number): Promise<void> {
         await this.status(value).locator('button').click();
+    }
+
+    async writeComment(text: string): Promise<void> {
+        await this.commentInput.locator('textarea').fill(text);
     }
 
     async waitForReady(): Promise<void> {

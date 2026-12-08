@@ -91,6 +91,7 @@ export {
     mockGlobalHistoryError,
     mockReviewsList,
     mockReviewsListError,
+    mockReviewSet,
     mockReviewsSummary,
     mockReviewsSummaryFeatureOff,
     mockHistoryCounts,

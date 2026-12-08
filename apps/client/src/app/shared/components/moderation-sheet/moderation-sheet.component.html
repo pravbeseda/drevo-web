@@ -1,5 +1,18 @@
-<header class="moderation-sheet-head">
-    <h2 class="moderation-sheet-title">Модерация версии · {{ version.author }} · {{ version.date | formatDate }}</h2>
+<header
+    class="moderation-sheet-head"
+    data-testid="moderation-sheet-head"
+>
+    <h2
+        class="moderation-sheet-title"
+        aria-label="Модерация версии"
+    >
+        <app-version-pair
+            [current]="version"
+            [previous]="previous()"
+            [kind]="kind"
+            [newTab]="true"
+        />
+    </h2>
     <ui-icon-button
         icon="close"
         aria-label="Закрыть"
@@ -46,6 +59,13 @@
         data-testid="moderation-sheet-text"
         [class.moderation-sheet-pane--hidden]="isNarrow() && tab() !== 'text'"
     >
+        <app-review-block
+            class="moderation-sheet-reviews"
+            [type]="reviewTarget"
+            [versionId]="version.versionId"
+            [author]="version.author"
+            [approved]="version.approved"
+        />
         @if (texts(); as texts) {
             @if (modeOptions().length > 1) {
                 <div class="moderation-sheet-toolbar">

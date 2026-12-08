@@ -5,16 +5,17 @@ import { CheckReport, CheckReportItem, VersionTexts } from '../../models/check-r
 import { VersionForModeration } from '../../models/version-for-moderation.model';
 import { ArticleModerationPanelComponent } from '../article-moderation-panel/article-moderation-panel.component';
 import { CmDiffEditorComponent, CmDiffMode, CmMark } from '../cm-diff-editor/cm-diff-editor.component';
+import { ReviewBlockComponent } from '../review-block/review-block.component';
+import { VersionPairComponent } from '../version-pair/version-pair.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { LoggerService, StorageService, WINDOW, readApiErrorBody } from '@drevo-web/core';
-import { ModerationResult, PageKind } from '@drevo-web/shared';
+import { ModerationResult, PageKind, REVIEW_TARGET, VersionForDiff } from '@drevo-web/shared';
 import { DIFF_ENGINES } from '@drevo-web/shared/diff';
 import { ButtonToggleGroupComponent, ButtonToggleOption } from '@drevo-web/ui/button-toggle-group';
 import { BREAKPOINT_DESKTOP } from '@drevo-web/ui/constants';
-import { FormatDatePipe } from '@drevo-web/ui/format-date';
 import { IconButtonComponent } from '@drevo-web/ui/icon-button';
 import { MODAL_DATA, ModalData } from '@drevo-web/ui/modal';
 import { Observable, catchError, map, throwError } from 'rxjs';
@@ -25,6 +26,12 @@ export interface ModerationSheetData {
 }
 
 type SheetTab = 'decision' | 'text';
+
+interface LoadedVersion {
+    readonly texts: VersionTexts;
+    /** The version the texts are compared with; a first version has none. */
+    readonly previous?: VersionForDiff;
+}
 
 const MODE_OPTIONS: Readonly<Record<CmDiffMode, ButtonToggleOption>> = {
     unified: { value: 'unified', label: '1 колонка' },
@@ -58,9 +65,10 @@ function isNoPreviousVersion(err: unknown): boolean {
         ArticleModerationPanelComponent,
         ButtonToggleGroupComponent,
         CmDiffEditorComponent,
-        FormatDatePipe,
         FormsModule,
         IconButtonComponent,
+        ReviewBlockComponent,
+        VersionPairComponent,
     ],
     templateUrl: './moderation-sheet.component.html',
     styleUrl: './moderation-sheet.component.scss',
@@ -76,9 +84,13 @@ export class ModerationSheetComponent {
 
     readonly version = this.modal.data.version;
     readonly kind = this.modal.data.kind;
+    readonly reviewTarget = REVIEW_TARGET[this.kind];
 
     private readonly _texts = signal<VersionTexts | undefined>(undefined);
     readonly texts = this._texts.asReadonly();
+
+    private readonly _previous = signal<VersionForDiff | undefined>(undefined);
+    readonly previous = this._previous.asReadonly();
 
     private readonly _loadFailed = signal(false);
     readonly loadFailed = this._loadFailed.asReadonly();
@@ -133,7 +145,7 @@ export class ModerationSheetComponent {
 
     constructor() {
         this.watchWidth();
-        this.loadTexts(this.version.versionId);
+        this.loadVersion(this.version.versionId);
     }
 
     setMode(value: string | number): void {
@@ -195,14 +207,15 @@ export class ModerationSheetComponent {
         this.destroyRef.onDestroy(() => query.removeEventListener('change', onChange));
     }
 
-    private loadTexts(versionId: number): void {
-        this.fetchTexts(versionId)
+    private loadVersion(versionId: number): void {
+        this.fetchVersion(versionId)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
-                next: texts => {
+                next: ({ texts, previous }) => {
                     this._texts.set(texts);
-                    if (texts.previous === undefined) this._mode.set('source');
-                    this.logger.info('Sheet: texts loaded', { versionId, firstVersion: texts.previous === undefined });
+                    this._previous.set(previous);
+                    if (previous === undefined) this._mode.set('source');
+                    this.logger.info('Sheet: texts loaded', { versionId, firstVersion: previous === undefined });
                 },
                 error: (err: unknown) => {
                     this._loadFailed.set(true);
@@ -211,9 +224,12 @@ export class ModerationSheetComponent {
             });
     }
 
-    private fetchTexts(versionId: number): Observable<VersionTexts> {
+    private fetchVersion(versionId: number): Observable<LoadedVersion> {
         return this.articleService.getVersionPairs(versionId, undefined, this.kind).pipe(
-            map(pairs => ({ current: pairs.current.content, previous: pairs.previous.content })),
+            map(({ current, previous }) => ({
+                texts: { current: current.content, previous: previous.content },
+                previous,
+            })),
             catchError((err: unknown) =>
                 isNoPreviousVersion(err)
                     ? this.articleService
@@ -222,8 +238,7 @@ export class ModerationSheetComponent {
                           // reads CRLF as one character: the finding offsets would drift a line at a time.
                           .pipe(
                               map(version => ({
-                                  current: version.content.replace(/\r\n/gu, '\n'),
-                                  previous: undefined,
+                                  texts: { current: version.content.replace(/\r\n/gu, '\n'), previous: undefined },
                               })),
                           )
                     : throwError(() => err),
