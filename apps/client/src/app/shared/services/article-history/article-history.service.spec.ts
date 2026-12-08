@@ -1226,6 +1226,20 @@ describe('ArticleHistoryService', () => {
                 expect(spectator.service.reviewSummaries().has(1)).toBe(true);
             });
 
+            it('outlasts the page summaries that were still loading when the reviews changed', () => {
+                const page = new Subject<readonly ReviewSummary[]>();
+                reviewService.getSummary.mockReturnValueOnce(page);
+                spectator.service.onFilterChange('unchecked');
+                const fresh = createSummary({ versionId: 1, voters: { [ReviewStatus.Approve]: ['Анна'] } });
+                reviewService.getSummary.mockReturnValue(of([fresh]));
+
+                reviewsChangedSubject.next({ type: 'article', versionId: 1, reviews: [] });
+                page.next([createSummary({ versionId: 1, voters: { [ReviewStatus.Disagree]: ['Борис'] } })]);
+                page.complete();
+
+                expect(spectator.service.reviewSummaries().get(1)).toEqual(fresh);
+            });
+
             it('ignores a news version while the list shows articles', () => {
                 reviewsChangedSubject.next({ type: 'news', versionId: 1, reviews: [] });
 

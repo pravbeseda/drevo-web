@@ -213,9 +213,7 @@ describe('ModerationSheetComponent', () => {
 
     it('should show a first version as source, with no diff modes', () => {
         create({
-            pairs: throwError(
-                () => new HttpErrorResponse({ error: { errorCode: 'NO_PREVIOUS_VERSION' }, status: 404 }),
-            ),
+            pairs: firstVersion(),
             version: of(articleVersion('первый текст')),
         });
         spectator.detectChanges();
@@ -228,9 +226,7 @@ describe('ModerationSheetComponent', () => {
 
     it('should normalise CRLF line endings of a first version, as the diff endpoint does', () => {
         create({
-            pairs: throwError(
-                () => new HttpErrorResponse({ error: { errorCode: 'NO_PREVIOUS_VERSION' }, status: 404 }),
-            ),
+            pairs: firstVersion(),
             version: of(articleVersion('первая строка\r\nвторая строка')),
         });
         spectator.detectChanges();

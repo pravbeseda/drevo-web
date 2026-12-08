@@ -17,7 +17,7 @@ import {
     REVIEW_TARGET,
     ReviewSummary,
 } from '@drevo-web/shared';
-import { catchError, EMPTY, filter, map, mergeMap, Observable, of, startWith, Subject, switchMap } from 'rxjs';
+import { catchError, concatMap, EMPTY, filter, map, Observable, of, startWith, Subject, switchMap } from 'rxjs';
 
 export type HistoryFilter =
     'all' | 'unchecked' | 'unfinished' | 'unmarked' | 'outside_dictionaries' | 'required' | 'my';
@@ -164,14 +164,15 @@ export class ArticleHistoryService {
     );
 
     constructor() {
-        // switchMap cancels in-flight requests on reset; mergeMap keeps page
-        // loads accumulating, so a stale response can't overwrite fresh summaries.
+        // switchMap cancels in-flight requests on reset. concatMap keeps page loads
+        // accumulating and answers them in the order they were asked: a reload of
+        // one version must not be overwritten by a page asked before the vote.
         this._resetSummariesSubject
             .pipe(
                 startWith(undefined),
                 switchMap(() =>
                     this._loadSummariesSubject.pipe(
-                        mergeMap(versionIds =>
+                        concatMap(versionIds =>
                             this.reviewService.getSummary(REVIEW_TARGET[this._kind()], versionIds).pipe(
                                 map(summaries => ({ versionIds, summaries })),
                                 catchError((error: unknown) => {

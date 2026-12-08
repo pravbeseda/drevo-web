@@ -121,7 +121,7 @@ export class ReviewBlockComponent {
 
     private readonly currentUser = toSignal(this.authService.user$);
 
-    /** Loaded votes: reseeded on version change, replaced after set/delete. */
+    /** Loaded votes: reseeded on version change, replaced when the service announces a saved or deleted vote. */
     private readonly _reviews = signal<readonly Review[]>([]);
 
     /** The votes are unknown, so the form must not offer to overwrite the reviewer's saved one. */
@@ -274,7 +274,9 @@ export class ReviewBlockComponent {
             )
             .subscribe(reviews => this._reviews.set(reviews));
 
-        // The same version can be open in the moderation sheet and on the page under it.
+        // The one place a saved or deleted vote reaches the list, this block's own included: the same version
+        // can be open in the moderation sheet and on the page under it, and the filter keeps out an answer
+        // that arrives after the block has moved on to another version.
         this.reviewService.reviewsChanged$
             .pipe(
                 filter(change => change.type === this.type() && change.versionId === this.versionId()),
@@ -342,9 +344,8 @@ export class ReviewBlockComponent {
             .setReview({ type: this.type(), versionId, status, comment: comment.trim() })
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
-                next: reviews => {
+                next: () => {
                     this.form.markAsPristine();
-                    this._reviews.set(reviews);
                     // Fold the comment field back to its hidden default after a
                     // successful save, mirroring the fresh-open state.
                     this._commentExpanded.set(false);
@@ -378,10 +379,7 @@ export class ReviewBlockComponent {
                 takeUntilDestroyed(this.destroyRef),
             )
             .subscribe({
-                next: reviews => {
-                    this._reviews.set(reviews);
-                    this.logger.info('Review deleted', { versionId, reviewer: review.reviewer });
-                },
+                next: () => this.logger.info('Review deleted', { versionId, reviewer: review.reviewer }),
                 error: (error: unknown) => this.logger.error('Failed to delete review', error),
             });
     }

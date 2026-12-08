@@ -174,6 +174,23 @@ describe('ReviewBlockComponent', () => {
             expect(comments()).toEqual([]);
         });
 
+        it('keeps the answer to a vote out of a version the block has moved on to', () => {
+            user$.next(createMockUser({ isReviewer: true }));
+            render();
+            const answer = new Subject<readonly Review[]>();
+            setReview.mockReturnValue(answer);
+            spectator.component.form.setValue({ status: ReviewStatus.Approve, comment: 'ok' });
+            spectator.component.form.markAsDirty();
+            spectator.component.submit();
+
+            spectator.setInput('versionId', VERSION_ID + 1);
+            spectator.detectChanges();
+            answer.next([review({ comment: 'Saved for the version left behind' })]);
+            spectator.detectChanges();
+
+            expect(comments()).toEqual([]);
+        });
+
         it('offers the form again once the votes that failed to load arrive', () => {
             user$.next(createMockUser({ isReviewer: true }));
             getReviews.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
