@@ -21,6 +21,11 @@
     border: none;
 }
 
+.ui-modal-fullscreen .mat-mdc-dialog-surface {
+    border: none;
+    border-radius: 0;
+}
+
 .ui-modal-bottom-sheet {
     .mat-mdc-dialog-surface {
         border-radius: $panel-border-radius $panel-border-radius 0 0;
