@@ -2,5 +2,5 @@ import { ArticleVersion } from '@drevo-web/shared';
 
 export type VersionForModeration = Pick<
     ArticleVersion,
-    'articleId' | 'versionId' | 'approved' | 'comment' | 'author' | 'date'
+    'articleId' | 'versionId' | 'title' | 'approved' | 'comment' | 'author' | 'date'
 >;

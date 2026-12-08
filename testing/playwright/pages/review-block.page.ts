@@ -9,6 +9,10 @@ import { Locator, Page } from '@playwright/test';
  */
 export class ReviewBlockPage extends BasePage {
     readonly block: Locator;
+    /** The header of a collapsible block, which opens and closes it. */
+    readonly toggle: Locator;
+    /** How many reviews carry a comment, as a collapsible block's header counts them; hidden at none. */
+    readonly commentCount: Locator;
     readonly form: Locator;
     readonly loadError: Locator;
     readonly comments: Locator;
@@ -23,6 +27,8 @@ export class ReviewBlockPage extends BasePage {
     ) {
         super(page);
         this.block = scope.getByTestId('review-block');
+        this.toggle = scope.getByTestId('review-toggle');
+        this.commentCount = scope.getByTestId('review-comment-count');
         this.form = scope.getByTestId('review-form');
         this.loadError = scope.getByTestId('review-load-error');
         this.comments = scope.getByTestId('review-comment');

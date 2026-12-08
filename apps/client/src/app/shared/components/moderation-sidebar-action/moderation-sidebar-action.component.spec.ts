@@ -13,6 +13,7 @@ import { ModerationSidebarActionComponent } from './moderation-sidebar-action.co
 const mockVersion: VersionForModeration = {
     articleId: 1,
     versionId: 200,
+    title: 'Test Article',
     author: 'Author A',
     date: new Date('2025-01-15T14:30:00'),
     approved: ApprovalStatus.Pending,

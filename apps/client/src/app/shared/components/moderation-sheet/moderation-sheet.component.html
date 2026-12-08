@@ -2,17 +2,21 @@
     class="moderation-sheet-head"
     data-testid="moderation-sheet-head"
 >
-    <h2
-        class="moderation-sheet-title"
-        aria-label="Модерация версии"
-    >
+    <div class="moderation-sheet-heading">
+        <h2
+            class="moderation-sheet-title"
+            data-testid="moderation-sheet-title"
+            [attr.aria-label]="'Модерация версии: ' + version.title"
+        >
+            {{ version.title }}
+        </h2>
         <app-version-pair
             [current]="version"
             [previous]="previous()"
             [kind]="kind"
             [newTab]="true"
         />
-    </h2>
+    </div>
     <ui-icon-button
         icon="close"
         aria-label="Закрыть"
@@ -61,6 +65,7 @@
     >
         <app-review-block
             class="moderation-sheet-reviews"
+            [collapsible]="true"
             [type]="reviewTarget"
             [versionId]="version.versionId"
             [author]="version.author"

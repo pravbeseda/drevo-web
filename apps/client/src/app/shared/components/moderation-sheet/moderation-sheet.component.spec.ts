@@ -22,6 +22,7 @@ import { ModerationSheetComponent } from './moderation-sheet.component';
 const version: VersionForModeration = {
     articleId: 1,
     versionId: 200,
+    title: 'Сергий',
     author: 'ivan_p',
     date: new Date('2026-10-24T14:05:00'),
     approved: ApprovalStatus.Pending,
@@ -29,7 +30,7 @@ const version: VersionForModeration = {
 };
 
 function diffVersion(versionId: number, content: string): VersionForDiff {
-    return { ...version, versionId, content, title: 'Сергий', info: '' };
+    return { ...version, versionId, content, info: '' };
 }
 
 function articleVersion(content: string): ArticleVersion {
@@ -143,6 +144,13 @@ describe('ModerationSheetComponent', () => {
     });
 
     describe('head', () => {
+        it('should name the page above the versions', () => {
+            create();
+            spectator.detectChanges();
+
+            expect(spectator.query('[data-testid="moderation-sheet-title"]')).toHaveText('Сергий');
+        });
+
         it('should show the version against the one it is compared with, each opening in a new tab', () => {
             create();
             spectator.detectChanges();
@@ -186,6 +194,13 @@ describe('ModerationSheetComponent', () => {
             expect(reviews()?.author()).toBe('ivan_p');
             expect(reviews()?.approved()).toBe(ApprovalStatus.Pending);
             expect(reviews()?.type()).toBe('article');
+        });
+
+        it('should keep them collapsed until asked for, so they leave the room to the text', () => {
+            create();
+            spectator.detectChanges();
+
+            expect(reviews()?.collapsible()).toBe(true);
         });
 
         it('should read the reviews of a news version as news', () => {
