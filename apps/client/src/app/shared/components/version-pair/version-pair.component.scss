@@ -15,6 +15,14 @@
     gap: 4px;
 }
 
+.version-pair-link {
+    color: var(--themed-link-color);
+
+    &:hover {
+        color: var(--themed-link-hover);
+    }
+}
+
 .version-pair-arrow {
     color: var(--themed-text-muted);
 }
