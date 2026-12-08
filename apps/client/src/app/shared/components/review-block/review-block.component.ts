@@ -214,7 +214,21 @@ export class ReviewBlockComponent {
             })),
     );
 
-    readonly showBlock = computed(() => this._reviews().length > 0 || this.canReview());
+    // A moderator decides on the votes, so one who cannot vote is still told when they failed to load.
+    readonly showBlock = computed(
+        () => this._reviews().length > 0 || this.canReview() || (this._loadFailed() && this.isModerator()),
+    );
+
+    /** The collapsible header's name: its counts are bare numbers beside icons, which say nothing read aloud. */
+    readonly summaryLabel = computed(() => {
+        if (this._loadFailed()) return 'Отзывы. Не удалось загрузить';
+        const comments = this.commentItems().length;
+        return [
+            'Отзывы',
+            ...(comments > 0 ? [`Комментариев: ${comments}`] : []),
+            ...this.tally().map(item => `${item.label}: ${item.voters.length}`),
+        ].join('. ');
+    });
 
     /** Form-state tick: recompute save/clear enablement on any form event. */
     private readonly formEvents = toSignal(this.form.events);

@@ -101,6 +101,27 @@ describe('ReviewBlockComponent', () => {
             expect(logger().error).toHaveBeenCalled();
         });
 
+        it('tells a moderator who cannot vote, since the decision on the version rests on the votes', () => {
+            user$.next(createMockUser({ permissions: { canModerate: true }, isReviewer: false }));
+            getReviews.mockReturnValue(throwError(() => failure));
+
+            render();
+
+            expect(spectator.query('[data-testid="review-load-error"]')).toBeTruthy();
+            expect(spectator.query('[data-testid="review-form"]')).toBeNull();
+        });
+
+        it('keeps the block hidden from that moderator while the feature is off', () => {
+            user$.next(createMockUser({ permissions: { canModerate: true }, isReviewer: false }));
+            getReviews.mockReturnValue(
+                throwError(() => new HttpErrorResponse({ status: 404, error: { errorCode: 'FEATURE_DISABLED' } })),
+            );
+
+            render();
+
+            expect(spectator.query('[data-testid="review-block"]')).toBeNull();
+        });
+
         it('treats the feature being off as no reviews, with nothing to report', () => {
             user$.next(createMockUser({ isReviewer: true }));
             getReviews.mockReturnValue(
@@ -163,6 +184,15 @@ describe('ReviewBlockComponent', () => {
             expect(spectator.queryAll('[data-testid="review-tally-item"]')).toHaveLength(3);
         });
 
+        it('names its header in words, since its counts are bare numbers beside icons', () => {
+            render({ collapsible: true });
+
+            expect(toggle()).toHaveAttribute(
+                'aria-label',
+                'Отзывы. Комментариев: 2. Одобряю: 1. Нужны правки: 1. Возражаю: 1',
+            );
+        });
+
         it('opens on a click on its header and closes on the next', () => {
             render({ collapsible: true });
 
@@ -201,6 +231,16 @@ describe('ReviewBlockComponent', () => {
 
             expect(spectator.query('[data-testid="review-load-failed-mark"]')).toBeTruthy();
             expect(spectator.query('[data-testid="review-load-error"]')).toBeNull();
+            expect(toggle()).toHaveAttribute('aria-label', 'Отзывы. Не удалось загрузить');
+        });
+
+        it('marks its header for a moderator who cannot vote as well', () => {
+            user$.next(createMockUser({ permissions: { canModerate: true }, isReviewer: false }));
+            getReviews.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+
+            render({ collapsible: true });
+
+            expect(spectator.query('[data-testid="review-load-failed-mark"]')).toBeTruthy();
         });
 
         it('stays open, with no toggle and no number, where it is not asked to collapse', () => {

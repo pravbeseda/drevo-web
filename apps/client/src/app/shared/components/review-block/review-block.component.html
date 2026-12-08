@@ -57,6 +57,7 @@
                 class="review-hd review-hd--toggle"
                 [class.review-hd--closed]="!isOpen()"
                 [attr.aria-expanded]="isOpen()"
+                [attr.aria-label]="summaryLabel()"
                 data-testid="review-toggle"
                 (click)="toggle()"
             >

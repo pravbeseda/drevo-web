@@ -89,5 +89,8 @@ export class ModerationSheetPage extends BasePage {
 
     async waitForReady(): Promise<void> {
         await this.verdict.waitFor({ state: 'visible' });
+        // The dialog scales in. Playwright scrolls only to a box that has stopped moving, so this returns once
+        // the animation is over and whatever a test measures next is the final layout.
+        await this.head.scrollIntoViewIfNeeded();
     }
 }
