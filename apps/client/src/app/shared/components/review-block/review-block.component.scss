@@ -23,6 +23,20 @@
     color: var(--themed-text-primary);
 }
 
+.review-hd--toggle {
+    width: 100%;
+    border-width: 0 0 1px;
+    background: none;
+    font-family: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+// With no body under it the block's own border closes the header.
+.review-hd--closed {
+    border-bottom-width: 0;
+}
+
 .review-hd-title {
     flex: none;
 }

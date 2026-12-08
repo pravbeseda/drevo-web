@@ -1,6 +1,7 @@
 import { AuthService } from '../../../services/auth/auth.service';
 import { ReviewService } from '../../../services/reviews/review.service';
 import { CommentSegment, linkifyComment } from './comment-linkify';
+import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
@@ -88,13 +89,14 @@ function commentRequiredValidator(control: AbstractControl): ValidationErrors | 
 
 /**
  * People's review (premoderation) block: votes list + tally header + vote form
- * with delete. Reusable across the version view and the diff page — it loads its
- * own reviews and composes all visibility/permission rules on the client (the
- * backend stays the authoritative validator on set/delete).
+ * with delete. Reusable across the version view, the diff page and the moderation
+ * sheet — it loads its own reviews and composes all visibility/permission rules on
+ * the client (the backend stays the authoritative validator on set/delete).
  */
 @Component({
     selector: 'app-review-block',
     imports: [
+        NgTemplateOutlet,
         ReactiveFormsModule,
         IconComponent,
         IconButtonComponent,
@@ -112,6 +114,8 @@ export class ReviewBlockComponent {
     readonly author = input.required<string>();
     readonly approved = input.required<ApprovalStatus>();
     readonly type = input<ReviewTarget>('article');
+    /** Starts as its header alone and opens on a click on it: for a place where the reviews are not the main thing. */
+    readonly collapsible = input<boolean>(false);
 
     private readonly reviewService = inject(ReviewService);
     private readonly authService = inject(AuthService);
@@ -136,6 +140,9 @@ export class ReviewBlockComponent {
      */
     private readonly _commentExpanded = signal(false);
     readonly commentExpanded = this._commentExpanded.asReadonly();
+
+    private readonly _opened = signal(false);
+    readonly isOpen = computed(() => !this.collapsible() || this._opened());
 
     private readonly statusOptions = STATUS_OPTIONS;
 
@@ -207,7 +214,21 @@ export class ReviewBlockComponent {
             })),
     );
 
-    readonly showBlock = computed(() => this._reviews().length > 0 || this.canReview());
+    // A moderator decides on the votes, so one who cannot vote is still told when they failed to load.
+    readonly showBlock = computed(
+        () => this._reviews().length > 0 || this.canReview() || (this._loadFailed() && this.isModerator()),
+    );
+
+    /** The collapsible header's name: its counts are bare numbers beside icons, which say nothing read aloud. */
+    readonly summaryLabel = computed(() => {
+        if (this._loadFailed()) return 'Отзывы. Не удалось загрузить';
+        const comments = this.commentItems().length;
+        return [
+            'Отзывы',
+            ...(comments > 0 ? [`Комментариев: ${comments}`] : []),
+            ...this.tally().map(item => `${item.label}: ${item.voters.length}`),
+        ].join('. ');
+    });
 
     /** Form-state tick: recompute save/clear enablement on any form event. */
     private readonly formEvents = toSignal(this.form.events);
@@ -307,6 +328,11 @@ export class ReviewBlockComponent {
         if (failed) {
             this.logger.error(`Failed to load the reviews of version ${versionId}`, error);
         }
+    }
+
+    toggle(): void {
+        this._opened.update(opened => !opened);
+        this.logger.info('Reviews toggled', { versionId: this.versionId(), opened: this._opened() });
     }
 
     /**

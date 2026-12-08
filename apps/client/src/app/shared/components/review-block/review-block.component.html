@@ -3,12 +3,40 @@
         class="review-block"
         data-testid="review-block"
     >
-        <header class="review-hd">
+        <ng-template #summary>
             <span class="review-hd-title">Отзывы</span>
+            @if (collapsible()) {
+                @if (loadFailed()) {
+                    <ui-icon
+                        name="error"
+                        size="small"
+                        tone="error"
+                        tooltip="Не удалось загрузить отзывы"
+                        data-testid="review-load-failed-mark"
+                    />
+                } @else if (commentItems().length > 0) {
+                    <span class="review-tally-item">
+                        <ui-icon
+                            name="comment"
+                            size="small"
+                            tooltip="Комментарии"
+                        />
+                        <span
+                            class="review-tally-count"
+                            data-testid="review-comment-count"
+                        >
+                            {{ commentItems().length }}
+                        </span>
+                    </span>
+                }
+            }
             @if (tally().length > 0) {
                 <span class="review-tally">
                     @for (item of tally(); track item.status) {
-                        <span class="review-tally-item">
+                        <span
+                            class="review-tally-item"
+                            data-testid="review-tally-item"
+                        >
                             <ui-icon
                                 [name]="item.icon"
                                 size="small"
@@ -21,113 +49,137 @@
                     }
                 </span>
             }
-        </header>
+        </ng-template>
 
-        <div class="review-bd">
-            @if (commentItems().length > 0) {
-                <ul class="review-comments">
-                    @for (item of commentItems(); track item.review.reviewer) {
-                        <li
-                            class="review-cmt"
-                            [class]="item.cssClass"
-                            data-testid="review-comment"
-                        >
-                            <div class="review-cmt-head">
-                                <ui-icon
-                                    [name]="item.icon"
-                                    size="small"
-                                    filled
-                                    [tone]="item.cssClass"
-                                />
-                                <span class="review-cmt-author">{{ item.review.reviewer }}</span>
-                                <span class="review-cmt-date">{{ item.review.updatedAt | formatDate }}</span>
-                                @if (item.canDelete) {
-                                    <ui-icon-button
-                                        class="review-cmt-del"
-                                        icon="delete"
-                                        label="Удалить отзыв"
-                                        testId="review-delete"
-                                        (clicked)="deleteReview(item.review)"
+        @if (collapsible()) {
+            <button
+                type="button"
+                class="review-hd review-hd--toggle"
+                [class.review-hd--closed]="!isOpen()"
+                [attr.aria-expanded]="isOpen()"
+                [attr.aria-label]="summaryLabel()"
+                data-testid="review-toggle"
+                (click)="toggle()"
+            >
+                <ui-icon
+                    [name]="isOpen() ? 'expand_more' : 'chevron_right'"
+                    size="small"
+                />
+                <ng-container [ngTemplateOutlet]="summary" />
+            </button>
+        } @else {
+            <header class="review-hd">
+                <ng-container [ngTemplateOutlet]="summary" />
+            </header>
+        }
+
+        @if (isOpen()) {
+            <div class="review-bd">
+                @if (commentItems().length > 0) {
+                    <ul class="review-comments">
+                        @for (item of commentItems(); track item.review.reviewer) {
+                            <li
+                                class="review-cmt"
+                                [class]="item.cssClass"
+                                data-testid="review-comment"
+                            >
+                                <div class="review-cmt-head">
+                                    <ui-icon
+                                        [name]="item.icon"
+                                        size="small"
+                                        filled
+                                        [tone]="item.cssClass"
                                     />
-                                }
-                            </div>
-                            <p class="review-cmt-text">
-                                @for (segment of item.segments; track $index) {
-                                    @if (segment.href) {
-                                        <a
-                                            [href]="segment.href"
-                                            target="_blank"
-                                            rel="noopener noreferrer nofollow"
-                                        >
-                                            {{ segment.text }}
-                                        </a>
-                                    } @else {
-                                        {{ segment.text }}
+                                    <span class="review-cmt-author">{{ item.review.reviewer }}</span>
+                                    <span class="review-cmt-date">{{ item.review.updatedAt | formatDate }}</span>
+                                    @if (item.canDelete) {
+                                        <ui-icon-button
+                                            class="review-cmt-del"
+                                            icon="delete"
+                                            label="Удалить отзыв"
+                                            testId="review-delete"
+                                            (clicked)="deleteReview(item.review)"
+                                        />
                                     }
-                                }
-                            </p>
-                        </li>
-                    }
-                </ul>
-            }
+                                </div>
+                                <p class="review-cmt-text">
+                                    @for (segment of item.segments; track $index) {
+                                        @if (segment.href) {
+                                            <a
+                                                [href]="segment.href"
+                                                target="_blank"
+                                                rel="noopener noreferrer nofollow"
+                                            >
+                                                {{ segment.text }}
+                                            </a>
+                                        } @else {
+                                            {{ segment.text }}
+                                        }
+                                    }
+                                </p>
+                            </li>
+                        }
+                    </ul>
+                }
 
-            @if (loadFailed()) {
-                <p
-                    class="review-load-error"
-                    data-testid="review-load-error"
-                >
-                    Не удалось загрузить отзывы. Обновите страницу.
-                </p>
-            } @else if (canReview()) {
-                <form
-                    class="review-form"
-                    [formGroup]="form"
-                    (ngSubmit)="submit()"
-                    data-testid="review-form"
-                >
-                    <ui-button-toggle-group
-                        class="mt-lg"
-                        formControlName="status"
-                        [options]="toggleOptions()"
-                        ariaLabel="Ваш отзыв"
-                        (optionClick)="onStatusClick($event)"
-                        data-testid="review-status"
-                    />
-
-                    @if (commentExpanded()) {
-                        <ui-text-input
+                @if (loadFailed()) {
+                    <p
+                        class="review-load-error"
+                        data-testid="review-load-error"
+                    >
+                        Не удалось загрузить отзывы. Обновите страницу.
+                    </p>
+                } @else if (canReview()) {
+                    <form
+                        class="review-form"
+                        [formGroup]="form"
+                        (ngSubmit)="submit()"
+                        data-testid="review-form"
+                    >
+                        <ui-button-toggle-group
                             class="mt-lg"
-                            [multiline]="true"
-                            [autoHeight]="true"
-                            label="Комментарий"
-                            formControlName="comment"
-                            [rows]="2"
-                            [maxRows]="12"
-                            data-testid="review-comment-input"
+                            formControlName="status"
+                            [options]="toggleOptions()"
+                            ariaLabel="Ваш отзыв"
+                            (optionClick)="onStatusClick($event)"
+                            data-testid="review-status"
                         />
 
-                        <div class="review-actions">
-                            <ui-button
-                                type="submit"
-                                accent="primary"
-                                [disabled]="!canSave()"
-                                testId="review-save"
-                            >
-                                Сохранить
-                            </ui-button>
-                            <ui-button
-                                type="button"
-                                variant="text"
-                                [disabled]="!canClear()"
-                                (click)="clearComment()"
-                                testId="review-clear"
-                            >
-                                Очистить
-                            </ui-button>
-                        </div>
-                    }
-                </form>
-            }
-        </div>
+                        @if (commentExpanded()) {
+                            <ui-text-input
+                                class="mt-lg"
+                                [multiline]="true"
+                                [autoHeight]="true"
+                                label="Комментарий"
+                                formControlName="comment"
+                                [rows]="2"
+                                [maxRows]="12"
+                                data-testid="review-comment-input"
+                            />
+
+                            <div class="review-actions">
+                                <ui-button
+                                    type="submit"
+                                    accent="primary"
+                                    [disabled]="!canSave()"
+                                    testId="review-save"
+                                >
+                                    Сохранить
+                                </ui-button>
+                                <ui-button
+                                    type="button"
+                                    variant="text"
+                                    [disabled]="!canClear()"
+                                    (click)="clearComment()"
+                                    testId="review-clear"
+                                >
+                                    Очистить
+                                </ui-button>
+                            </div>
+                        }
+                    </form>
+                }
+            </div>
+        }
     </section>
 }

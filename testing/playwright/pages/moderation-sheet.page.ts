@@ -8,6 +8,8 @@ type SheetEngine = 'codemirror' | 'js-diff' | 'diff-match-patch';
 /** The moderation sheet the «Модерация» action opens, on any page. */
 export class ModerationSheetPage extends BasePage {
     readonly head = this.page.getByTestId('moderation-sheet-head');
+    /** The name of the page whose version is moderated. */
+    readonly title = this.head.getByTestId('moderation-sheet-title');
     /** The dates of the compared versions, the previous one first. */
     readonly versionLinks = this.head.getByTestId('version-pair-link');
     readonly closeButton = this.page.getByTestId('moderation-sheet-close');
@@ -87,5 +89,8 @@ export class ModerationSheetPage extends BasePage {
 
     async waitForReady(): Promise<void> {
         await this.verdict.waitFor({ state: 'visible' });
+        // The dialog scales in. Playwright scrolls only to a box that has stopped moving, so this returns once
+        // the animation is over and whatever a test measures next is the final layout.
+        await this.head.scrollIntoViewIfNeeded();
     }
 }

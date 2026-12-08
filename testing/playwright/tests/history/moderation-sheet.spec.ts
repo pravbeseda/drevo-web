@@ -1,5 +1,14 @@
 import { Locator, Page } from '@playwright/test';
-import { test, expect, mockAuthApi, mockReviewSet, mockReviewsList, mockVersionPairs, bypassSsr } from '../../fixtures';
+import {
+    test,
+    expect,
+    mockAuthApi,
+    mockReviewSet,
+    mockReviewsList,
+    mockReviewsListError,
+    mockVersionPairs,
+    bypassSsr,
+} from '../../fixtures';
 import { mockUsers } from '../../mocks';
 import { createVersionPairsResponse } from '../../mocks/articles';
 import { DiffPage } from '../../pages/diff.page';
@@ -108,6 +117,7 @@ test.describe('Moderation sheet', () => {
     let sheet: ModerationSheetPage;
 
     test.beforeEach(async ({ authenticatedPage: page }) => {
+        await mockReviewsList(page, []);
         ({ diff, sheet } = await openSheet(page));
     });
 
@@ -116,15 +126,18 @@ test.describe('Moderation sheet', () => {
         test.use({ viewport });
 
         test('covers the whole screen', async () => {
-            // The dialog scales in, so its edges reach the screen's only once the animation ends.
-            await expect(async () => {
-                const head = await boxOf(sheet.head);
-                const decision = await boxOf(sheet.decisionPane);
+            const head = await boxOf(sheet.head);
+            const decision = await boxOf(sheet.decisionPane);
 
-                expect(head).toMatchObject({ x: 0, y: 0, width: viewport.width });
-                expect(decision.x + decision.width).toBe(viewport.width);
-                expect(decision.y + decision.height).toBe(viewport.height);
-            }).toPass();
+            expect(head).toMatchObject({ x: 0, y: 0, width: viewport.width });
+            expect(decision.x + decision.width).toBe(viewport.width);
+            expect(decision.y + decision.height).toBe(viewport.height);
+        });
+
+        test('names the page in its head, above the compared versions', async () => {
+            await expect(sheet.title).toHaveText('Тестовая статья');
+            const title = await boxOf(sheet.title);
+            expect(title.y + title.height).toBeLessThanOrEqual(await top(sheet.versionLinks.first()));
         });
 
         test('names the compared versions in its head, each opening in a new tab', async () => {
@@ -303,22 +316,79 @@ test.describe('Moderation sheet reviews', () => {
         updatedAt: '2025-01-02T11:00:00',
     };
 
-    test('shows the reviews above the text and shares a new vote with the page under the sheet', async ({
-        authenticatedPage: page,
-    }) => {
+    test('keeps the reviews to one line above the text until they are opened', async ({ authenticatedPage: page }) => {
+        await mockReviewsList(page, [saved]);
+        const { sheet } = await openSheet(page, reviewingModerator, { approved: ApprovalStatus.Pending });
+
+        await expect(sheet.reviews.toggle).toHaveAttribute('aria-expanded', 'false');
+        await expect(sheet.reviews.commentCount).toHaveText('1');
+        await expect(sheet.reviews.comments).toHaveCount(0);
+        await expect(sheet.reviews.form).toBeHidden();
+        const closedBottom = await contentBottom(sheet.reviews.block);
+        expect(closedBottom).toBeLessThanOrEqual(await top(sheet.editor));
+
+        await sheet.reviews.toggle.click();
+
+        await expect(sheet.reviews.toggle).toHaveAttribute('aria-expanded', 'true');
+        await expect(sheet.reviews.comments).toHaveCount(1);
+        await expect(sheet.reviews.form).toBeVisible();
+        expect(await contentBottom(sheet.reviews.block)).toBeGreaterThan(closedBottom);
+        expect(await contentBottom(sheet.reviews.block)).toBeLessThanOrEqual(await top(sheet.editor));
+
+        await sheet.reviews.toggle.click();
+
+        await expect(sheet.reviews.comments).toHaveCount(0);
+    });
+
+    test('tells a moderator who cannot vote that the reviews failed to load', async ({ authenticatedPage: page }) => {
+        await mockReviewsListError(page);
+        const { sheet } = await openSheet(page);
+
+        await expect(sheet.reviews.loadFailedMark).toBeVisible();
+        await expect(sheet.reviews.loadError).toBeHidden();
+
+        await sheet.reviews.toggle.click();
+
+        await expect(sheet.reviews.loadError).toBeVisible();
+        await expect(sheet.reviews.form).toBeHidden();
+    });
+
+    test('shares a vote left in the sheet with the page under it', async ({ authenticatedPage: page }) => {
         await mockReviewsList(page, [saved]);
         await mockReviewSet(page, [saved, mine]);
         const { sheet } = await openSheet(page, reviewingModerator, { approved: ApprovalStatus.Pending });
 
-        await expect(sheet.reviews.comments).toHaveCount(1);
-        expect(await contentBottom(sheet.reviews.block)).toBeLessThanOrEqual(await top(sheet.editor));
-
+        await sheet.reviews.toggle.click();
         await sheet.reviews.selectStatus(ReviewStatus.Approve);
         await sheet.reviews.writeComment(mine.comment);
         await sheet.reviews.saveButton.click();
         await expect(sheet.reviews.comments).toHaveCount(2);
+        await expect(sheet.reviews.commentCount).toHaveText('2');
 
         await sheet.closeButton.click();
         await expect(new ReviewBlockPage(page).comments).toHaveCount(2);
+    });
+});
+
+test.describe('Moderation sheet head on a phone', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    const LONG_TITLE = 'Сергий Радонежский, преподобный, игумен земли Русской и всея России чудотворец';
+
+    test('cuts a long page name to one line, clear of the versions and the close button', async ({
+        authenticatedPage: page,
+    }) => {
+        await mockReviewsList(page, []);
+        const { sheet } = await openSheet(page, mockUsers.moderator, { title: LONG_TITLE });
+
+        await expect(sheet.title).toHaveText(LONG_TITLE);
+        // A name wider than its box that did not grow a second line was cut, not wrapped.
+        expect(await sheet.title.evaluate(title => title.scrollWidth > title.clientWidth)).toBe(true);
+        const title = await boxOf(sheet.title);
+        const versions = await boxOf(sheet.versionLinks.first());
+        const close = await boxOf(sheet.closeButton);
+        expect(title.height).toBeLessThan(versions.height * 2);
+        expect(title.y + title.height).toBeLessThanOrEqual(versions.y);
+        expect(title.x + title.width).toBeLessThanOrEqual(close.x);
     });
 });
