@@ -42,7 +42,7 @@
         "prepare": "husky"
     },
     "private": true,
-    "packageManager": "pnpm@12.24.0",
+    "packageManager": "pnpm@12.27.0",
     "engines": {
         "node": ">=26.0.0"
     },
@@ -75,7 +75,7 @@
         "diff-match-patch": "^1.0.5",
         "express": "^5.2.1",
         "material-icons": "^1.13.14",
-        "material-symbols": "^0.49.0",
+        "material-symbols": "^0.50.0",
         "modern-normalize": "^3.0.1",
         "overlayscrollbars": "^2.16.0",
         "rxjs": "~7.8.0"
@@ -129,7 +129,7 @@
         "monocart-reporter": "^2.10.0",
         "ng-mocks": "^14.15.0",
         "nx": "24.0.6",
-        "prettier": "3.10.1",
+        "prettier": "3.10.2",
         "serve": "^14.2.6",
         "stylelint": "^18.0.0",
         "stylelint-config-standard-scss": "^18.0.0",
