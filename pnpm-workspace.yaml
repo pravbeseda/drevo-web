@@ -18,7 +18,6 @@ allowBuilds:
     # Each ships its platform binary as an optional dependency; the script is only
     # a build-from-source or download fallback.
     '@parcel/watcher': false
-    '@sentry/cli': false
     '@swc/core': false
     lmdb: false
     msgpackr-extract: false
