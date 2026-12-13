@@ -102,5 +102,7 @@ export {
     mockVersionPairs,
     mockVersionPairsNoHistory,
     mockVersionPairsServerError,
+    mockUserProfile,
+    mockUserProfileNotFound,
     bypassSsr,
 } from './mock-api.fixture';

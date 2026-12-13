@@ -14,6 +14,9 @@ export class HistoryPage extends BasePage {
     readonly cancelInworkButton: Locator = this.page.getByTestId('cancel-inwork-button');
     readonly confirmDialogConfirmButton: Locator = this.page.getByTestId('confirmation-dialog-confirm');
     readonly filtersButton: Locator = this.page.getByRole('button', { name: 'Фильтры' });
+    /** «Правки участника: …» above the list when the address names one author. */
+    readonly authorBanner: Locator = this.page.getByTestId('history-author-banner');
+    readonly authorBannerClear: Locator = this.page.getByTestId('history-author-clear');
     readonly uncheckedFilter: Locator = this.page.getByTestId('filter-item').filter({ hasText: 'Непроверенные' });
     /** Every review badge on the page, whichever row it belongs to. */
     readonly reviewBadges: Locator = this.page.getByTestId('review-badge');
@@ -25,6 +28,11 @@ export class HistoryPage extends BasePage {
         return this.page
             .locator('app-articles-history-item')
             .filter({ has: this.page.getByTestId('title').filter({ hasText: title }) });
+    }
+
+    /** The author's name in a history row, which opens their profile. */
+    authorLink(row: Locator): Locator {
+        return row.getByTestId('user-link');
     }
 
     /** Approval status icon of a history row; its class names the status. */
