@@ -72,7 +72,7 @@ pnpm lint:types                                 # type-coverage on libs/* — im
 pnpm lint:typecheck                             # tsc --noEmit on the projects the build never compiles — specs, test helpers, e2e
 pnpm lint:coverage                              # per-file coverage floor — reads the coverage the test run just wrote
 pnpm test:scripts                               # node:test specs in scripts/ for the gate scripts, the Playwright config, what lint:playwright ignores and that the import, OnPush and public-signal rules still run — no jest project there
-pnpm lint:workflows                             # release job graph, @types/node against the engines floor — guards that only fail in a real tag push
+pnpm lint:workflows                             # release job graph, Pages deploy in its own job, @types/node against the engines floor — guards that only fail in a real tag push or a re-run of the Pages deploy
 pnpm knip                                       # dead code and unused deps — after refactors and deletions
 pnpm test:playwright                            # integration tests, Chromium (other browsers: test:playwright:* in package.json)
 pnpm build                                      # production build — the type check the unit tests cannot do

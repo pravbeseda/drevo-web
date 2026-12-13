@@ -166,6 +166,11 @@ jobs:
               with:
                   path: coverage/merged
 
+    # A job of its own, so "Re-run failed jobs" retries only the deploy: a re-run of the
+    # uploading job would add a second `github-pages` artifact that deploy-pages rejects.
+    deploy:
+        needs: coverage
+        runs-on: ubuntu-latest
+        steps:
             - name: Deploy to GitHub Pages
-              id: deployment
               uses: actions/deploy-pages@v5
