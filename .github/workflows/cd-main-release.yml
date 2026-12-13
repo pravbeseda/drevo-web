@@ -241,7 +241,7 @@ jobs:
                   echo "Uploading source maps to Sentry for release $VERSION..."
 
                   echo "Uploading source maps from ./dist/apps/client/browser..."
-                  if ! pnpm exec sentry-cli sourcemaps upload \
+                  if ! pnpm exec sentry sourcemap upload \
                     --release="$VERSION" \
                     --url-prefix "~/" \
                     ./dist/apps/client/browser; then
