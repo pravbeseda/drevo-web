@@ -1,0 +1,49 @@
+<h3 class="recent-edits__title">Последние правки</h3>
+
+@if (isLoading()) {
+    <ui-spinner [diameter]="spinnerDiameter" />
+} @else if (hasError()) {
+    <p
+        class="recent-edits__note"
+        data-testid="recent-edits-error"
+    >
+        Не удалось загрузить правки
+    </p>
+} @else if (isEmpty()) {
+    <p
+        class="recent-edits__note"
+        data-testid="recent-edits-empty"
+    >
+        Правок пока нет
+    </p>
+} @else {
+    <ul class="recent-edits__list">
+        @for (edit of edits(); track edit.key) {
+            <li class="recent-edits__item">
+                <span class="recent-edits__date">{{ edit.date | shortDate }}</span>
+                <ui-status-icon [status]="edit.approved" />
+                <a
+                    class="recent-edits__link"
+                    data-testid="recent-edit-title"
+                    [routerLink]="edit.link"
+                >
+                    {{ edit.title }}
+                </a>
+                <span
+                    class="recent-edits__kind"
+                    data-testid="recent-edit-kind"
+                >
+                    {{ edit.kindLabel }}
+                </span>
+            </li>
+        }
+    </ul>
+    <a
+        class="recent-edits__all"
+        data-testid="recent-edits-all"
+        routerLink="/history/articles"
+        [queryParams]="allEditsQuery()"
+    >
+        Все правки →
+    </a>
+}

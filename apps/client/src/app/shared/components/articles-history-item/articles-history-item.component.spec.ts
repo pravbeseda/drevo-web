@@ -1,4 +1,8 @@
-import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
+import { createComponentFactory, mockProvider, Spectator } from '@ngneat/spectator/jest';
+import { mockLoggerProvider } from '@drevo-web/core/testing';
+import { ModalService } from '@drevo-web/ui/modal';
+import { EMPTY } from 'rxjs';
+import { UserLinkComponent } from '../user-link/user-link.component';
 import { ArticlesHistoryItemComponent } from './articles-history-item.component';
 import { ApprovalStatus, ArticleHistoryItem, ReviewStatus } from '@drevo-web/shared';
 import { IconButtonComponent } from '@drevo-web/ui/icon-button';
@@ -26,7 +30,11 @@ describe('ArticlesHistoryItemComponent', () => {
 
     const createComponent = createComponentFactory({
         component: ArticlesHistoryItemComponent,
-        providers: [provideRouter([])],
+        providers: [
+            provideRouter([]),
+            mockLoggerProvider(),
+            mockProvider(ModalService, { open: jest.fn(() => EMPTY) }),
+        ],
     });
 
     const getTitle = () => spectator.query('[data-testid="title"]');
@@ -470,6 +478,26 @@ describe('ArticlesHistoryItemComponent', () => {
                 props: { item: createMockItem({ author: 'Иванов А.' }) },
             });
             expect(getAuthor()?.textContent?.trim()).toBe('Иванов А.');
+        });
+
+        it('should offer the author profile from the name', () => {
+            spectator = createComponent({
+                props: { item: createMockItem({ author: 'Иванов А.' }) },
+            });
+            expect(spectator.query(UserLinkComponent)?.name()).toBe('Иванов А.');
+        });
+
+        it('should open the profile without selecting the row', () => {
+            spectator = createComponent({
+                props: { item: createMockItem({ author: 'Иванов А.' }), selectable: true },
+            });
+            const selectSpy = jest.fn();
+            spectator.output('selectItem').subscribe(selectSpy);
+
+            spectator.click('[data-testid="user-link"]');
+
+            expect(spectator.inject(ModalService).open).toHaveBeenCalled();
+            expect(selectSpy).not.toHaveBeenCalled();
         });
     });
 });

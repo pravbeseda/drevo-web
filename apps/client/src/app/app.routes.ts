@@ -50,6 +50,10 @@ export const appRoutes: Route[] = [
                 loadChildren: () => import('./features/news/news.routes').then(m => m.NEWS_ROUTES),
             },
             {
+                path: 'users',
+                loadChildren: () => import('./features/user/user.routes').then(m => m.USER_ROUTES),
+            },
+            {
                 path: '**',
                 title: 'Страница не найдена',
                 loadComponent: () => import('./shared/components/error/error.component').then(m => m.ErrorComponent),

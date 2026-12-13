@@ -1,0 +1,109 @@
+@use 'index' as *;
+
+:host {
+    display: block;
+}
+
+.activity-chart__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: $gap-xs $gap-md;
+    margin-bottom: $gap-md;
+}
+
+.activity-chart__title {
+    margin: 0;
+    font-size: $font-size-base;
+    font-weight: 600;
+}
+
+.activity-chart__legend {
+    display: flex;
+    gap: $gap-md;
+    margin: 0;
+    padding: 0;
+    color: var(--themed-text-secondary);
+    font-size: $font-size-xs;
+    list-style: none;
+}
+
+.activity-chart__legend-item::before {
+    display: inline-block;
+    width: $activity-chart-swatch-size;
+    height: $activity-chart-swatch-size;
+    margin-right: $gap-xs;
+    border-radius: $activity-chart-bar-radius;
+    vertical-align: -1px;
+    content: '';
+}
+
+.activity-chart__legend-item--articles::before,
+.activity-chart__segment--articles {
+    background: var(--themed-activity-articles);
+}
+
+.activity-chart__legend-item--news::before,
+.activity-chart__segment--news {
+    background: var(--themed-activity-news);
+}
+
+.activity-chart__legend-item--forum::before,
+.activity-chart__segment--forum {
+    background: var(--themed-activity-forum);
+}
+
+.activity-chart__columns {
+    display: flex;
+    gap: $activity-chart-column-gap;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.activity-chart__month {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.activity-chart__plot {
+    display: flex;
+    align-items: flex-end;
+    height: $activity-chart-height;
+    border-bottom: 1px solid var(--themed-divider-color);
+}
+
+.activity-chart__bar {
+    display: flex;
+    flex-direction: column-reverse;
+    width: 100%;
+    overflow: hidden;
+    border-radius: $activity-chart-bar-radius $activity-chart-bar-radius 0 0;
+}
+
+.activity-chart__segment {
+    flex-basis: 0;
+}
+
+.activity-chart__axis {
+    position: relative;
+    height: $activity-chart-axis-height;
+}
+
+.activity-chart__axis-label {
+    position: absolute;
+    top: $gap-xs;
+    left: 0;
+    color: var(--themed-text-muted);
+    font-size: $font-size-xs;
+    white-space: nowrap;
+}
+
+.activity-chart__empty {
+    margin: 0;
+    color: var(--themed-text-muted);
+    font-size: $font-size-sm;
+}

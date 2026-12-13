@@ -1,0 +1,10 @@
+@use 'index' as *;
+
+.user-page {
+    max-width: rem($article-max-width);
+    margin: 0 auto;
+}
+
+.user-page__profile {
+    padding: $gap-lg;
+}

@@ -1,0 +1,26 @@
+@if (isNotFound()) {
+    <app-error
+        data-testid="user-not-found"
+        title="Пользователь не найден"
+        message="Такого пользователя нет. Возможно, ссылка устарела."
+        [showHomeButton]="true"
+    />
+} @else if (hasError()) {
+    <app-error
+        data-testid="user-load-error"
+        title="Ошибка"
+        message="Не удалось загрузить профиль пользователя."
+    />
+} @else if (page(); as page) {
+    <article
+        class="user-page"
+        data-testid="user-page"
+    >
+        <ui-tabs-group [groups]="tabGroups()">
+            <app-user-profile
+                class="user-page__profile"
+                [profile]="page.profile"
+            />
+        </ui-tabs-group>
+    </article>
+}

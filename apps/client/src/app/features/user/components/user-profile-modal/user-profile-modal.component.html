@@ -1,0 +1,46 @@
+<div class="user-profile-modal__bar">
+    @if (pageLink(); as link) {
+        <a
+            class="user-profile-modal__page-link"
+            data-testid="user-profile-page-link"
+            [routerLink]="link"
+        >
+            Страница профиля
+        </a>
+    }
+    <ui-icon-button
+        icon="close"
+        label="Закрыть"
+        testId="user-profile-modal-close"
+        (clicked)="close()"
+    />
+</div>
+
+<div
+    class="user-profile-modal__body"
+    uiScrollbar
+>
+    <div class="user-profile-modal__content">
+        @if (profile(); as profile) {
+            <app-user-profile [profile]="profile" />
+        } @else if (isLoading()) {
+            <div class="user-profile-modal__loading">
+                <ui-spinner [diameter]="spinnerDiameter" />
+            </div>
+        } @else if (isNotFound()) {
+            <p
+                class="user-profile-modal__note"
+                data-testid="user-profile-modal-not-found"
+            >
+                Пользователь «{{ name }}» не найден
+            </p>
+        } @else if (hasError()) {
+            <p
+                class="user-profile-modal__note"
+                data-testid="user-profile-modal-error"
+            >
+                Не удалось загрузить профиль
+            </p>
+        }
+    </div>
+</div>
