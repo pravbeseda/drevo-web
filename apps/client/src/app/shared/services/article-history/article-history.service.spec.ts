@@ -569,6 +569,68 @@ describe('ArticleHistoryService', () => {
         });
     });
 
+    describe('one author', () => {
+        beforeEach(() => {
+            articleService.getArticlesHistory.mockReturnValue(of(createMockResponse()));
+        });
+
+        it('should list the versions of the author it starts with', () => {
+            spectator.service.init({ author: 'nikolaya' });
+
+            expect(spectator.service.author()).toBe('nikolaya');
+            expect(articleService.getArticlesHistory).toHaveBeenCalledWith({ page: 1, author: 'nikolaya' }, 'articles');
+        });
+
+        it('should keep to the author under the unchecked filter', () => {
+            spectator.service.init({ author: 'nikolaya' });
+            articleService.getArticlesHistory.mockClear();
+
+            spectator.service.onFilterChange('unchecked');
+
+            expect(articleService.getArticlesHistory).toHaveBeenCalledWith(
+                { page: 1, author: 'nikolaya', approved: 0 },
+                'articles',
+            );
+        });
+
+        it('should not list the articles in work, which are not the author’s', () => {
+            spectator.service.init({ author: 'nikolaya' });
+
+            expect(inworkService.getInworkList).not.toHaveBeenCalled();
+        });
+
+        it('should start over for every author when the author is dropped', () => {
+            spectator.service.init({ author: 'nikolaya' });
+            articleService.getArticlesHistory.mockClear();
+
+            spectator.service.onAuthorChange(undefined);
+
+            expect(spectator.service.author()).toBeUndefined();
+            expect(articleService.getArticlesHistory).toHaveBeenCalledWith({ page: 1 }, 'articles');
+            expect(inworkService.getInworkList).toHaveBeenCalled();
+        });
+
+        it('should not reload for the author it already lists', () => {
+            spectator.service.init({ author: 'nikolaya' });
+            articleService.getArticlesHistory.mockClear();
+
+            spectator.service.onAuthorChange('nikolaya');
+
+            expect(articleService.getArticlesHistory).not.toHaveBeenCalled();
+        });
+
+        it('should leave the "my" filter for another author, whose versions are not the reader’s', () => {
+            spectator.service.init();
+            spectator.service.onFilterChange('my');
+            articleService.getArticlesHistory.mockClear();
+
+            spectator.service.onAuthorChange('nikolaya');
+
+            expect(spectator.service.activeFilter()).toBe('all');
+            expect(articleService.getArticlesHistory).toHaveBeenCalledWith({ page: 1, author: 'nikolaya' }, 'articles');
+        });
+    });
+
     describe('inwork actions', () => {
         it('should load inwork list on init in global all mode', () => {
             articleService.getArticlesHistory.mockReturnValue(of(createMockResponse()));
