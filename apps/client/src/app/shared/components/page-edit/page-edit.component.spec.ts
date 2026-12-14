@@ -159,6 +159,37 @@ describe('PageEditComponent', () => {
             expect(spectator.component.editorContent()).toBe('draft content');
         });
 
+        it('should delete the draft when the reader chooses to', async () => {
+            const draft = { userId: 'u1', route: DRAFT_ROUTE, title: 'Test', text: 'draft content', time: 1000 };
+            mockDraftEditorService.getDraft.mockResolvedValue(draft);
+            confirmationService.open.mockReturnValue(of('discard'));
+
+            spectator = createComponent();
+            confirmationService = spectator.inject(ConfirmationService);
+            spectator.detectChanges();
+
+            await mockDraftEditorService.getDraft.mock.results[0].value;
+            await Promise.resolve();
+
+            expect(mockDraftEditorService.discardDraft).toHaveBeenCalledWith(DRAFT_ROUTE);
+        });
+
+        it('should keep the draft when a navigation closes the dialog before the reader answers', async () => {
+            const draft = { userId: 'u1', route: DRAFT_ROUTE, title: 'Test', text: 'draft content', time: 1000 };
+            mockDraftEditorService.getDraft.mockResolvedValue(draft);
+            confirmationService.open.mockReturnValue(of(undefined));
+
+            spectator = createComponent();
+            confirmationService = spectator.inject(ConfirmationService);
+            spectator.detectChanges();
+
+            await mockDraftEditorService.getDraft.mock.results[0].value;
+            await Promise.resolve();
+
+            expect(mockDraftEditorService.discardDraft).not.toHaveBeenCalled();
+            expect(spectator.component.editorContent()).toBe('<p>Test article content</p>');
+        });
+
         it('should silently restore draft on re-entry', async () => {
             const draft = { userId: 'u1', route: DRAFT_ROUTE, title: 'Test', text: 'draft content', time: 1000 };
             mockDraftEditorService.getDraft.mockResolvedValue(draft);
@@ -671,6 +702,15 @@ describe('PageEditComponent', () => {
             spectator.detectChanges();
 
             expect(router.navigateByUrl).toHaveBeenCalledWith('/articles/123');
+            expect(mockInwork.markEditing).not.toHaveBeenCalled();
+        });
+
+        it('should leave the reader to the navigation that closed the warning before they answered', () => {
+            mockInwork.getActiveEditor.mockReturnValue(of('OtherUser'));
+            confirmationService.open.mockReturnValue(of(undefined));
+            spectator.detectChanges();
+
+            expect(router.navigateByUrl).not.toHaveBeenCalled();
             expect(mockInwork.markEditing).not.toHaveBeenCalled();
         });
 

@@ -577,9 +577,12 @@ export class PageEditComponent implements OnInit, OnDestroy {
         if (result === 'restore') {
             this._editorContent.set(text);
             this.logger.info('Draft restored', { route: draftRoute });
-        } else {
+        } else if (result === 'discard') {
             this.logger.info('Draft declined, deleting', { route: draftRoute });
             await this.draftEditorService.discardDraft(draftRoute);
+        } else {
+            // A navigation closed the dialog: nobody answered, so the draft waits for the next visit.
+            this.logger.info('Draft dialog closed unanswered, keeping the draft', { route: draftRoute });
         }
     }
 
@@ -631,9 +634,12 @@ export class PageEditComponent implements OnInit, OnDestroy {
                         return true;
                     }
                     this.editingCleared = true;
-                    void this.router.navigateByUrl(
-                        session.mode === 'create' ? session.exitUrl : pageUrl(session.kind, session.articleId),
-                    );
+                    // No answer means a navigation closed the dialog; redirecting would override it.
+                    if (result === 'back') {
+                        void this.router.navigateByUrl(
+                            session.mode === 'create' ? session.exitUrl : pageUrl(session.kind, session.articleId),
+                        );
+                    }
                     return false;
                 }),
             );
