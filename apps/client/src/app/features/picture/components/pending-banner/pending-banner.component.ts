@@ -1,3 +1,4 @@
+import { UserLinkComponent } from '../../../../shared/components/user-link/user-link.component';
 import { PENDING_TYPE_LABELS } from '../../../../shared/constants/pending-type-labels';
 import { PendingAction } from '../../models/pending.model';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
@@ -8,7 +9,7 @@ import { IconComponent } from '@drevo-web/ui/icon';
 
 @Component({
     selector: 'app-pending-banner',
-    imports: [BannerComponent, ButtonComponent, IconComponent],
+    imports: [BannerComponent, ButtonComponent, IconComponent, UserLinkComponent],
     templateUrl: './pending-banner.component.html',
     styleUrl: './pending-banner.component.scss',
     changeDetection: ChangeDetectionStrategy.OnPush,

@@ -1,6 +1,7 @@
 import { PicturePending } from '@drevo-web/shared';
 import { expectObjectLike } from '@drevo-web/shared/testing';
 import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
+import { UserLinkComponent } from '../../../../shared/components/user-link/user-link.component';
 import { PendingBannerComponent } from './pending-banner.component';
 
 describe('PendingBannerComponent', () => {
@@ -57,6 +58,20 @@ describe('PendingBannerComponent', () => {
         expect(spectator.query('[data-testid="pending-banner-cancel"]')).toBeNull();
         expect(spectator.query('[data-testid="pending-banner-approve"]')).toBeNull();
         expect(spectator.query('[data-testid="pending-banner-reject"]')).toBeNull();
+    });
+
+    it('should offer the profile of the author of a foreign pending from the name', () => {
+        spectator = createComponent({
+            props: {
+                pending: { ...mockPending, user: 'Another User' },
+                currentUserName: 'Editor',
+                canModerate: false,
+            },
+        });
+
+        expect(
+            spectator.query(UserLinkComponent, { parentSelector: '[data-testid="pending-banner-author"]' })?.name(),
+        ).toBe('Another User');
     });
 
     it('should show moderation buttons for foreign pending to moderator', () => {

@@ -1,3 +1,4 @@
+import { UserLinkComponent } from '../user-link/user-link.component';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, output } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { InworkItem } from '@drevo-web/shared';
@@ -10,7 +11,7 @@ const SECONDS_PER_MINUTE = 60;
 
 @Component({
     selector: 'app-inwork-item',
-    imports: [IconComponent, IconButtonComponent],
+    imports: [IconComponent, IconButtonComponent, UserLinkComponent],
     templateUrl: './inwork-item.component.html',
     styleUrl: './inwork-item.component.scss',
     changeDetection: ChangeDetectionStrategy.OnPush,

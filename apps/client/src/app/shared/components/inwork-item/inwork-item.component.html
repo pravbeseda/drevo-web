@@ -28,7 +28,9 @@
             class="inwork-meta"
             data-testid="inwork-meta"
         >
-            {{ item().author }}, {{ editType() }}
+            <app-user-link [name]="item().author" />
+            <!-- An element of its own: a line break before the comma would show as a space. -->
+            <span>, {{ editType() }}</span>
         </div>
     </div>
 

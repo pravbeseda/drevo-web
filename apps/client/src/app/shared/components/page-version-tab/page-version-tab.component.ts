@@ -4,6 +4,7 @@ import { parsePositiveIntParam, readRouteParam } from '../../helpers/route-param
 import { PageContext } from '../../services/page-context/page-context';
 import { PageSidebarActionsComponent } from '../page-sidebar-actions/page-sidebar-actions.component';
 import { ReviewBlockComponent } from '../review-block/review-block.component';
+import { UserLinkComponent } from '../user-link/user-link.component';
 import { WikiContentComponent } from '../wiki-content/wiki-content.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
@@ -35,6 +36,7 @@ const VERSION_LABELS: Readonly<Record<PageKind, { readonly version: string; read
         StatusIconComponent,
         SpinnerComponent,
         FormatDatePipe,
+        UserLinkComponent,
     ],
     templateUrl: './page-version-tab.component.html',
     styleUrl: './page-version-tab.component.scss',

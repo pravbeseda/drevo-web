@@ -4,6 +4,7 @@ import { PictureLightboxService } from '../../../../services/pictures/picture-li
 import { PictureService } from '../../../../services/pictures/picture.service';
 import { ErrorComponent } from '../../../../shared/components/error/error.component';
 import { SidebarActionComponent } from '../../../../shared/components/sidebar-action/sidebar-action.component';
+import { UserLinkComponent } from '../../../../shared/components/user-link/user-link.component';
 import { PendingBannerComponent } from '../../components/pending-banner/pending-banner.component';
 import {
     ReplaceFileDialogData,
@@ -51,6 +52,7 @@ const ALLOWED_FILE_TYPE = 'image/jpeg';
         FormatDatePipe,
         RouterLink,
         SpinnerComponent,
+        UserLinkComponent,
     ],
     templateUrl: './picture-detail.component.html',
     styleUrl: './picture-detail.component.scss',

@@ -3,6 +3,7 @@ import { ArticleService } from '../../../services/articles';
 import { PageContext } from '../../services/page-context/page-context';
 import { createRouteSnapshot } from '../../testing/route-testing.helper';
 import { createReviewBlockStubs } from '../review-block/review-block.testing';
+import { UserLinkComponent } from '../user-link/user-link.component';
 import { PageVersionTabComponent } from './page-version-tab.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, provideRouter, Router, UrlSegment } from '@angular/router';
@@ -118,6 +119,13 @@ describe('PageVersionTabComponent', () => {
         const banner = spectator.query('[data-testid="version-banner"]');
         expect(banner?.textContent).toContain('Version Author');
         expect(banner?.textContent).toContain('Updated intro');
+    });
+
+    it('should offer the version author profile from the name', () => {
+        spectator.detectChanges();
+
+        const link = spectator.query(UserLinkComponent, { parentSelector: '[data-testid="version-banner"]' });
+        expect(link?.name()).toBe('Version Author');
     });
 
     it('should show link to current article version', () => {

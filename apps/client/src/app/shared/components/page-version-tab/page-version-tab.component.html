@@ -16,7 +16,7 @@
     />
     <ui-banner data-testid="version-banner">
         <div class="banner-header">
-            {{ version.author }}
+            <app-user-link [name]="version.author" />
             <ui-status-icon [status]="version.approved" />
             <span>{{ labels.version }} от {{ version.date | formatDate }}</span>
         </div>

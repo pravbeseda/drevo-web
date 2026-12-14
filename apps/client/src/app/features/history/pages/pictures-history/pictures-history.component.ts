@@ -1,3 +1,4 @@
+import { UserLinkComponent } from '../../../../shared/components/user-link/user-link.component';
 import { PicturePendingCardComponent } from '../../components/picture-pending-card/picture-pending-card.component';
 import { PicturesHistoryService, trackByFn } from '../../services/pictures-history.service';
 import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
@@ -14,6 +15,7 @@ import { VirtualScrollerComponent, VirtualScrollerItemDirective } from '@drevo-w
         VirtualScrollerComponent,
         VirtualScrollerItemDirective,
         FormatTimePipe,
+        UserLinkComponent,
     ],
     templateUrl: './pictures-history.component.html',
     styleUrl: './pictures-history.component.scss',

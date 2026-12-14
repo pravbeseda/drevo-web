@@ -53,7 +53,7 @@
                     class="pending-card__author"
                     data-testid="pending-item-author"
                 >
-                    {{ pending.user }}
+                    <app-user-link [name]="pending.user" />
                 </span>
                 @if (group().isPictureDeleted) {
                     <ui-icon-button

@@ -3,6 +3,7 @@ import { ConfirmationService } from '@drevo-web/ui/confirmation';
 import { IconButtonComponent } from '@drevo-web/ui/icon-button';
 import { createComponentFactory, mockProvider, Spectator } from '@ngneat/spectator/jest';
 import { of } from 'rxjs';
+import { UserLinkComponent } from '../user-link/user-link.component';
 import { InworkItemComponent } from './inwork-item.component';
 
 function createInworkItem(overrides: Partial<InworkItem> = {}): InworkItem {
@@ -46,7 +47,20 @@ describe('InworkItemComponent', () => {
     it('should render item data', () => {
         expect(spectator.query('[data-testid="inwork-title"]')).toHaveText('Тестовая статья');
         expect(spectator.query('[data-testid="inwork-age"]')).toHaveText('2 мин. назад');
-        expect(spectator.query('[data-testid="inwork-meta"]')).toHaveText('Test User, ред.');
+        expect(spectator.query('[data-testid="inwork-meta"]')).toHaveText('Test User');
+        expect(spectator.query('[data-testid="inwork-meta"]')).toHaveText(', ред.');
+    });
+
+    it('should put the comma right after the name, with no space before it', () => {
+        const linkHost = spectator.query('[data-testid="user-link"]')?.parentElement;
+
+        expect(linkHost?.nextSibling?.textContent).toBe(', ред.');
+    });
+
+    it('should offer the author profile from the name', () => {
+        expect(spectator.query(UserLinkComponent, { parentSelector: '[data-testid="inwork-meta"]' })?.name()).toBe(
+            'Test User',
+        );
     });
 
     it('should show at least 1 minute for age under 60 seconds', () => {
@@ -58,7 +72,7 @@ describe('InworkItemComponent', () => {
     it('should render new article type when item id is zero', () => {
         spectator.setInput('item', createInworkItem({ id: 0 }));
 
-        expect(spectator.query('[data-testid="inwork-meta"]')).toHaveText('Test User, нов.');
+        expect(spectator.query('[data-testid="inwork-meta"]')).toHaveText(', нов.');
     });
 
     it('should show cancel button for own item', () => {

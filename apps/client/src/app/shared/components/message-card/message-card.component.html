@@ -16,7 +16,11 @@
             data-testid="message-author"
             [style.color]="authorColor()"
         >
-            {{ message().author.name }}
+            @if (message().author.login) {
+                <app-user-link [name]="message().author.name" />
+            } @else {
+                {{ message().author.name }}
+            }
         </span>
     }
     @if (replyLink(); as link) {

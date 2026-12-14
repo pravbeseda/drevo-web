@@ -1,4 +1,5 @@
 import { MessageCardComponent } from './message-card.component';
+import { UserLinkComponent } from '../user-link/user-link.component';
 import { ClipboardService } from '../../../services/clipboard/clipboard.service';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
@@ -47,12 +48,19 @@ describe('MessageCardComponent', () => {
         expect(spectator.element.getAttribute('data-testid')).toBe('message-123');
     });
 
-    it('shows the author as plain text, since the app has no user page yet', () => {
+    it('offers the profile of an author with an account from the name', () => {
         render(createMessage({ author: { name: 'Петров П.П.', login: 'petrov' } }));
 
-        const author = spectator.query('[data-testid="message-author"]');
-        expect(author).toHaveText('Петров П.П.');
-        expect(author?.tagName).not.toBe('A');
+        expect(spectator.query(UserLinkComponent, { parentSelector: '[data-testid="message-author"]' })?.name()).toBe(
+            'Петров П.П.',
+        );
+    });
+
+    it('shows a guest author as plain text, since a guest has no profile', () => {
+        render(createMessage({ author: { name: 'Гость', login: undefined } }));
+
+        expect(spectator.query('[data-testid="message-author"]')).toHaveExactTrimmedText('Гость');
+        expect(spectator.query(UserLinkComponent)).toBeNull();
     });
 
     it('shows how long ago the message was posted', () => {
@@ -112,6 +120,19 @@ describe('MessageCardComponent', () => {
         expect(spectator.query('[data-testid="message-quote-text"]')).toHaveExactTrimmedText(
             'Есть и другая датировка. Упомянуть обе?',
         );
+    });
+
+    it('leaves the quoted author plain, since the whole quote is a link to the answered message', () => {
+        spectator = createComponent({
+            props: {
+                message: createMessage({ id: 7, parentId: 3 }),
+                topicPath: ['forum', 'topic', '42'],
+                replyTo: 3,
+                parent: createMessage({ id: 3, author: { name: 'Андрей Петров', login: 'andrey' } }),
+            },
+        });
+
+        expect(spectator.query(UserLinkComponent, { parentSelector: '[data-testid="message-reply-to"]' })).toBeNull();
     });
 
     it('draws the quote in the tone of the answered author', () => {

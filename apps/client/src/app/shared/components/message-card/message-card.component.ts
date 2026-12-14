@@ -1,5 +1,6 @@
 import { ClipboardService } from '../../../services/clipboard/clipboard.service';
 import { messageExcerpt } from '../../helpers/message-excerpt';
+import { UserLinkComponent } from '../user-link/user-link.component';
 import { WikiContentComponent } from '../wiki-content/wiki-content.component';
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
@@ -32,6 +33,7 @@ type MessageLink = readonly (string | number)[];
         RelativeTimePipe,
         RouterLink,
         TooltipDirective,
+        UserLinkComponent,
         WikiContentComponent,
     ],
     templateUrl: './message-card.component.html',

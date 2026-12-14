@@ -90,7 +90,10 @@
                                         filled
                                         [tone]="item.cssClass"
                                     />
-                                    <span class="review-cmt-author">{{ item.review.reviewer }}</span>
+                                    <app-user-link
+                                        class="review-cmt-author"
+                                        [name]="item.review.reviewer"
+                                    />
                                     <span class="review-cmt-date">{{ item.review.updatedAt | formatDate }}</span>
                                     @if (item.canDelete) {
                                         <ui-icon-button
