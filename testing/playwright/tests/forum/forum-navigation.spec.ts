@@ -20,6 +20,7 @@ import { ForumFilterPage } from '../../pages/forum-filter.page';
 import { ForumTopicPage } from '../../pages/forum-topic.page';
 import { ForumTopicsPage } from '../../pages/forum-topics.page';
 import { LayoutPage } from '../../pages/layout.page';
+import { Page } from '@playwright/test';
 
 const SECTION = mockForumSections[0];
 const TOPIC_ID = 7;
@@ -28,8 +29,39 @@ const MESSAGE_ID = 11;
 const MESSAGE_AUTHOR = 'Сидоров С.С.';
 const ARTICLE_ID = 15;
 const ARTICLE_TITLE = 'Сергий Радонежский';
+// Too long for one line at any width the suite runs at, desktop included.
+const LONG_ARTICLE_TITLE =
+    'СОБОР ПРЕПОДОБНЫХ ОТЦОВ - РОДОНАЧАЛЬНИКОВ МОНАШЕСТВА И ВСЕХ СВЯТЫХ, В ЗЕМЛЕ ЕГИПЕТСКОЙ ПРОСИЯВШИХ, ' +
+    'И ВСЕХ ПРЕПОДОБНЫХ ОТЦОВ, В ПОСТНИЧЕСТВЕ ПРОСИЯВШИХ';
 const TWO_PANES_ONLY =
     'A phone replaces the list with the topic, which «replaces the list with the topic on a phone» covers';
+
+/** Opens a topic that hangs off the article of that name. */
+async function openArticleTopic(page: Page, articleTitle: string): Promise<ForumTopicPage> {
+    await mockForumSectionsApi(page);
+    await mockForumTopicsApi(
+        page,
+        createForumTopicListResponse([createForumTopicListItemDto({ id: TOPIC_ID, title: TOPIC_TITLE })]),
+    );
+    await mockForumTopicApi(
+        page,
+        TOPIC_ID,
+        createForumTopicPage(
+            createForumTopicDto({
+                id: TOPIC_ID,
+                title: TOPIC_TITLE,
+                part: 'articles',
+                partId: ARTICLE_ID,
+                article: { id: ARTICLE_ID, title: articleTitle },
+            }),
+            [createForumMessageDto({ id: MESSAGE_ID })],
+        ),
+    );
+    const topic = new ForumTopicPage(page);
+    await page.goto(`/forum/topic/${TOPIC_ID}`);
+    await topic.waitForReady();
+    return topic;
+}
 
 test.describe('Forum navigation', () => {
     test('opens on every section, narrows to one through the filter and walks into a topic', async ({
@@ -95,30 +127,8 @@ test.describe('Forum navigation', () => {
     test('names the article a topic hangs off under its title, and opens straight on the feed', async ({
         authenticatedPage: page,
     }) => {
-        await mockForumSectionsApi(page);
-        await mockForumTopicsApi(
-            page,
-            createForumTopicListResponse([createForumTopicListItemDto({ id: TOPIC_ID, title: TOPIC_TITLE })]),
-        );
-        await mockForumTopicApi(
-            page,
-            TOPIC_ID,
-            createForumTopicPage(
-                createForumTopicDto({
-                    id: TOPIC_ID,
-                    title: TOPIC_TITLE,
-                    part: 'articles',
-                    partId: ARTICLE_ID,
-                    article: { id: ARTICLE_ID, title: ARTICLE_TITLE },
-                }),
-                [createForumMessageDto({ id: MESSAGE_ID })],
-            ),
-        );
-        const topic = new ForumTopicPage(page);
+        const topic = await openArticleTopic(page, ARTICLE_TITLE);
         const topics = new ForumTopicsPage(page);
-
-        await page.goto(`/forum/topic/${TOPIC_ID}`);
-        await topic.waitForReady();
 
         await expect(topic.title).toHaveText(TOPIC_TITLE);
         await expect(topic.subtitle).toHaveText(`к статье ${ARTICLE_TITLE}`);
@@ -130,6 +140,19 @@ test.describe('Forum navigation', () => {
 
         await topic.subtitleLink.click();
         await expect(page).toHaveURL(new RegExp(`/articles/${ARTICLE_ID}$`));
+    });
+
+    test('cuts a long article name under the title to one line, keeping the header actions on screen', async ({
+        authenticatedPage: page,
+    }) => {
+        const topic = await openArticleTopic(page, LONG_ARTICLE_TITLE);
+        const layout = new LayoutPage(page);
+
+        await expect(topic.subtitle).toHaveText(`к статье ${LONG_ARTICLE_TITLE}`);
+        // A name wider than its box that did not grow a second line was cut, not wrapped.
+        expect(await topic.subtitle.evaluate(subtitle => subtitle.scrollWidth > subtitle.clientWidth)).toBe(true);
+        // An uncut name widens the whole header and pushes its actions past the screen edge.
+        await expect(layout.searchButton).toBeInViewport({ ratio: 1 });
     });
 
     test('names a news item as one, and gives a topic that hangs off nothing no subtitle', async ({
