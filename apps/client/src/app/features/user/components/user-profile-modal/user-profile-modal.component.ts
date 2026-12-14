@@ -1,6 +1,5 @@
 import { UserProfileService } from '../../../../services/users/user-profile.service';
 import { UserProfileModalData } from '../../../../shared/components/user-link/user-link.component';
-import { closeOnNavigation } from '../../../../shared/helpers/close-on-navigation';
 import { recoverResolveFailure, ResolveFailure, skipNotFoundToast } from '../../../../shared/helpers/resolve-failure';
 import { UserProfileComponent } from '../user-profile/user-profile.component';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
@@ -50,10 +49,6 @@ export class UserProfileModalComponent {
         const login = this.profile()?.login;
         return login === undefined ? undefined : ['/users', login];
     });
-
-    constructor() {
-        closeOnNavigation(() => this.close());
-    }
 
     close(): void {
         this.modalData.close();

@@ -4,7 +4,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { LoggerService } from '@drevo-web/core';
 import { ArticleSearchResponse, ArticleSearchResult } from '@drevo-web/shared';
-import { MODAL_DATA, ModalData } from '@drevo-web/ui/modal';
 import { SpinnerComponent } from '@drevo-web/ui/spinner';
 import { TextInputComponent } from '@drevo-web/ui/text-input';
 import { VirtualScrollerComponent, VirtualScrollerItemDirective } from '@drevo-web/ui/virtual-scroller';
@@ -36,9 +35,6 @@ export class SearchComponent implements OnInit {
     private readonly articleService = inject(ArticleService);
     private readonly destroyRef = inject(DestroyRef);
     private readonly logger = inject(LoggerService).withContext('SearchComponent');
-    private readonly modalData = inject<ModalData>(MODAL_DATA, {
-        optional: true,
-    });
     private readonly searchSubject = new Subject<string>();
     private readonly queryChangedSubject = new Subject<void>();
 
@@ -65,10 +61,6 @@ export class SearchComponent implements OnInit {
     );
 
     readonly trackByFn = (_index: number, item: ArticleSearchResult): number => item.id;
-
-    closeModal(): void {
-        this.modalData?.close();
-    }
 
     ngOnInit(): void {
         this.searchSubject

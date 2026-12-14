@@ -15,7 +15,7 @@ import { NotificationService, StorageService, WINDOW } from '@drevo-web/core';
 import { ApprovalStatus, ArticleVersion, ModerationResult, VersionForDiff, PageKind } from '@drevo-web/shared';
 import { DiffMatchPatchEngine, JsDiffEngine } from '@drevo-web/shared/diff';
 import { MODAL_DATA } from '@drevo-web/ui/modal';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter } from '@angular/router';
 import { NEVER, Observable, of, throwError } from 'rxjs';
 import { ModerationSheetComponent } from './moderation-sheet.component';
 
@@ -417,15 +417,6 @@ describe('ModerationSheetComponent', () => {
         spectator.detectChanges();
 
         spectator.click('[data-testid="moderation-sheet-close"]');
-
-        expect(close).toHaveBeenCalledWith();
-    });
-
-    it('should close once the router leaves the page under it, as a link in a user profile opened from it does', async () => {
-        create();
-        spectator.detectChanges();
-
-        await spectator.inject(Router).navigateByUrl('/users/nikolaya');
 
         expect(close).toHaveBeenCalledWith();
     });
