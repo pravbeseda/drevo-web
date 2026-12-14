@@ -7,3 +7,9 @@ export { HttpErrorMapperService } from './http-error-mapper.service';
 export type { MappedHttpError } from './http-error-mapper.service';
 
 export { ErrorNotificationInterceptor, errorNotificationInterceptorProvider } from './error-notification.interceptor';
+
+export {
+    LOGIN_UNAVAILABLE_PROBLEM,
+    LoginUnavailableRetryInterceptor,
+    loginUnavailableRetryInterceptorProvider,
+} from './login-unavailable-retry.interceptor';

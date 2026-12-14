@@ -1191,3 +1191,25 @@ export async function mockUserProfileNotFound(page: Page): Promise<void> {
         }),
     );
 }
+
+/**
+ * The login bridge failing once on a v2 route: a 503 `login-unavailable`, then whatever the route
+ * answers otherwise. Register it after the route's own mock, so it is asked first.
+ */
+export async function mockLoginUnavailableOnce(page: Page, urlPattern: string): Promise<void> {
+    let failed = false;
+    await page.route(urlPattern, route => {
+        if (failed) return route.fallback();
+        failed = true;
+        return route.fulfill({
+            status: 503,
+            contentType: 'application/problem+json',
+            headers: { 'Retry-After': '1' },
+            body: JSON.stringify({
+                type: 'https://drevo-info.ru/problems/login-unavailable',
+                title: 'Login unavailable',
+                status: 503,
+            }),
+        });
+    });
+}

@@ -3,6 +3,7 @@ import {
     expect,
     bypassSsr,
     mockGlobalHistory,
+    mockLoginUnavailableOnce,
     mockNewsHistory,
     mockUserProfile,
     mockUserProfileNotFound,
@@ -95,6 +96,16 @@ test.describe('User profile', () => {
 
             await expect(page).toHaveURL(ODD_LOGIN_URL);
             await expect(profile.profileTab).toHaveAttribute('aria-current', 'page');
+        });
+
+        test('rides out a moment when the backend cannot tell who the reader is', async ({
+            authenticatedPage: page,
+        }) => {
+            await mockLoginUnavailableOnce(page, '**/api/v2/users/**');
+
+            await profile.goto('nikolaya');
+
+            await expect(profile.name).toHaveText('Николай А.');
         });
 
         test('says so for a user nobody has', async ({ authenticatedPage: page }) => {
