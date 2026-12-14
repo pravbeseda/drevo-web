@@ -1,4 +1,5 @@
 import { ReviewBlockComponent } from './review-block.component';
+import { UserLinkComponent } from '../user-link/user-link.component';
 import { AuthService } from '../../../services/auth/auth.service';
 import { ReviewService, ReviewsChange } from '../../../services/reviews/review.service';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -333,6 +334,16 @@ describe('ReviewBlockComponent', () => {
         expect(spectator.query('[data-testid="review-block"]')).not.toBeNull();
         expect(spectator.query('[data-testid="review-comment"]')).not.toBeNull();
         expect(spectator.query('[data-testid="review-form"]')).toBeNull();
+    });
+
+    it('offers the reviewer profile from the name', () => {
+        getReviews.mockReturnValue(of([review({ reviewer: 'Пётр' })]));
+        user$.next(createMockUser({ isReviewer: false }));
+        render({ approved: ApprovalStatus.Approved });
+
+        expect(spectator.query(UserLinkComponent, { parentSelector: '[data-testid="review-comment"]' })?.name()).toBe(
+            'Пётр',
+        );
     });
 
     it('shows the vote form when the user can review a pending version', () => {

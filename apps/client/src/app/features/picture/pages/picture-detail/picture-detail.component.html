@@ -116,7 +116,7 @@
                     class="detail__value"
                     data-testid="detail-author"
                 >
-                    {{ pic.user }}
+                    <app-user-link [name]="pic.user" />
                 </div>
             </div>
             <div class="detail__section">

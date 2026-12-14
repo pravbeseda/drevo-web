@@ -21,7 +21,7 @@
             class="pending-banner__author"
             data-testid="pending-banner-author"
         >
-            {{ pending().user }}
+            <app-user-link [name]="pending().user" />
         </div>
     }
 

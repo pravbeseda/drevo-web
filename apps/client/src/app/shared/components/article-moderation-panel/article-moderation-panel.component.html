@@ -6,7 +6,7 @@
 <div class="moderation-panel-info">
     <div class="moderation-panel-info-row">
         <span class="moderation-panel-info-label">Автор:</span>
-        <span>{{ version().author }}</span>
+        <app-user-link [name]="version().author" />
     </div>
     <div class="moderation-panel-info-row">
         <span class="moderation-panel-info-label">Время:</span>

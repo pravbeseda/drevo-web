@@ -1,6 +1,7 @@
 import { AuthService } from '../../../../services/auth/auth.service';
 import { PictureLightboxService } from '../../../../services/pictures/picture-lightbox.service';
 import { PictureEditResult, PictureService } from '../../../../services/pictures/picture.service';
+import { UserLinkComponent } from '../../../../shared/components/user-link/user-link.component';
 import { PictureDetailComponent } from './picture-detail.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PLATFORM_ID } from '@angular/core';
@@ -154,6 +155,13 @@ describe('PictureDetailComponent', () => {
             const author = spectator.query('[data-testid="detail-author"]');
             expect(author).toBeTruthy();
             expect(author?.textContent?.trim()).toBe('Иванов И.И.');
+        });
+
+        it('should offer the uploader profile from the name', () => {
+            spectator.detectChanges();
+            expect(
+                spectator.query(UserLinkComponent, { parentSelector: '[data-testid="detail-author"]' })?.name(),
+            ).toBe('Иванов И.И.');
         });
 
         it('should display dimensions', () => {

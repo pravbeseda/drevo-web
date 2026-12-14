@@ -1,8 +1,13 @@
 import { PicturesDisplayItem, PicturesHistoryService } from '../../services/pictures-history.service';
+import { UserLinkComponent } from '../../../../shared/components/user-link/user-link.component';
 import { PicturesHistoryComponent } from './pictures-history.component';
-import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
+import { createComponentFactory, mockProvider, Spectator } from '@ngneat/spectator/jest';
 import { signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { mockLoggerProvider } from '@drevo-web/core/testing';
+import { Picture } from '@drevo-web/shared';
+import { ModalService } from '@drevo-web/ui/modal';
+import { EMPTY } from 'rxjs';
 
 describe('PicturesHistoryComponent', () => {
     let spectator: Spectator<PicturesHistoryComponent>;
@@ -22,6 +27,7 @@ describe('PicturesHistoryComponent', () => {
 
     const createComponent = createComponentFactory({
         component: PicturesHistoryComponent,
+        providers: [mockLoggerProvider(), mockProvider(ModalService, { open: jest.fn(() => EMPTY) })],
         componentProviders: [
             {
                 provide: PicturesHistoryService,
@@ -141,5 +147,47 @@ describe('PicturesHistoryComponent', () => {
         spectator.component.onPictureClick(42);
 
         expect(router.navigate).toHaveBeenCalledWith(['/pictures', 42]);
+    });
+
+    describe('a recent picture', () => {
+        const picture: Picture = {
+            id: 42,
+            folder: '001',
+            title: 'Храм',
+            user: 'Иванов А.',
+            date: new Date('2025-01-15T14:30:00'),
+            width: 800,
+            height: 600,
+            imageUrl: '/images/001/42.jpg',
+            thumbnailUrl: '/images/001/42-thumb.jpg',
+        };
+
+        /** The viewport measures itself in one render and draws its first rows in the next. */
+        beforeEach(async () => {
+            mockService.hasItems.set(true);
+            mockService.displayItems.set([{ type: 'picture', data: picture }]);
+            mockService.displayTotalItems.set(1);
+            spectator.detectChanges();
+            for (let render = 0; render < 2; render++) {
+                await spectator.fixture.whenStable();
+                spectator.detectChanges();
+            }
+        });
+
+        it('should offer the uploader profile from the name', () => {
+            expect(spectator.query(UserLinkComponent, { parentSelector: '[data-testid="recent-item"]' })?.name()).toBe(
+                'Иванов А.',
+            );
+        });
+
+        it('should open the profile without opening the picture', () => {
+            const router = spectator.inject(Router);
+            jest.spyOn(router, 'navigate').mockReturnValue(Promise.resolve(true));
+
+            spectator.click('[data-testid="user-link"]');
+
+            expect(spectator.inject(ModalService).open).toHaveBeenCalled();
+            expect(router.navigate).not.toHaveBeenCalled();
+        });
     });
 });

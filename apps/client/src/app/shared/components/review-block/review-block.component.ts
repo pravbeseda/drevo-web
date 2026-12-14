@@ -1,5 +1,6 @@
 import { AuthService } from '../../../services/auth/auth.service';
 import { ReviewService } from '../../../services/reviews/review.service';
+import { UserLinkComponent } from '../user-link/user-link.component';
 import { CommentSegment, linkifyComment } from './comment-linkify';
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -104,6 +105,7 @@ function commentRequiredValidator(control: AbstractControl): ValidationErrors | 
         ButtonToggleGroupComponent,
         FormatDatePipe,
         TextInputComponent,
+        UserLinkComponent,
     ],
     templateUrl: './review-block.component.html',
     styleUrl: './review-block.component.scss',

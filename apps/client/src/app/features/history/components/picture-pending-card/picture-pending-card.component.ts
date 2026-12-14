@@ -1,3 +1,4 @@
+import { UserLinkComponent } from '../../../../shared/components/user-link/user-link.component';
 import { PENDING_TYPE_LABELS } from '../../../../shared/constants/pending-type-labels';
 import { PendingGroup } from '../../services/pictures-history.service';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
@@ -8,7 +9,7 @@ const MISSING_PICTURE_TITLE = 'Иллюстрация удалена';
 
 @Component({
     selector: 'app-picture-pending-card',
-    imports: [IconButtonComponent, IconComponent],
+    imports: [IconButtonComponent, IconComponent, UserLinkComponent],
     templateUrl: './picture-pending-card.component.html',
     styleUrl: './picture-pending-card.component.scss',
     changeDetection: ChangeDetectionStrategy.OnPush,

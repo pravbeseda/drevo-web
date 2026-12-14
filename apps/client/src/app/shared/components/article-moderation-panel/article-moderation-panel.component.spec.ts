@@ -7,6 +7,7 @@ import { LoggerService, NotificationService } from '@drevo-web/core';
 import { ApprovalStatus, ModerationResult } from '@drevo-web/shared';
 import { of, throwError } from 'rxjs';
 import { ModerationCheckComponent } from '../moderation-check/moderation-check.component';
+import { UserLinkComponent } from '../user-link/user-link.component';
 import { ArticleModerationPanelComponent } from './article-moderation-panel.component';
 
 const mockVersion: VersionForModeration = {
@@ -51,6 +52,11 @@ describe('ArticleModerationPanelComponent', () => {
     it('should create', () => {
         spectator.detectChanges();
         expect(spectator.component).toBeTruthy();
+    });
+
+    it('should offer the version author profile from the name', () => {
+        spectator.detectChanges();
+        expect(spectator.query(UserLinkComponent)?.name()).toBe('Author A');
     });
 
     describe('status computation', () => {

@@ -3,6 +3,7 @@ import { ClipboardService } from '../../../services/clipboard/clipboard.service'
 import { CheckReport, CheckReportItem, VersionTexts } from '../../models/check-report.model';
 import { VersionForModeration } from '../../models/version-for-moderation.model';
 import { ModerationCheckComponent } from '../moderation-check/moderation-check.component';
+import { UserLinkComponent } from '../user-link/user-link.component';
 import {
     ChangeDetectionStrategy,
     Component,
@@ -35,6 +36,7 @@ const COMMENT_INTRO = 'Прошу исправить:';
         StatusIconComponent,
         TextInputComponent,
         TextInputSuffixDirective,
+        UserLinkComponent,
     ],
     templateUrl: './article-moderation-panel.component.html',
     styleUrl: './article-moderation-panel.component.scss',

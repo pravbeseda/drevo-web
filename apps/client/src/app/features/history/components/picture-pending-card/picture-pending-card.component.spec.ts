@@ -1,7 +1,11 @@
 import { PicturePendingCardComponent } from './picture-pending-card.component';
 import { PendingGroup } from '../../services/pictures-history.service';
-import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
+import { UserLinkComponent } from '../../../../shared/components/user-link/user-link.component';
+import { createComponentFactory, mockProvider, Spectator } from '@ngneat/spectator/jest';
+import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { PicturePending } from '@drevo-web/shared';
+import { ModalService } from '@drevo-web/ui/modal';
+import { EMPTY } from 'rxjs';
 
 const createPending = (overrides: Partial<PicturePending> = {}): PicturePending => ({
     id: 1,
@@ -44,6 +48,7 @@ describe('PicturePendingCardComponent', () => {
 
     const createComponent = createComponentFactory({
         component: PicturePendingCardComponent,
+        providers: [mockLoggerProvider(), mockProvider(ModalService, { open: jest.fn(() => EMPTY) })],
     });
 
     beforeEach(() => {
@@ -73,6 +78,21 @@ describe('PicturePendingCardComponent', () => {
 
     it('should display author name', () => {
         expect(spectator.query('[data-testid="pending-item-author"]')?.textContent?.trim()).toBe('otheruser');
+    });
+
+    it('should offer the author profile from the name', () => {
+        expect(
+            spectator.query(UserLinkComponent, { parentSelector: '[data-testid="pending-item-author"]' })?.name(),
+        ).toBe('otheruser');
+    });
+
+    it('should open the profile without opening the picture', () => {
+        const spy = jest.spyOn(spectator.component.pictureClick, 'emit');
+
+        spectator.click('[data-testid="user-link"]');
+
+        expect(spectator.inject(ModalService).open).toHaveBeenCalled();
+        expect(spy).not.toHaveBeenCalled();
     });
 
     it('should emit pictureClick on card click', () => {
