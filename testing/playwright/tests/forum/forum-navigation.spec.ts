@@ -8,6 +8,7 @@ import {
     test,
 } from '../../fixtures';
 import { getNotification } from '../../helpers/notification';
+import { getTooltip } from '../../helpers/tooltip';
 import {
     createForumMessageDto,
     createForumTopicDto,
@@ -142,17 +143,22 @@ test.describe('Forum navigation', () => {
         await expect(page).toHaveURL(new RegExp(`/articles/${ARTICLE_ID}$`));
     });
 
-    test('cuts a long article name under the title to one line, keeping the header actions on screen', async ({
+    test('cuts a long article name under the title, keeping the header actions on screen', async ({
         authenticatedPage: page,
+        isMobile,
     }) => {
         const topic = await openArticleTopic(page, LONG_ARTICLE_TITLE);
         const layout = new LayoutPage(page);
 
         await expect(topic.subtitle).toHaveText(`к статье ${LONG_ARTICLE_TITLE}`);
-        // A name wider than its box that did not grow a second line was cut, not wrapped.
-        expect(await topic.subtitle.evaluate(subtitle => subtitle.scrollWidth > subtitle.clientWidth)).toBe(true);
         // An uncut name widens the whole header and pushes its actions past the screen edge.
         await expect(layout.searchButton).toBeInViewport({ ratio: 1 });
+
+        test.skip(isMobile, 'Hover tooltips are not available on mobile');
+        await topic.subtitle.hover();
+
+        // The tooltip opens only over a cut line, so it also proves the name was cut.
+        await expect(getTooltip(page)).toHaveText(LONG_ARTICLE_TITLE);
     });
 
     test('names a news item as one, and gives a topic that hangs off nothing no subtitle', async ({

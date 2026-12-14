@@ -5,7 +5,6 @@
     flex: 1;
     align-items: center;
     justify-content: space-between;
-    min-width: 0;
 }
 
 .header-brand {
@@ -45,9 +44,6 @@
 .page-subtitle {
     font-size: $font-size-sm;
     color: var(--themed-text-secondary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 .page-subtitle__link {

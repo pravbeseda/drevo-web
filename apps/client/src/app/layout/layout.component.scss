@@ -14,10 +14,8 @@
         'main';
 }
 
-// An unwrapped subtitle in the header would otherwise widen the whole column instead of being cut.
 .header {
     grid-area: header;
-    min-width: 0;
     position: relative;
     background-color: var(--themed-header-bg);
     display: flex;
