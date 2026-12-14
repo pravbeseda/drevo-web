@@ -1,4 +1,4 @@
-import { PLATFORM_ID } from '@angular/core';
+import { ErrorHandler, PLATFORM_ID } from '@angular/core';
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
 import { mockLoggerProvider, MockLoggerService, mockDraftUserIdProvider } from '../testing';
 import { LoggerService } from '../logging/logger.service';
@@ -7,8 +7,20 @@ import { DRAFT_USER_ID_PROVIDER } from './draft-user-id.token';
 import { DraftDatabase } from './draft-database';
 import { DraftInput } from './draft.model';
 
-// Mock DraftDatabase to avoid real IndexedDB in tests
-jest.mock('./draft-database');
+let mockChunkLoadError: Error | undefined;
+
+// Mock DraftDatabase to avoid real IndexedDB in tests; mockChunkLoadError fails it like a missing chunk
+jest.mock('./draft-database', () => {
+    const automock: Record<string, unknown> = jest.createMockFromModule('./draft-database');
+    return {
+        get DraftDatabase() {
+            if (mockChunkLoadError) {
+                throw mockChunkLoadError;
+            }
+            return automock['DraftDatabase'];
+        },
+    };
+});
 
 const MockedDraftDatabase = DraftDatabase as jest.MockedClass<typeof DraftDatabase>;
 
@@ -19,10 +31,12 @@ describe('DraftStorageService', () => {
     const createService = createServiceFactory({
         service: DraftStorageService,
         providers: [mockLoggerProvider(), mockDraftUserIdProvider('test-user')],
+        mocks: [ErrorHandler],
     });
 
     beforeEach(() => {
         jest.clearAllMocks();
+        mockChunkLoadError = undefined;
 
         mockDb = {
             saveDraft: jest.fn().mockResolvedValue(undefined),
@@ -126,6 +140,29 @@ describe('DraftStorageService', () => {
             await spectator.service.deleteAll();
 
             expect(mockDb.deleteAllDrafts).toHaveBeenCalledWith('test-user');
+        });
+    });
+
+    describe('when the database chunk fails to load', () => {
+        const chunkLoadError = new TypeError('Failed to fetch dynamically imported module: https://drevo/chunk-DB.js');
+
+        beforeEach(() => {
+            mockChunkLoadError = chunkLoadError;
+        });
+
+        it('should hand the failure to ErrorHandler, which offers the reload, and still reject', async () => {
+            await expect(spectator.service.save(draftInput)).rejects.toBe(chunkLoadError);
+
+            expect(spectator.inject(ErrorHandler).handleError).toHaveBeenCalledWith(chunkLoadError);
+        });
+
+        it('should load it again on the next call', async () => {
+            await expect(spectator.service.save(draftInput)).rejects.toBe(chunkLoadError);
+            mockChunkLoadError = undefined;
+
+            await spectator.service.save(draftInput);
+
+            expect(mockDb.saveDraft).toHaveBeenCalledTimes(1);
         });
     });
 });
