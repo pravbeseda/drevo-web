@@ -68,6 +68,19 @@ export class ArticlePage extends BasePage {
         return this.content.locator(`a[href="${href}"]`);
     }
 
+    /** A footnote marker in the legacy article HTML — `.link-note` is the class the app's footnote handler keys off */
+    footnoteMarker(label: string): Locator {
+        return this.content.locator('a.link-note', { hasText: label });
+    }
+
+    /** «Сноска N» in the head of the footnote sheet */
+    readonly footnoteLabel = this.page.getByTestId('footnote-modal-label');
+
+    /** A link inside the footnote sheet's legacy HTML, found by its exact `href` */
+    footnoteLink(href: string): Locator {
+        return this.page.getByTestId('footnote-modal-content').locator(`a[href="${href}"]`);
+    }
+
     /** Left-click the article picture — expected to open the lightbox */
     async clickPicture(): Promise<void> {
         await this.pictureImage.click();
