@@ -26,8 +26,10 @@ import { ArticleEditPage } from '../../pages/article-edit.page';
 import { ArticlePage } from '../../pages/article.page';
 import { LayoutPage } from '../../pages/layout.page';
 import { LoginPage } from '../../pages/login.page';
+import { failChunkContaining } from '../../helpers/chunks';
 import { getConfirmationDialogTitle } from '../../helpers/confirmation-dialog';
 import { getNotification } from '../../helpers/notification';
+import { getReloadPrompt } from '../../helpers/reload-prompt';
 
 const ARTICLE_ID = 42;
 const VERSION_ID = 420;
@@ -113,6 +115,23 @@ test.describe('Article edit', () => {
             await mockArticlePreviewError(page);
             await editPage.clickPreviewTab();
             await expect(editPage.previewError).toBeVisible();
+        });
+    });
+
+    test.describe('Drafts', () => {
+        test('offers the reload when a deploy removed the draft chunk', async ({ authenticatedPage: page }) => {
+            await bypassSsr(page, `**/articles/${ARTICLE_ID}/version/${VERSION_ID}/edit`);
+            await mockArticleShow(page, ARTICLE_ID, ARTICLE);
+            await mockArticleVersion(page, VERSION_ID, VERSION);
+            await mockInworkCheck(page);
+            await mockInworkMark(page);
+            await mockInworkClear(page);
+            // The name of the draft database, found only in the chunk that opens it.
+            await failChunkContaining(page, 'drevo-drafts');
+
+            await page.goto(`/articles/${ARTICLE_ID}/version/${VERSION_ID}/edit`);
+
+            await expect(getReloadPrompt(page).overlay).toBeVisible();
         });
     });
 
