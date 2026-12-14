@@ -44,6 +44,38 @@ test.describe('Article view', () => {
         });
     });
 
+    test.describe('Footnotes', () => {
+        test('a link in a footnote leads to its article and takes the footnote along', async ({
+            authenticatedPage: page,
+        }) => {
+            await mockArticleShow(
+                page,
+                ARTICLE_ID,
+                createArticleVersionDto(
+                    {
+                        content:
+                            '<p>Текст<a class="link-note" href="#fn1">1</a></p>' +
+                            '<div id="fn1">См. <a href="/articles/43">другую статью</a></div>',
+                    },
+                    ARTICLE_ID,
+                ),
+            );
+            await mockArticleShow(page, 43, createArticleVersionDto({}, 43));
+            await bypassSsr(page, `**/articles/${ARTICLE_ID}`);
+            article = new ArticlePage(page);
+            await page.goto(`/articles/${ARTICLE_ID}`);
+            await article.waitForReady();
+            await article.footnoteMarker('1').click();
+            await expect(article.footnoteLabel).toHaveText('Сноска 1');
+
+            await article.footnoteLink('/articles/43').click();
+
+            await expect(page).toHaveURL(/\/articles\/43$/);
+            await expect(article.content).toContainText('Содержимое статьи 43');
+            await expect(article.footnoteLabel).toBeHidden();
+        });
+    });
+
     test.describe('Error states', () => {
         test('rejects a matrix address reached by an in-app link', async ({ authenticatedPage: page }) => {
             // The fresh-load case cannot reach this one: the router reuses the

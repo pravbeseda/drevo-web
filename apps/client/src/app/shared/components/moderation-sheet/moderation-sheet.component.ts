@@ -1,6 +1,5 @@
 import { ArticleService } from '../../../services/articles/article.service';
 import { findChangedLines, isAiFinding } from '../../helpers/check-report';
-import { closeOnNavigation } from '../../helpers/close-on-navigation';
 import { cmDiffConfig } from '../../helpers/cm-diff-config';
 import { CheckReport, CheckReportItem, VersionTexts } from '../../models/check-report.model';
 import { VersionForModeration } from '../../models/version-for-moderation.model';
@@ -147,7 +146,6 @@ export class ModerationSheetComponent {
     constructor() {
         this.watchWidth();
         this.loadVersion(this.version.versionId);
-        closeOnNavigation(() => this.close());
     }
 
     setMode(value: string | number): void {

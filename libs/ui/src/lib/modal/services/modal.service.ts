@@ -1,8 +1,9 @@
 import { ModalContainerComponent } from '../components/modal-container.component';
 import { LazyComponentLoader, ModalConfig, ModalPosition, ModalRef } from '../models/modal.types';
 import { Injectable, inject } from '@angular/core';
-import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
-import { Observable } from 'rxjs';
+import { MatDialog, MatDialogConfig, MatDialogRef } from '@angular/material/dialog';
+import { NavigationSkipped, NavigationStart, Router } from '@angular/router';
+import { filter, Observable, take, takeUntil } from 'rxjs';
 
 interface PositionLayout {
     readonly width: string;
@@ -40,27 +41,20 @@ const BOTTOM_SHEET_EXIT_DURATION = '220ms';
 @Injectable({ providedIn: 'root' })
 export class ModalService {
     private readonly dialog = inject(MatDialog);
+    private readonly router = inject(Router);
 
     open<TData = unknown, TResult = unknown>(
         loader: LazyComponentLoader<unknown>,
         config: ModalConfig<TData> = {},
     ): Observable<TResult | undefined> {
-        const dialogRef = this.dialog.open<ModalContainerComponent<TData, TResult>, unknown, TResult>(
-            ModalContainerComponent,
-            this.buildDialogConfig(loader, config),
-        );
-
-        return dialogRef.afterClosed();
+        return this.openDialog<TData, TResult>(loader, config).afterClosed();
     }
 
     openWithRef<TData = unknown, TResult = unknown>(
         loader: LazyComponentLoader<unknown>,
         config: ModalConfig<TData> = {},
     ): { closed: Observable<TResult | undefined>; ref: ModalRef<TResult> } {
-        const dialogRef = this.dialog.open<ModalContainerComponent<TData, TResult>, unknown, TResult>(
-            ModalContainerComponent,
-            this.buildDialogConfig(loader, config),
-        );
+        const dialogRef = this.openDialog<TData, TResult>(loader, config);
 
         return {
             closed: dialogRef.afterClosed(),
@@ -68,6 +62,34 @@ export class ModalService {
                 close: (result?: TResult) => dialogRef.close(result),
             },
         };
+    }
+
+    private openDialog<TData, TResult>(
+        loader: LazyComponentLoader<unknown>,
+        config: ModalConfig<TData>,
+    ): MatDialogRef<ModalContainerComponent<TData, TResult>, TResult> {
+        const dialogRef = this.dialog.open<ModalContainerComponent<TData, TResult>, unknown, TResult>(
+            ModalContainerComponent,
+            this.buildDialogConfig(loader, config),
+        );
+        this.closeOnNavigation(dialogRef);
+        return dialogRef;
+    }
+
+    /**
+     * MatDialog's own `closeOnNavigation` hears only back and forward, so a link in a dialog would
+     * change the page under it and leave the dialog over a page it no longer belongs to.
+     * A link to the page under the dialog navigates nowhere: the router only reports it skipped.
+     */
+    private closeOnNavigation(dialogRef: MatDialogRef<unknown>): void {
+        this.router.events
+            .pipe(
+                filter(event => event instanceof NavigationStart || event instanceof NavigationSkipped),
+                take(1),
+                // Once a close has begun, a second one would replace the result it carries.
+                takeUntil(dialogRef.beforeClosed()),
+            )
+            .subscribe(() => dialogRef.close());
     }
 
     private buildDialogConfig<TData>(

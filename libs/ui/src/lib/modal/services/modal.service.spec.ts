@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
+import { NavigationEnd, NavigationSkipped, NavigationSkippedCode, NavigationStart, Router } from '@angular/router';
 import { expectObjectLike } from '@drevo-web/shared/testing';
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
 import { Subject } from 'rxjs';
@@ -15,6 +16,8 @@ describe('ModalService', () => {
     let dialogMock: jest.Mocked<MatDialog>;
     let dialogRefMock: jest.Mocked<MatDialogRef<ModalContainerComponent>>;
     let afterClosedSubject: Subject<unknown>;
+    let beforeClosedSubject: Subject<unknown>;
+    let routerEvents: Subject<unknown>;
 
     const createService = createServiceFactory({
         service: ModalService,
@@ -23,12 +26,15 @@ describe('ModalService', () => {
 
     beforeEach(() => {
         afterClosedSubject = new Subject();
+        beforeClosedSubject = new Subject();
+        routerEvents = new Subject();
         dialogRefMock = {
             afterClosed: jest.fn().mockReturnValue(afterClosedSubject.asObservable()),
+            beforeClosed: jest.fn().mockReturnValue(beforeClosedSubject.asObservable()),
             close: jest.fn(),
         } as unknown as jest.Mocked<MatDialogRef<ModalContainerComponent>>;
 
-        spectator = createService();
+        spectator = createService({ providers: [{ provide: Router, useValue: { events: routerEvents } }] });
         dialogMock = spectator.inject(MatDialog);
         dialogMock.open.mockReturnValue(dialogRefMock);
     });
@@ -268,6 +274,43 @@ describe('ModalService', () => {
             afterClosedSubject.complete();
 
             expect(results).toEqual([42]);
+        });
+    });
+
+    describe('on router navigation', () => {
+        it('should close the dialog once a link in it leads elsewhere', () => {
+            spectator.service.open(mockLoader);
+
+            routerEvents.next(new NavigationStart(1, '/articles/43'));
+
+            expect(dialogRefMock.close).toHaveBeenCalledWith();
+        });
+
+        it('should close the dialog once a link in it leads to the page under it, which the router only skips', () => {
+            spectator.service.openWithRef(mockLoader);
+
+            routerEvents.next(
+                new NavigationSkipped(1, '/articles/42', 'same URL', NavigationSkippedCode.IgnoredSameUrlNavigation),
+            );
+
+            expect(dialogRefMock.close).toHaveBeenCalledWith();
+        });
+
+        it('should stay open through the end of the navigation it was opened in', () => {
+            spectator.service.open(mockLoader);
+
+            routerEvents.next(new NavigationEnd(1, '/articles/42', '/articles/42'));
+
+            expect(dialogRefMock.close).not.toHaveBeenCalled();
+        });
+
+        it('should keep the result of a dialog that has begun to close', () => {
+            spectator.service.open(mockLoader);
+
+            beforeClosedSubject.next('confirm');
+            routerEvents.next(new NavigationStart(1, '/articles/43'));
+
+            expect(dialogRefMock.close).not.toHaveBeenCalled();
         });
     });
 
