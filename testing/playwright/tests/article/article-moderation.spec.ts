@@ -120,6 +120,7 @@ test.describe('Article moderation', () => {
         test('the profile of the author, opened from the sheet, takes the sheet along to the user page', async ({
             authenticatedPage: page,
         }) => {
+            await mockVersionPairs(page, 420, createVersionPairsResponse({ versionId: 420 }));
             await mockUserProfile(page);
             await mockGlobalHistory(page, createArticleHistoryResponse([]));
             await mockNewsHistory(page, createArticleHistoryResponse([]));
