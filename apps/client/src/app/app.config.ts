@@ -11,6 +11,7 @@ import { provideRouter, TitleStrategy, withComponentInputBinding } from '@angula
 import {
     DRAFT_USER_ID_PROVIDER,
     errorNotificationInterceptorProvider,
+    loginUnavailableRetryInterceptorProvider,
     provideLogProductionMode,
     provideLogProviders,
     createIndexedDBLogProvider,
@@ -31,8 +32,9 @@ export const appConfig: ApplicationConfig = {
         provideZonelessChangeDetection(),
         provideRouter(appRoutes, withComponentInputBinding()),
         provideHttpClient(withInterceptorsFromDi()),
-        // Outermost first: the toast must see only the error left after the CSRF retry.
+        // Outermost first: the toast must see only the error left after the retries.
         errorNotificationInterceptorProvider,
+        loginUnavailableRetryInterceptorProvider,
         authInterceptorProvider,
         { provide: ErrorHandler, useClass: ChunkErrorHandler },
         PageTitleStrategy,

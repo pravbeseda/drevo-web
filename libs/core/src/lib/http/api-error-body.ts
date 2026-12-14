@@ -12,6 +12,8 @@ export interface ApiErrorBody {
     readonly errorCode?: string;
     /** Message field of the alternative backend shape. */
     readonly message?: string;
+    /** The RFC 9457 problem type a `/api/v2/` failure is told apart by. */
+    readonly type?: string;
 }
 
 /**
@@ -28,10 +30,15 @@ export function readApiErrorBody(response: HttpErrorResponse): ApiErrorBody | un
         return undefined;
     }
 
+    // Only parsed JSON is a plain object. A transport failure's ProgressEvent has a `type` of its own,
+    // the event's name, which must not read as a problem type.
+    const fields = Object.getPrototypeOf(body) === Object.prototype ? body : {};
+
     return {
-        error: readStringField(body, 'error'),
-        errorCode: readStringField(body, 'errorCode'),
-        message: readStringField(body, 'message'),
+        error: readStringField(fields, 'error'),
+        errorCode: readStringField(fields, 'errorCode'),
+        message: readStringField(fields, 'message'),
+        type: readStringField(fields, 'type'),
     };
 }
 

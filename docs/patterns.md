@@ -53,7 +53,7 @@ export class ArticleService {
 }
 ```
 
-A `/api/v2/` endpoint is Symfony's and follows `legacy-drevo-yii/symfony/openapi.json`: the body of a 200 is the DTO itself, so the API service returns `http.get<Dto>(…)` with no `ApiResponse` and no unwrapping `map`, as `ForumApiService.getUnreadCount()` does. A failure is an RFC 9457 `application/problem+json`, told apart by its `type` URI. A 503 with `Retry-After` means Symfony could not ask Yii who the reader is — the reader is still signed in; only a 401 means a guest.
+A `/api/v2/` endpoint is Symfony's and follows `legacy-drevo-yii/symfony/openapi.json`: the body of a 200 is the DTO itself, so the API service returns `http.get<Dto>(…)` with no `ApiResponse` and no unwrapping `map`, as `ForumApiService.getUnreadCount()` does. A failure is an RFC 9457 `application/problem+json`, told apart by its `type` URI. A 503 with `Retry-After` means Symfony could not ask Yii who the reader is — the reader is still signed in; only a 401 means a guest. That 503, of `type` `LOGIN_UNAVAILABLE_PROBLEM`, comes from the firewall before anything of the request ran, so `LoginUnavailableRetryInterceptor` (`@drevo-web/core`) repeats any v2 request once after `Retry-After`, at most 5 s, before the caller or the error toast sees it; an API service adds nothing for it.
 
 ## Authentication & HTTP
 

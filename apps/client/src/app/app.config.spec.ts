@@ -4,7 +4,7 @@ import { CsrfService } from './services/auth/csrf.service';
 import { HTTP_INTERCEPTORS, HttpClient, provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Provider } from '@angular/core';
-import { NotificationService } from '@drevo-web/core';
+import { LOGIN_UNAVAILABLE_PROBLEM, NotificationService } from '@drevo-web/core';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { createServiceFactory, mockProvider, SpectatorService } from '@ngneat/spectator/jest';
 import { of } from 'rxjs';
@@ -51,6 +51,24 @@ describe('appConfig HTTP interceptor chain', () => {
             { status: 403, statusText: 'Forbidden' },
         );
         http.expectOne('/api/reviews').flush({ success: true });
+
+        expect(onNext).toHaveBeenCalled();
+        expect(spectator.inject(NotificationService).error).not.toHaveBeenCalled();
+    });
+
+    it('shows no error toast when a v2 request the login bridge could not check passes on the retry', () => {
+        jest.useFakeTimers();
+        const http = spectator.inject(HttpTestingController);
+        const onNext = jest.fn();
+
+        spectator.service.get('/api/v2/users/nikolaya').subscribe(onNext);
+        http.expectOne('/api/v2/users/nikolaya').flush(
+            { type: LOGIN_UNAVAILABLE_PROBLEM, status: 503 },
+            { status: 503, statusText: 'Service Unavailable', headers: { 'Retry-After': '5' } },
+        );
+        jest.advanceTimersByTime(5000);
+        http.expectOne('/api/v2/users/nikolaya').flush({ login: 'nikolaya' });
+        jest.useRealTimers();
 
         expect(onNext).toHaveBeenCalled();
         expect(spectator.inject(NotificationService).error).not.toHaveBeenCalled();
