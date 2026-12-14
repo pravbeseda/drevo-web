@@ -581,7 +581,7 @@ export class PageEditComponent implements OnInit, OnDestroy {
             this.logger.info('Draft declined, deleting', { route: draftRoute });
             await this.draftEditorService.discardDraft(draftRoute);
         } else {
-            // A navigation closed the dialog: nobody answered, so the draft waits for the next visit.
+            // Closed without an answer — by a navigation or a failed load — so the draft waits for the next visit.
             this.logger.info('Draft dialog closed unanswered, keeping the draft', { route: draftRoute });
         }
     }
@@ -634,7 +634,7 @@ export class PageEditComponent implements OnInit, OnDestroy {
                         return true;
                     }
                     this.editingCleared = true;
-                    // No answer means a navigation closed the dialog; redirecting would override it.
+                    // Closed without an answer, possibly by a navigation that a redirect here would override.
                     if (result === 'back') {
                         void this.router.navigateByUrl(
                             session.mode === 'create' ? session.exitUrl : pageUrl(session.kind, session.articleId),
