@@ -4,6 +4,7 @@ import { UserProfileResolveResult } from '../../resolvers/user-profile.resolver'
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { UserProfile } from '@drevo-web/shared';
+import { TabsGroupComponent } from '@drevo-web/ui/tabs-group';
 import { createComponentFactory, mockProvider, Spectator } from '@ngneat/spectator/jest';
 import { EMPTY, of } from 'rxjs';
 
@@ -42,10 +43,13 @@ describe('UserPageComponent', () => {
         expect(spectator.query('app-error')).not.toExist();
     });
 
-    it('should offer the profile tab at the user address', () => {
+    it('should point the profile tab at the page itself, never at a URL rebuilt from the login', () => {
         render({ title: profile.name, profile });
 
-        expect(spectator.query('[data-testid="tab-profile"]')).toHaveAttribute('href', '/users/nikolaya');
+        const [group] = spectator.query(TabsGroupComponent)?.groups() ?? [];
+        expect(group?.items).toEqual([
+            { label: 'Профиль', route: '.', icon: 'person', exactRouteMatch: true, testId: 'tab-profile' },
+        ]);
     });
 
     it('should say the user is not found', () => {

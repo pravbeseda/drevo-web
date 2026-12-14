@@ -7,9 +7,13 @@ import {
     mockUserProfile,
     mockUserProfileNotFound,
 } from '../../fixtures';
-import { createArticleHistoryItemDto, createArticleHistoryResponse } from '../../mocks';
+import { createArticleHistoryItemDto, createArticleHistoryResponse, createUserProfileDto } from '../../mocks';
 import { HistoryPage } from '../../pages/history.page';
 import { UserProfilePage } from '../../pages/user-profile.page';
+
+/** An old account's login: the address must carry it as one segment, encoded once. */
+const ODD_LOGIN = 'a/b Иван';
+const ODD_LOGIN_URL = new RegExp(`/users/${encodeURIComponent(ODD_LOGIN)}$`);
 
 /** Wide enough for the profile's two columns beside the sidebar. */
 const DESKTOP_WIDTH = 1280;
@@ -81,6 +85,18 @@ test.describe('User profile', () => {
             expect(await profile.layout()).toBe('columns');
         });
 
+        test('opens the page of a login with a slash, a space and Cyrillic in it', async ({
+            authenticatedPage: page,
+        }) => {
+            await mockUserProfile(page, createUserProfileDto({ login: ODD_LOGIN }));
+
+            await profile.goto(ODD_LOGIN);
+            await profile.waitForReady();
+
+            await expect(page).toHaveURL(ODD_LOGIN_URL);
+            await expect(profile.profileTab).toHaveAttribute('aria-current', 'page');
+        });
+
         test('says so for a user nobody has', async ({ authenticatedPage: page }) => {
             await mockUserProfileNotFound(page);
 
@@ -113,6 +129,32 @@ test.describe('User profile', () => {
             await expect(page).toHaveURL(/\/users\/nikolaya$/);
             await expect(profile.modal).toBeHidden();
             await expect(profile.name).toHaveText('Николай А.');
+        });
+
+        test('leads to the page of a login with a slash, a space and Cyrillic in it', async ({
+            authenticatedPage: page,
+        }) => {
+            await profile.modalClose.click();
+            await mockUserProfile(page, createUserProfileDto({ login: ODD_LOGIN }));
+            await history.authorLink(history.historyItemByTitle('Святитель Николай')).click();
+
+            await profile.modalPageLink.click();
+
+            await expect(page).toHaveURL(ODD_LOGIN_URL);
+            await expect(profile.modal).toBeHidden();
+            await expect(profile.name).toHaveText('Николай А.');
+        });
+
+        test('gets out of the way of a link to the very page under it', async ({ authenticatedPage: page }) => {
+            await profile.modalClose.click();
+            await page.goto('/history/articles?author=nikolaya');
+            await history.waitForReady();
+            await history.authorLink(history.historyItemByTitle('Святитель Николай')).click();
+
+            await profile.modalArticleTile.click();
+
+            await expect(profile.modal).toBeHidden();
+            await expect(page).toHaveURL(/\/history\/articles\?author=nikolaya$/);
         });
 
         test('closes on its close button', async () => {

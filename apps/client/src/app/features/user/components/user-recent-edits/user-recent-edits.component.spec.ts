@@ -118,7 +118,6 @@ describe('UserRecentEditsComponent', () => {
         render();
 
         expect(spectator.query('[data-testid="recent-edits-empty"]')).toHaveText('Правок пока нет');
-        expect(spectator.query('[data-testid="recent-edits-all"]')).not.toExist();
     });
 
     it('should say so when the edits fail to load', () => {
@@ -128,16 +127,5 @@ describe('UserRecentEditsComponent', () => {
 
         expect(spectator.query('[data-testid="recent-edits-error"]')).toHaveText('Не удалось загрузить правки');
         expect(titles()).toEqual([]);
-    });
-
-    it('should link to every edit of the user', () => {
-        history = { articles: of(page([historyItem({})])), news: of(page([])) };
-
-        render();
-
-        expect(spectator.query('[data-testid="recent-edits-all"]')).toHaveAttribute(
-            'href',
-            '/history/articles?author=nikolaya',
-        );
     });
 });

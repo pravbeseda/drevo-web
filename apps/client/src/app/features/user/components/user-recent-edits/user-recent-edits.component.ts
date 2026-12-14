@@ -64,7 +64,6 @@ export class UserRecentEditsComponent {
     protected readonly isLoading = computed(() => this._state() === 'loading');
     protected readonly hasError = computed(() => this._state() === 'error');
     protected readonly isEmpty = computed(() => this._state() === 'loaded' && this._edits().length === 0);
-    protected readonly allEditsQuery = computed(() => ({ author: this.login() }));
     protected readonly spinnerDiameter = SPINNER_DIAMETER;
 
     constructor() {

@@ -2,7 +2,7 @@ import { UserProfileModalComponent } from './user-profile-modal.component';
 import { ArticleService } from '../../../../services/articles/article.service';
 import { UserProfileService } from '../../../../services/users/user-profile.service';
 import { HttpErrorResponse } from '@angular/common/http';
-import { provideRouter, Router } from '@angular/router';
+import { NavigationSkipped, NavigationSkippedCode, provideRouter, Router } from '@angular/router';
 import { SKIP_ERROR_FOR_STATUSES } from '@drevo-web/core';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { UserProfile } from '@drevo-web/shared';
@@ -59,6 +59,15 @@ describe('UserProfileModalComponent', () => {
         expect(spectator.query('[data-testid="user-profile-page-link"]')).toHaveAttribute('href', '/users/nikolaya');
     });
 
+    it('should keep a login with a slash, a space or Cyrillic in one segment of the page link', () => {
+        render(of({ ...profile, login: 'a/b Иван' }));
+
+        expect(spectator.query('[data-testid="user-profile-page-link"]')).toHaveAttribute(
+            'href',
+            `/users/${encodeURIComponent('a/b Иван')}`,
+        );
+    });
+
     it('should show a spinner until the profile arrives', () => {
         render(new Subject<UserProfile>());
 
@@ -93,6 +102,26 @@ describe('UserProfileModalComponent', () => {
         render(of(profile));
 
         await spectator.inject(Router).navigateByUrl('/users/nikolaya');
+
+        expect(close).toHaveBeenCalled();
+    });
+
+    it('should close when a link inside leads to the page it is already open over', () => {
+        // The router answers a navigation to the current URL with NavigationSkipped, never NavigationStart.
+        const events = new Subject<NavigationSkipped>();
+        close = jest.fn();
+        spectator = createComponent({
+            providers: [
+                { provide: MODAL_DATA, useValue: { data: { name: 'Николай А.' }, close } },
+                mockProvider(UserProfileService, { getByName: () => new Subject<UserProfile>() }),
+                { provide: Router, useValue: { events } },
+            ],
+        });
+        spectator.detectChanges();
+
+        events.next(
+            new NavigationSkipped(1, '/history/articles', 'same URL', NavigationSkippedCode.IgnoredSameUrlNavigation),
+        );
 
         expect(close).toHaveBeenCalled();
     });

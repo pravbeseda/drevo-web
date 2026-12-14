@@ -17,6 +17,7 @@ export class UserProfilePage extends BasePage {
     readonly modal: Locator = this.page.getByRole('dialog');
     readonly modalName: Locator = this.modal.getByTestId('profile-name');
     readonly modalPageLink: Locator = this.modal.getByTestId('user-profile-page-link');
+    readonly modalArticleTile: Locator = this.modal.getByTestId('tile-articles');
     readonly modalClose: Locator = this.modal.getByTestId('user-profile-modal-close');
 
     /** Whether the person sits beside the activity, or above it, judged by where the name and the first tile land. */
@@ -28,7 +29,7 @@ export class UserProfilePage extends BasePage {
     }
 
     async goto(login: string): Promise<void> {
-        await this.page.goto(`/users/${login}`);
+        await this.page.goto(`/users/${encodeURIComponent(login)}`);
     }
 
     async waitForReady(): Promise<void> {
