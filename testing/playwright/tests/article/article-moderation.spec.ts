@@ -4,13 +4,17 @@ import {
     mockAuthApi,
     mockArticleShow,
     mockArticleModerate,
+    mockGlobalHistory,
+    mockNewsHistory,
+    mockUserProfile,
     mockVersionPairs,
     bypassSsr,
 } from '../../fixtures';
 import { createArticleVersionDto, createVersionPairsResponse } from '../../mocks/articles';
-import { mockUsers } from '../../mocks';
+import { createArticleHistoryResponse, mockUsers } from '../../mocks';
 import { ArticlePage } from '../../pages/article.page';
 import { ModerationSheetPage } from '../../pages/moderation-sheet.page';
+import { UserProfilePage } from '../../pages/user-profile.page';
 import { getNotification } from '../../helpers/notification';
 
 const ARTICLE_ID = 42;
@@ -111,6 +115,26 @@ test.describe('Article moderation', () => {
             await expect(sheet.findings).toHaveCount(1);
             await sheet.showText();
             await expect(sheet.editor).toBeVisible();
+        });
+
+        test('the profile of the author, opened from the sheet, takes the sheet along to the user page', async ({
+            authenticatedPage: page,
+        }) => {
+            await mockUserProfile(page);
+            await mockGlobalHistory(page, createArticleHistoryResponse([]));
+            await mockNewsHistory(page, createArticleHistoryResponse([]));
+            const sheet = new ModerationSheetPage(page);
+            const profile = new UserProfilePage(page);
+            await article.openMobileMenu();
+            await article.moderationAction.click();
+            await sheet.waitForReady();
+
+            await sheet.authorLink.click();
+            await profile.modalPageLink.click();
+
+            await expect(page).toHaveURL(/\/users\/nikolaya$/);
+            await expect(sheet.head).toBeHidden();
+            await expect(profile.name).toHaveText('Николай А.');
         });
     });
 

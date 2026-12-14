@@ -17,6 +17,8 @@ export class ModerationSheetPage extends BasePage {
     /** The sheet's own reviews; the page under it may show the same version's block. */
     readonly reviews = new ReviewBlockPage(this.page, this.textPane);
     readonly decisionPane = this.page.getByTestId('moderation-sheet-decision');
+    /** The name of the version's author, which opens their profile. */
+    readonly authorLink = this.decisionPane.getByTestId('user-link');
     readonly textTab = this.page.getByTestId('moderation-sheet-tab-text');
     readonly decisionTab = this.page.getByTestId('moderation-sheet-tab-decision');
 

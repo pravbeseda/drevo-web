@@ -1,17 +1,18 @@
 import { UserProfileService } from '../../../../services/users/user-profile.service';
 import { UserProfileModalData } from '../../../../shared/components/user-link/user-link.component';
+import { closeOnNavigation } from '../../../../shared/helpers/close-on-navigation';
 import { recoverResolveFailure, ResolveFailure, skipNotFoundToast } from '../../../../shared/helpers/resolve-failure';
 import { UserProfileComponent } from '../user-profile/user-profile.component';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { NavigationSkipped, NavigationStart, Router, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
 import { LoggerService } from '@drevo-web/core';
 import { UserProfile } from '@drevo-web/shared';
 import { IconButtonComponent } from '@drevo-web/ui/icon-button';
 import { MODAL_DATA, ModalData } from '@drevo-web/ui/modal';
 import { ScrollbarDirective } from '@drevo-web/ui/scrollbar';
 import { SpinnerComponent } from '@drevo-web/ui/spinner';
-import { catchError, filter, take } from 'rxjs';
+import { catchError } from 'rxjs';
 
 const SPINNER_DIAMETER = 40;
 
@@ -51,15 +52,7 @@ export class UserProfileModalComponent {
     });
 
     constructor() {
-        // A dialog stays over the page it was opened on; any link inside it leads away from both.
-        // A link to the page under the dialog navigates nowhere: the router only reports it skipped.
-        inject(Router)
-            .events.pipe(
-                filter(event => event instanceof NavigationStart || event instanceof NavigationSkipped),
-                take(1),
-                takeUntilDestroyed(),
-            )
-            .subscribe(() => this.close());
+        closeOnNavigation(() => this.close());
     }
 
     close(): void {
