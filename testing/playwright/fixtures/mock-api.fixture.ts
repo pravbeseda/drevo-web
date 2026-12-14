@@ -5,6 +5,7 @@ import {
     createInworkItemDto,
     createPicturePendingDto,
     createPicturesListResponse,
+    createUserProfileDto,
     mockPictureData,
     mockUsers,
 } from '../mocks';
@@ -52,6 +53,7 @@ import {
     ReviewSummaryDto,
     SaveArticleVersionResponseDto,
     User,
+    UserProfileDto,
     VersionPairsResponseDto,
 } from '@drevo-web/shared';
 import { Page, Request, Route } from '@playwright/test';
@@ -1170,4 +1172,22 @@ export async function mockNewsMeta(page: Page, id: number, response: NewsMetaRes
         if (route.request().method() !== 'POST') return route.fallback();
         return route.fulfill({ json: apiSuccess(response) });
     });
+}
+
+// User profiles
+
+/** Mock GET /api/v2/users/{login} and /api/v2/users/by-name/{name} — v2 has no envelope */
+export async function mockUserProfile(page: Page, profile: UserProfileDto = createUserProfileDto()): Promise<void> {
+    await page.route('**/api/v2/users/**', route => route.fulfill({ json: profile }));
+}
+
+/** Mock GET /api/v2/users/** — no such user, as an RFC 9457 problem */
+export async function mockUserProfileNotFound(page: Page): Promise<void> {
+    await page.route('**/api/v2/users/**', route =>
+        route.fulfill({
+            status: 404,
+            contentType: 'application/problem+json',
+            body: JSON.stringify({ type: 'about:blank', title: 'Not Found', status: 404 }),
+        }),
+    );
 }

@@ -1,6 +1,7 @@
 import { isOpenToModeration } from '../../helpers/moderation';
 import { diffUrl, versionUrl } from '../../helpers/page-kind';
 import { ReviewBadgeComponent } from '../review-badge/review-badge.component';
+import { UserLinkComponent } from '../user-link/user-link.component';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApprovalStatus, ArticleHistoryItem, PageKind, ReviewSummary } from '@drevo-web/shared';
@@ -29,6 +30,7 @@ function formatCharCount(count: number): string | undefined {
         ButtonComponent,
         ReviewBadgeComponent,
         TooltipDirective,
+        UserLinkComponent,
     ],
     templateUrl: './articles-history-item.component.html',
     styleUrl: './articles-history-item.component.scss',

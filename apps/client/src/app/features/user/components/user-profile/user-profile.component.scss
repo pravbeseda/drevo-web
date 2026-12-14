@@ -1,0 +1,127 @@
+@use 'index' as *;
+
+// Sized by where it sits — a page column or a modal — not by the viewport.
+:host {
+    display: block;
+    container-type: inline-size;
+}
+
+.user-profile {
+    display: grid;
+    grid-template-columns: $user-profile-person-width minmax(0, 1fr);
+    gap: $gap-xl;
+}
+
+.user-profile__name {
+    margin: $gap-md 0 0;
+    font-size: $font-size-lg * 1.25;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.user-profile__rank {
+    display: inline-block;
+    margin-top: $gap-xs;
+    padding: 0 $gap-xs * 2.5;
+    border: 1px solid var(--themed-border-color);
+    border-radius: $gap-md;
+    background: var(--themed-secondary-bg);
+    color: var(--themed-text-secondary);
+    font-size: $font-size-xs;
+}
+
+.user-profile__about {
+    margin: $gap-xs * 2 0 0;
+    color: var(--themed-text-secondary);
+    font-style: italic;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.user-profile__facts {
+    margin: $gap-md 0 0;
+    font-size: $font-size-sm;
+}
+
+.user-profile__fact-term {
+    margin-top: $gap-xs * 2;
+    color: var(--themed-text-muted);
+    font-size: $font-size-xs;
+}
+
+.user-profile__fact {
+    margin: 0;
+}
+
+.user-profile__activity {
+    display: flex;
+    flex-direction: column;
+    gap: $gap-lg;
+    min-width: 0;
+}
+
+.user-profile__tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax($user-profile-tile-min-width, 1fr));
+    gap: $gap-xs * 2.5;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.user-profile__tile {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: $user-profile-tile-padding;
+    border: 1px solid var(--themed-border-color);
+    border-radius: $user-profile-tile-radius;
+    background: var(--themed-secondary-bg);
+    color: var(--themed-text-primary);
+    text-decoration: none;
+
+    &--link:hover {
+        background: var(--themed-menu-hover-background);
+    }
+}
+
+.user-profile__stat {
+    color: var(--themed-text-accent);
+    font-size: $user-profile-stat-font-size;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.user-profile__stat-label {
+    color: var(--themed-text-secondary);
+    font-size: $font-size-xs;
+}
+
+.user-profile__pending {
+    margin-top: $gap-xs;
+    color: var(--themed-text-warning);
+    font-size: $font-size-xs;
+}
+
+// Narrow: the activity goes under the person, and the name moves beside the avatar to keep the numbers in sight.
+@container (width < #{$user-profile-stack-below}) {
+    .user-profile {
+        grid-template-columns: minmax(0, 1fr);
+        gap: $gap-lg;
+    }
+
+    .user-profile__person {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        column-gap: $gap-md;
+    }
+
+    .user-profile__identity .user-profile__name {
+        margin-top: 0;
+    }
+
+    .user-profile__facts {
+        grid-column: 1 / -1;
+    }
+}

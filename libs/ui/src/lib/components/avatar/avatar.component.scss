@@ -20,3 +20,9 @@
     height: $avatar-size-sm;
     font-size: $avatar-font-size-sm;
 }
+
+:host(.ui-avatar--lg) {
+    width: $avatar-size-lg;
+    height: $avatar-size-lg;
+    font-size: $avatar-font-size-lg;
+}

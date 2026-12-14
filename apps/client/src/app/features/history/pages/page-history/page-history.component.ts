@@ -7,9 +7,17 @@ import {
     ArticleHistoryService,
     HistoryFilter,
 } from '../../../../shared/services/article-history/article-history.service';
-import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { HistoryAuthorBannerComponent } from '../../components/history-author-banner/history-author-banner.component';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, OnInit } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, ParamMap, Router } from '@angular/router';
 import { PageKind } from '@drevo-web/shared';
+import { map } from 'rxjs';
+
+/** The login whose versions the address asks for: `?author=` is how a profile links to the history. */
+function authorOf(params: ParamMap): string | undefined {
+    return params.get('author') ?? undefined;
+}
 
 const BASE_FILTERS: readonly FilterEntry<HistoryFilter>[] = [
     { key: 'all', label: 'Все' },
@@ -18,7 +26,12 @@ const BASE_FILTERS: readonly FilterEntry<HistoryFilter>[] = [
 
 @Component({
     selector: 'app-page-history',
-    imports: [ArticleHistoryListComponent, FiltersSidePanelComponent, SidebarActionComponent],
+    imports: [
+        ArticleHistoryListComponent,
+        FiltersSidePanelComponent,
+        HistoryAuthorBannerComponent,
+        SidebarActionComponent,
+    ],
     templateUrl: './page-history.component.html',
     styleUrl: './page-history.component.scss',
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -27,25 +40,40 @@ const BASE_FILTERS: readonly FilterEntry<HistoryFilter>[] = [
 export class PageHistoryComponent implements OnInit {
     private readonly service = inject(ArticleHistoryService);
     private readonly user = toSignal(inject(AuthService).user$);
+    private readonly route = inject(ActivatedRoute);
+    private readonly router = inject(Router);
+    private readonly destroyRef = inject(DestroyRef);
 
     /** Whose versions the tab lists, from the route's data. */
     readonly kind = input.required<PageKind>();
 
     readonly activeFilter = this.service.activeFilter;
     readonly hideCancelled = this.service.hideCancelled;
+    readonly author = this.service.author;
 
     /** A reader who may edit adds a news item, as /api/news/create requires; the editor lives at /news/new. */
     readonly canAddNews = computed(() => this.kind() === 'news' && (this.user()?.permissions.canEdit ?? false));
 
     readonly filters = computed<readonly FilterEntry<HistoryFilter>[]>(() => {
-        if (this.service.isAuthenticated()) {
+        if (this.service.isAuthenticated() && this.author() === undefined) {
             return [...BASE_FILTERS, { key: 'my', label: 'Мои' }];
         }
         return BASE_FILTERS;
     });
 
     ngOnInit(): void {
-        this.service.init({ kind: this.kind() });
+        this.service.init({ kind: this.kind(), author: authorOf(this.route.snapshot.queryParamMap) });
+        this.route.queryParamMap
+            .pipe(map(authorOf), takeUntilDestroyed(this.destroyRef))
+            .subscribe(author => this.service.onAuthorChange(author));
+    }
+
+    clearAuthor(): void {
+        void this.router.navigate([], {
+            relativeTo: this.route,
+            queryParams: { author: undefined },
+            queryParamsHandling: 'merge',
+        });
     }
 
     onFilterChange(filter: HistoryFilter): void {

@@ -91,8 +91,10 @@ $editor-auto-height-max: 40vh;
 // Avatar
 $avatar-size-sm: 26px;
 $avatar-size-md: 34px;
+$avatar-size-lg: 120px;
 $avatar-font-size-sm: 11px;
 $avatar-font-size-md: 13px;
+$avatar-font-size-lg: 40px;
 
 // Forum
 $forum-list-column-width: 320px;
@@ -169,3 +171,17 @@ $calendar-day-padding-h: 2px;
 $calendar-weekday-padding: 4px;
 $calendar-day-font-size: 0.9rem;
 $calendar-weekday-font-size: 0.7rem;
+
+// User profile
+$user-profile-person-width: 220px;
+$user-profile-stack-below: 640px;
+$user-profile-tile-radius: 8px;
+$user-profile-tile-padding: 10px 12px;
+$user-profile-stat-font-size: 1.6rem;
+$activity-chart-height: 110px;
+$activity-chart-column-gap: 3px;
+$activity-chart-bar-radius: 2px;
+$activity-chart-swatch-size: 10px;
+$activity-chart-axis-height: 16px;
+$user-recent-edit-date-width: 4.5em;
+$user-profile-tile-min-width: 120px;

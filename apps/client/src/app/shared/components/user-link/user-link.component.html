@@ -1,0 +1,11 @@
+<button
+    type="button"
+    class="user-link"
+    data-testid="user-link"
+    aria-haspopup="dialog"
+    (click)="open($event)"
+    (keydown.enter)="$event.stopPropagation()"
+    (keydown.space)="$event.stopPropagation()"
+>
+    {{ name() }}
+</button>

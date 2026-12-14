@@ -65,12 +65,20 @@ describe('AvatarComponent', () => {
         render('Андрей Петров');
 
         expect(spectator.element).not.toHaveClass('ui-avatar--sm');
+        expect(spectator.element).not.toHaveClass('ui-avatar--lg');
     });
 
     it('shrinks when asked for the small size', () => {
         spectator = createComponent({ props: { name: 'Андрей Петров', size: 'sm' } });
 
         expect(spectator.element).toHaveClass('ui-avatar--sm');
+    });
+
+    it('grows when asked for the large size', () => {
+        spectator = createComponent({ props: { name: 'Андрей Петров', size: 'lg' } });
+
+        expect(spectator.element).toHaveClass('ui-avatar--lg');
+        expect(spectator.element).not.toHaveClass('ui-avatar--sm');
     });
 });
 

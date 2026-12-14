@@ -1,0 +1,16 @@
+// Reads as part of the text around it, as a name does; the underline says it can be opened.
+.user-link {
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+    cursor: pointer;
+
+    &:hover {
+        color: var(--themed-link-hover);
+        text-decoration-style: solid;
+    }
+}

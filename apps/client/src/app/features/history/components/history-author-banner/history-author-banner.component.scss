@@ -1,0 +1,12 @@
+@use 'index' as *;
+
+:host {
+    display: block;
+}
+
+.author-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $gap-md;
+}

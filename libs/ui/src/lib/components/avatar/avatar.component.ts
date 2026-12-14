@@ -1,7 +1,7 @@
 import { avatarBackground } from './avatar-color';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-export type AvatarSize = 'sm' | 'md';
+export type AvatarSize = 'sm' | 'md' | 'lg';
 
 const INITIALS_COUNT = 2;
 
@@ -14,6 +14,7 @@ const INITIALS_COUNT = 2;
         role: 'img',
         '[attr.aria-label]': 'name()',
         '[class.ui-avatar--sm]': 'size() === "sm"',
+        '[class.ui-avatar--lg]': 'size() === "lg"',
         '[style.background-color]': 'background()',
     },
 })

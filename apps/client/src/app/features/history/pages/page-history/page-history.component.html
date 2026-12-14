@@ -17,4 +17,12 @@
     (hideCancelledChange)="onHideCancelledChange($event)"
 />
 
+@if (author(); as login) {
+    <app-history-author-banner
+        class="page-history__author"
+        [login]="login"
+        (cleared)="clearAuthor()"
+    />
+}
+
 <app-article-history-list />

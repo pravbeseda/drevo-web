@@ -1,0 +1,51 @@
+@use 'index' as *;
+
+:host {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.user-profile-modal__bar {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: flex-end;
+    gap: $gap-md;
+    padding: $gap-xs $gap-xs 0 $gap-md;
+}
+
+.user-profile-modal__page-link {
+    color: var(--themed-link-color);
+    font-size: $font-size-sm;
+    text-decoration: none;
+
+    &:hover {
+        color: var(--themed-link-hover);
+    }
+}
+
+// The scroll host carries no padding, so the scrollbar sits at the edge rather than over the content.
+.user-profile-modal__body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.user-profile-modal__content {
+    padding: 0 $gap-lg $gap-lg;
+}
+
+.user-profile-modal__loading {
+    display: flex;
+    justify-content: center;
+    padding: $gap-xl;
+}
+
+.user-profile-modal__note {
+    margin: 0;
+    padding: $gap-lg 0;
+    color: var(--themed-text-secondary);
+    text-align: center;
+}

@@ -116,7 +116,7 @@
                 class="author"
                 data-testid="author"
             >
-                {{ item().author }}
+                <app-user-link [name]="item().author" />
             </span>
             @if (item().info) {
                 <span

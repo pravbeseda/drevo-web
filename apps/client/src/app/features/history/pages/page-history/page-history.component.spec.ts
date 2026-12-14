@@ -1,20 +1,26 @@
 import { AuthService } from '../../../../services/auth/auth.service';
 import { User } from '@drevo-web/shared';
 import { createMockUser } from '@drevo-web/shared/testing';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, NEVER } from 'rxjs';
 import { SidebarActionComponent } from '../../../../shared/components/sidebar-action/sidebar-action.component';
 import { ArticleHistoryService } from '../../../../shared/services/article-history/article-history.service';
 import { PageHistoryComponent } from './page-history.component';
-import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
+import { createComponentFactory, mockProvider, Spectator } from '@ngneat/spectator/jest';
 import { signal } from '@angular/core';
+import { ActivatedRoute, convertToParamMap, ParamMap, Router } from '@angular/router';
+import { mockLoggerProvider } from '@drevo-web/core/testing';
+import { UserProfileService } from '../../../../services/users/user-profile.service';
 
 const user = new BehaviorSubject<User | undefined>(undefined);
+const queryParams = new BehaviorSubject<ParamMap>(convertToParamMap({}));
 
 describe('PageHistoryComponent', () => {
     let spectator: Spectator<PageHistoryComponent>;
 
     const mockService = {
         init: jest.fn(),
+        author: signal<string | undefined>(undefined),
+        onAuthorChange: jest.fn(),
         isLoading: signal(false),
         isLoadingMore: signal(false),
         activeFilter: signal('all' as const),
@@ -37,12 +43,30 @@ describe('PageHistoryComponent', () => {
                 useValue: mockService,
             },
         ],
-        providers: [{ provide: AuthService, useFactory: () => ({ user$: user.asObservable() }) }],
+        providers: [
+            { provide: AuthService, useFactory: () => ({ user$: user.asObservable() }) },
+            {
+                provide: ActivatedRoute,
+                useFactory: () => ({
+                    queryParamMap: queryParams.asObservable(),
+                    snapshot: {
+                        get queryParamMap() {
+                            return queryParams.value;
+                        },
+                    },
+                }),
+            },
+            mockProvider(Router),
+            mockProvider(UserProfileService, { getByLogin: () => NEVER }),
+            mockLoggerProvider(),
+        ],
         detectChanges: false,
     });
 
     beforeEach(() => {
         user.next(createMockUser({ permissions: { canEdit: true } }));
+        queryParams.next(convertToParamMap({}));
+        mockService.author.set(undefined);
         jest.clearAllMocks();
         spectator = createComponent({ props: { kind: 'articles' } });
     });
@@ -109,6 +133,57 @@ describe('PageHistoryComponent', () => {
             spectator.detectChanges();
 
             expect(addAction()).toBeUndefined();
+        });
+    });
+
+    describe('one author', () => {
+        it('should list the versions of the author the address names', () => {
+            queryParams.next(convertToParamMap({ author: 'nikolaya' }));
+            spectator.detectChanges();
+
+            expect(mockService.init).toHaveBeenCalledWith({ kind: 'articles', author: 'nikolaya' });
+        });
+
+        it('should follow the author as the address changes', () => {
+            queryParams.next(convertToParamMap({ author: 'nikolaya' }));
+            spectator.detectChanges();
+
+            queryParams.next(convertToParamMap({}));
+
+            expect(mockService.onAuthorChange).toHaveBeenLastCalledWith(undefined);
+        });
+
+        it('should say whose versions are listed', () => {
+            mockService.author.set('nikolaya');
+            spectator.detectChanges();
+
+            expect(spectator.query('app-history-author-banner')).toExist();
+        });
+
+        it('should say nothing while every author is listed', () => {
+            spectator.detectChanges();
+
+            expect(spectator.query('app-history-author-banner')).not.toExist();
+        });
+
+        it('should not offer the reader’s own versions beside another author’s', () => {
+            mockService.author.set('nikolaya');
+            spectator.detectChanges();
+
+            expect(spectator.component.filters()).not.toContainEqual(expect.objectContaining({ key: 'my' }));
+        });
+
+        it('should drop the author from the address when the banner is closed', () => {
+            mockService.author.set('nikolaya');
+            spectator.detectChanges();
+
+            spectator.click('[data-testid="history-author-clear"]');
+
+            expect(spectator.inject(Router).navigate).toHaveBeenCalledWith([], {
+                relativeTo: spectator.inject(ActivatedRoute),
+                queryParams: { author: undefined },
+                queryParamsHandling: 'merge',
+            });
         });
     });
 });

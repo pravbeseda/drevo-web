@@ -1,0 +1,14 @@
+<ui-banner>
+    <div class="author-banner">
+        <span data-testid="history-author-banner">
+            Правки участника:
+            <b>{{ name() }}</b>
+        </span>
+        <ui-icon-button
+            icon="close"
+            label="Показать правки всех участников"
+            testId="history-author-clear"
+            (clicked)="cleared.emit()"
+        />
+    </div>
+</ui-banner>

@@ -79,6 +79,8 @@ export interface ArticleHistoryConfig {
     readonly articleId?: Signal<number | undefined>;
     /** Whose versions to list; articles by default. */
     readonly kind?: PageKind;
+    /** The login of the one author to list; every author when absent. */
+    readonly author?: string;
 }
 
 @Injectable()
@@ -108,6 +110,7 @@ export class ArticleHistoryService {
     private readonly _historyLoadSubject = new Subject<HistoryLoad>();
     private readonly _inworkLoadSubject = new Subject<void>();
     private readonly _kind = signal<PageKind>('articles');
+    private readonly _author = signal<string | undefined>(undefined);
 
     private articleId?: Signal<number | undefined>;
 
@@ -118,6 +121,7 @@ export class ArticleHistoryService {
     readonly hasError = this._hasError.asReadonly();
     readonly reviewSummaries = this._reviewSummaries.asReadonly();
     readonly kind = this._kind.asReadonly();
+    readonly author = this._author.asReadonly();
 
     private readonly currentUser = toSignal(this.authService.user$);
 
@@ -213,6 +217,7 @@ export class ArticleHistoryService {
     init(config?: ArticleHistoryConfig): void {
         this.articleId = config?.articleId;
         this._kind.set(config?.kind ?? 'articles');
+        this._author.set(config?.author);
         this._hideCancelled.set(this.storageService.get<boolean>(HIDE_CANCELLED_STORAGE_KEY) ?? false);
         this.loadInworkIfNeeded();
         this.loadHistory('replace');
@@ -221,11 +226,21 @@ export class ArticleHistoryService {
     onFilterChange(filter: HistoryFilter): void {
         if (this._activeFilter() === filter) return;
         this._activeFilter.set(filter);
-        this._historyItems.set([]);
-        this._currentPage.set(1);
-        this._totalItems.set(0);
-        this.resetReviewSummaries();
+        this.startOver();
         this.logger.info('Filter changed', { filter });
+        this.loadInworkIfNeeded();
+        this.loadHistory('replace');
+    }
+
+    /** Another author's versions are never the reader's own, so «Мои» gives way to «Все». */
+    onAuthorChange(author: string | undefined): void {
+        if (this._author() === author) return;
+        this._author.set(author);
+        if (author !== undefined && this._activeFilter() === 'my') {
+            this._activeFilter.set('all');
+        }
+        this.startOver();
+        this.logger.info('Author changed', { author });
         this.loadInworkIfNeeded();
         this.loadHistory('replace');
     }
@@ -233,10 +248,7 @@ export class ArticleHistoryService {
     onHideCancelledChange(value: boolean): void {
         this._hideCancelled.set(value);
         this.storageService.set(HIDE_CANCELLED_STORAGE_KEY, value);
-        this._historyItems.set([]);
-        this._currentPage.set(1);
-        this._totalItems.set(0);
-        this.resetReviewSummaries();
+        this.startOver();
         this.logger.info('Hide cancelled changed', { hideCancelled: value });
         this.loadHistory('replace');
     }
@@ -318,13 +330,20 @@ export class ArticleHistoryService {
         });
     }
 
+    private startOver(): void {
+        this._historyItems.set([]);
+        this._currentPage.set(1);
+        this._totalItems.set(0);
+        this.resetReviewSummaries();
+    }
+
     private loadInworkIfNeeded(): void {
         this._inworkLoadSubject.next();
     }
 
     private fetchInwork(): Observable<readonly InworkItem[]> {
-        // The editing marks are kept for articles only.
-        if (this.articleId || this._kind() !== 'articles' || this._activeFilter() !== 'all') {
+        // The editing marks are kept for articles only, and name no author.
+        if (this.articleId || this._author() || this._kind() !== 'articles' || this._activeFilter() !== 'all') {
             return of([]);
         }
 
@@ -383,6 +402,7 @@ export class ArticleHistoryService {
         let base: ArticleHistoryParams = {
             page: this._currentPage(),
             excludeCancelled: this._hideCancelled() || undefined,
+            author: this._author(),
         };
 
         if (this.articleId) {

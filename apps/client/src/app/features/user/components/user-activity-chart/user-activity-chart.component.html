@@ -1,0 +1,70 @@
+<div class="activity-chart__header">
+    <h3 class="activity-chart__title">Активность</h3>
+    @if (columns().length) {
+        <ul class="activity-chart__legend">
+            <li class="activity-chart__legend-item activity-chart__legend-item--articles">статьи</li>
+            <li class="activity-chart__legend-item activity-chart__legend-item--news">новости</li>
+            <li class="activity-chart__legend-item activity-chart__legend-item--forum">форум</li>
+        </ul>
+    }
+</div>
+
+@if (columns().length) {
+    <ol
+        class="activity-chart__columns"
+        aria-label="Активность по месяцам за последние два года"
+    >
+        @for (column of columns(); track column.key) {
+            <li
+                class="activity-chart__month"
+                data-testid="activity-month"
+                [attr.aria-label]="column.label"
+                [uiTooltip]="column.label"
+            >
+                <span class="activity-chart__plot">
+                    <span
+                        class="activity-chart__bar"
+                        data-testid="activity-bar"
+                        [style.height.%]="column.heightPercent"
+                    >
+                        <span
+                            class="activity-chart__segment activity-chart__segment--articles"
+                            data-testid="activity-segment"
+                            [style.flex-grow]="column.articles"
+                        ></span>
+                        <span
+                            class="activity-chart__segment activity-chart__segment--news"
+                            data-testid="activity-segment"
+                            [style.flex-grow]="column.news"
+                        ></span>
+                        <span
+                            class="activity-chart__segment activity-chart__segment--forum"
+                            data-testid="activity-segment"
+                            [style.flex-grow]="column.forum"
+                        ></span>
+                    </span>
+                </span>
+                <span
+                    class="activity-chart__axis"
+                    aria-hidden="true"
+                >
+                    @if (column.axisLabel) {
+                        <span
+                            class="activity-chart__axis-label"
+                            data-testid="activity-axis-label"
+                        >
+                            {{ column.axisLabel }}
+                        </span>
+                    }
+                </span>
+            </li>
+        }
+    </ol>
+} @else {
+    <p
+        class="activity-chart__empty"
+        data-testid="activity-empty"
+    >
+        За последние два года активности не было
+    </p>
+}

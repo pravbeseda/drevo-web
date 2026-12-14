@@ -1,0 +1,149 @@
+<div class="user-profile">
+    <section
+        class="user-profile__person"
+        aria-label="О пользователе"
+    >
+        <ui-avatar
+            [name]="profile().name"
+            size="lg"
+        />
+        <div class="user-profile__identity">
+            <h2
+                class="user-profile__name"
+                data-testid="profile-name"
+            >
+                {{ profile().name }}
+            </h2>
+            @if (rankLabel(); as rank) {
+                <span
+                    class="user-profile__rank"
+                    data-testid="profile-rank"
+                >
+                    {{ rank }}
+                </span>
+            }
+            @if (profile().about; as about) {
+                <p
+                    class="user-profile__about"
+                    data-testid="profile-about"
+                >
+                    {{ about }}
+                </p>
+            }
+        </div>
+        <dl class="user-profile__facts">
+            @if (membership(); as since) {
+                <div>
+                    <dt class="user-profile__fact-term">На проекте</dt>
+                    <dd
+                        class="user-profile__fact"
+                        data-testid="profile-registered"
+                    >
+                        {{ since }}
+                    </dd>
+                </div>
+            }
+            @if (profile().country; as country) {
+                <div>
+                    <dt class="user-profile__fact-term">Город, страна</dt>
+                    <dd
+                        class="user-profile__fact"
+                        data-testid="profile-country"
+                    >
+                        {{ country }}
+                    </dd>
+                </div>
+            }
+            @if (profile().faith; as faith) {
+                <div>
+                    <dt class="user-profile__fact-term">Вероисповедание</dt>
+                    <dd
+                        class="user-profile__fact"
+                        data-testid="profile-faith"
+                    >
+                        {{ faith }}
+                    </dd>
+                </div>
+            }
+        </dl>
+    </section>
+
+    <div class="user-profile__activity">
+        <ul class="user-profile__tiles">
+            <li>
+                <a
+                    class="user-profile__tile user-profile__tile--link"
+                    data-testid="tile-articles"
+                    routerLink="/history/articles"
+                    [queryParams]="authorQuery()"
+                >
+                    <span
+                        class="user-profile__stat"
+                        data-testid="tile-articles-count"
+                    >
+                        {{ stats().articles }}
+                    </span>
+                    <span class="user-profile__stat-label">правки статей</span>
+                    @if (stats().articlesPending; as pending) {
+                        <span
+                            class="user-profile__pending"
+                            data-testid="tile-articles-pending"
+                        >
+                            {{ pending }} на проверке
+                        </span>
+                    }
+                </a>
+            </li>
+            <li>
+                <a
+                    class="user-profile__tile user-profile__tile--link"
+                    data-testid="tile-news"
+                    routerLink="/history/news"
+                    [queryParams]="authorQuery()"
+                >
+                    <span
+                        class="user-profile__stat"
+                        data-testid="tile-news-count"
+                    >
+                        {{ stats().news }}
+                    </span>
+                    <span class="user-profile__stat-label">правки новостей</span>
+                    @if (stats().newsPending; as pending) {
+                        <span
+                            class="user-profile__pending"
+                            data-testid="tile-news-pending"
+                        >
+                            {{ pending }} на проверке
+                        </span>
+                    }
+                </a>
+            </li>
+            <li class="user-profile__tile">
+                <span
+                    class="user-profile__stat"
+                    data-testid="tile-forum-count"
+                >
+                    {{ stats().forum }}
+                </span>
+                <span class="user-profile__stat-label">сообщения на форуме</span>
+            </li>
+            @if (stats().reviews; as reviews) {
+                <li
+                    class="user-profile__tile"
+                    data-testid="tile-reviews"
+                >
+                    <span
+                        class="user-profile__stat"
+                        data-testid="tile-reviews-count"
+                    >
+                        {{ reviews }}
+                    </span>
+                    <span class="user-profile__stat-label">отзывы: отправлено / получено</span>
+                </li>
+            }
+        </ul>
+
+        <app-user-activity-chart [activity]="profile().activity" />
+        <app-user-recent-edits [login]="profile().login" />
+    </div>
+</div>

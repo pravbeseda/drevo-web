@@ -650,6 +650,19 @@ $theme-colors: (
         light: $paper-100,
         dark: $md-grey-800,
     ),
+    /* User profile activity chart — one hue per kind of contribution*/
+    activity-articles: (
+        light: $ink-700,
+        dark: $md-blue-300,
+    ),
+    activity-news: (
+        light: $avatar-moss,
+        dark: $md-light-green-300,
+    ),
+    activity-forum: (
+        light: $md-brown-300,
+        dark: $md-brown-300,
+    ),
 );
 
 // ============================================================================
