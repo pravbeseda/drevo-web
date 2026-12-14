@@ -21,6 +21,11 @@ export class DraftStorageService {
      * the pending input if accounts are ever switched within the 3 s draft debounce.
      */
     private lastSignedInUserId: string | undefined;
+    /**
+     * The reload prompt takes the focus, so a later failure — a draft save while the reader types —
+     * must not bring it back: the next keystroke would reload the page and lose the text.
+     */
+    private loadFailureReported = false;
 
     private async getDatabase(): Promise<DraftDatabase> {
         if (!this.db) {
@@ -29,7 +34,10 @@ export class DraftStorageService {
                 this.db = new DraftDatabase();
             } catch (error: unknown) {
                 // A chunk a deploy removed needs the reload prompt, which only ErrorHandler shows: callers just log.
-                this.errorHandler.handleError(error);
+                if (!this.loadFailureReported) {
+                    this.loadFailureReported = true;
+                    this.errorHandler.handleError(error);
+                }
                 throw error;
             }
         }

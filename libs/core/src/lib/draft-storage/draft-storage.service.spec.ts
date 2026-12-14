@@ -156,6 +156,13 @@ describe('DraftStorageService', () => {
             expect(spectator.inject(ErrorHandler).handleError).toHaveBeenCalledWith(chunkLoadError);
         });
 
+        it('should offer the reload only once, so it never interrupts the typing it failed to save', async () => {
+            await expect(spectator.service.getByRoute(draftInput.route)).rejects.toBe(chunkLoadError);
+            await expect(spectator.service.save(draftInput)).rejects.toBe(chunkLoadError);
+
+            expect(spectator.inject(ErrorHandler).handleError).toHaveBeenCalledTimes(1);
+        });
+
         it('should load it again on the next call', async () => {
             await expect(spectator.service.save(draftInput)).rejects.toBe(chunkLoadError);
             mockChunkLoadError = undefined;
