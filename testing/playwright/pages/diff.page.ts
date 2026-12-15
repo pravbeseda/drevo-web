@@ -11,6 +11,7 @@ export class DiffPage extends BasePage {
     readonly moderationAction: Locator = this.sidebarAction('moderation-action');
 
     readonly cmDiff: Locator = this.page.getByTestId('diff-cm');
+    readonly jsDiff: Locator = this.page.getByTestId('diff-js');
 
     // CodeMirror builds its own DOM, which cannot carry data-testid: its class names are the stable markers.
     readonly changedLine: Locator = this.cmDiff.locator('.cm-changedLine, .cm-inlineChangedLine').first();
@@ -18,6 +19,9 @@ export class DiffPage extends BasePage {
     readonly deletedText: Locator = this.cmDiff.locator('.cm-deletedText').first();
     readonly deletedChunk: Locator = this.cmDiff.locator('.cm-deletedChunk').first();
     readonly changeMarker: Locator = this.cmDiff.locator('.cm-changedLineGutter, .cm-inlineChangedLineGutter').first();
+    readonly cmCollapsedLines: Locator = this.cmDiff.locator('.cm-collapsedLines').first();
+    // The JsDiff view injects its markup through innerHTML, and the sanitizer strips data-testid from it.
+    readonly jsDiffCollapsedLines: Locator = this.jsDiff.locator('.diff-collapsed-lines').first();
 
     async waitForReady(): Promise<void> {
         await Promise.race([this.meta.waitFor({ state: 'visible' }), this.error.waitFor({ state: 'visible' })]);

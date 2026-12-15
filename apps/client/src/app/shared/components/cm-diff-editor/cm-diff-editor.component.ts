@@ -98,8 +98,10 @@ const cmTheme = EditorView.theme({
     '&.cm-merge-a .cm-changedLineGutter, .cm-deletedLineGutter': {
         background: 'var(--themed-diff-delete-text) !important',
     },
+    // The merge base theme paints it light: it goes by the editor's own theme flag, not by the app's theme.
     '.cm-collapsedLines': {
-        color: 'var(--themed-text-muted)',
+        background: 'var(--themed-diff-collapsed-bg)',
+        color: 'var(--themed-text-secondary)',
     },
     '.cm-finding': {
         backgroundColor: 'var(--themed-search-highlighted-bg)',

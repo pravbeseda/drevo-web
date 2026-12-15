@@ -51,7 +51,7 @@ app-diff-view {
     }
 
     .diff-collapsed-lines {
-        color: var(--themed-text-muted);
+        color: var(--themed-text-secondary);
         background-color: var(--themed-diff-collapsed-bg);
         font-style: italic;
         padding: 4px;
