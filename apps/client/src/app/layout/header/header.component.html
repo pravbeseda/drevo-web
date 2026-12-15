@@ -41,9 +41,11 @@
                 {{ pageTitle() }}
             </ui-line-clamp>
             @if (pageSubtitle(); as subtitle) {
-                <span
+                <ui-line-clamp
                     class="page-subtitle"
                     data-testid="page-subtitle"
+                    [lines]="1"
+                    [tooltip]="subtitle.label"
                 >
                     {{ subtitle.prefix }}
                     <a
@@ -53,7 +55,7 @@
                     >
                         {{ subtitle.label }}
                     </a>
-                </span>
+                </ui-line-clamp>
             }
         </div>
     }

@@ -7,6 +7,7 @@ import { Subject, of, throwError } from 'rxjs';
 import { DrawerService, LogExportService, NotificationService, WINDOW } from '@drevo-web/core';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { createMockUser } from '@drevo-web/shared/testing';
+import { LineClampComponent } from '@drevo-web/ui/line-clamp';
 import { ModalService } from '@drevo-web/ui/modal';
 import { ArticleService } from '../../services/articles/article.service';
 import { AuthService } from '../../services/auth/auth.service';
@@ -140,6 +141,15 @@ describe('HeaderComponent', () => {
             expect(subtitle?.textContent?.replace(/\s+/g, ' ').trim()).toBe('к статье Макарий Великий');
             expect(link?.textContent?.trim()).toBe('Макарий Великий');
             expect(link?.getAttribute('href')).toBe('/articles/7');
+        });
+
+        it('should name the article in full in the tooltip of a cut subtitle', () => {
+            pageSubtitleSignal.set({ prefix: 'к статье', label: 'Макарий Великий', link: '/articles/7' });
+            spectator = createComponent();
+
+            const subtitle = spectator.query('[data-testid="page-subtitle"]', { read: LineClampComponent });
+            expect(subtitle?.lines()).toBe(1);
+            expect(subtitle?.tooltip()).toBe('Макарий Великий');
         });
     });
 
