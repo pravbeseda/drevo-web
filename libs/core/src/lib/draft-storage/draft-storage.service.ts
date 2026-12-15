@@ -3,7 +3,7 @@ import type { DraftDatabase } from './draft-database';
 import { DRAFT_USER_ID_PROVIDER } from './draft-user-id.token';
 import { Draft, DraftInput } from './draft.model';
 import { isPlatformBrowser } from '@angular/common';
-import { inject, Injectable, PLATFORM_ID } from '@angular/core';
+import { ErrorHandler, inject, Injectable, PLATFORM_ID } from '@angular/core';
 
 const NOT_AUTHENTICATED_ERROR = 'DraftStorageService: user is not authenticated';
 
@@ -12,6 +12,7 @@ export class DraftStorageService {
     private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
     private readonly logger = inject(LoggerService).withContext('DraftStorageService');
     private readonly getUserIdFn = inject(DRAFT_USER_ID_PROVIDER);
+    private readonly errorHandler = inject(ErrorHandler);
 
     private db: DraftDatabase | undefined;
     /**
@@ -20,11 +21,25 @@ export class DraftStorageService {
      * the pending input if accounts are ever switched within the 3 s draft debounce.
      */
     private lastSignedInUserId: string | undefined;
+    /**
+     * The reload prompt takes the focus, so a later failure — a draft save while the reader types —
+     * must not bring it back: the next keystroke would reload the page and lose the text.
+     */
+    private loadFailureReported = false;
 
     private async getDatabase(): Promise<DraftDatabase> {
         if (!this.db) {
-            const { DraftDatabase } = await import('./draft-database');
-            this.db = new DraftDatabase();
+            try {
+                const { DraftDatabase } = await import('./draft-database');
+                this.db = new DraftDatabase();
+            } catch (error: unknown) {
+                // A chunk a deploy removed needs the reload prompt, which only ErrorHandler shows: callers just log.
+                if (!this.loadFailureReported) {
+                    this.loadFailureReported = true;
+                    this.errorHandler.handleError(error);
+                }
+                throw error;
+            }
         }
         return this.db;
     }
