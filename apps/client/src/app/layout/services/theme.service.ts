@@ -42,6 +42,7 @@ export class ThemeService {
         this._theme.set(theme);
     }
 
+    // Repeated by the inline script in index.html, which runs before the app loads.
     private getInitialTheme(): Theme {
         const savedTheme = this.storage.getString(THEME_KEY);
         if (savedTheme === 'light' || savedTheme === 'dark') {

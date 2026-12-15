@@ -40,6 +40,15 @@
             },
             "configurations": {
                 "production": {
+                    "optimization": {
+                        "scripts": true,
+                        "styles": {
+                            "minify": true,
+                            "inlineCritical": false,
+                            "removeSpecialComments": true
+                        },
+                        "fonts": true
+                    },
                     "statsJson": true,
                     "sourceMap": {
                         "scripts": true,
