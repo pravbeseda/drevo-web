@@ -108,11 +108,6 @@ html.dark-theme {
 }
 
 body {
-    // Smooth transition between themes
-    transition:
-        background-color 0.3s ease,
-        color 0.3s ease;
-
     // Use themed CSS variables for consistent theming
     background-color: var(--themed-border-color);
     color: var(--themed-text-primary);
