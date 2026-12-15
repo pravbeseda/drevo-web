@@ -121,15 +121,12 @@ export class LayoutPage extends BasePage {
         }, properties);
     }
 
-    /**
-     * Record the elements that start fading their background from now on. Links and
-     * buttons are left out: their fade belongs to the hover state.
-     */
+    /** Record the elements that start fading their background from now on. */
     async recordBackgroundFades(): Promise<JSHandle<string[]>> {
         return this.page.evaluateHandle(() => {
             const fades: string[] = [];
             document.addEventListener('transitionrun', ({ propertyName, target }) => {
-                if (propertyName === 'background-color' && target instanceof Element && !target.matches('a, button')) {
+                if (propertyName === 'background-color' && target instanceof Element) {
                     fades.push([target.localName, ...target.classList].join('.'));
                 }
             });
