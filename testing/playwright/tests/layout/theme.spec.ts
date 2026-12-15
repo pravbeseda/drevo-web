@@ -200,7 +200,7 @@ test.describe('Theme toggle', () => {
         expect(await fades.jsonValue()).toEqual([]);
     });
 
-    // The inline script in index.html repeats the choice ThemeService makes on start.
+    // The inline script in index.html picks the theme; ThemeService only takes it over.
     test.describe('Before the app starts', () => {
         test.beforeEach(async ({ authenticatedPage: page }) => {
             layout = new LayoutPage(page);

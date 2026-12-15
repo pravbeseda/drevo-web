@@ -42,18 +42,9 @@ export class ThemeService {
         this._theme.set(theme);
     }
 
-    // Repeated by the inline script in index.html, which runs before the app loads.
+    /** The inline script in index.html has picked the theme before the app loads. */
     private getInitialTheme(): Theme {
-        const savedTheme = this.storage.getString(THEME_KEY);
-        if (savedTheme === 'light' || savedTheme === 'dark') {
-            return savedTheme;
-        }
-
-        return this.getSystemTheme();
-    }
-
-    private getSystemTheme(): Theme {
-        return this.window?.matchMedia(DARK_SCHEME_QUERY).matches ? 'dark' : 'light';
+        return this.document.documentElement.classList.contains('dark-theme') ? 'dark' : 'light';
     }
 
     private applyTheme(theme: Theme): void {

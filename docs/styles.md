@@ -4,7 +4,7 @@ Detail behind the "Styles" section of [`AGENTS.md`](../AGENTS.md), plus the two 
 
 Themes: `html` (light), `html.dark-theme` (dark). The switch repaints the page at once: no page region (`body`, the header, the sidebars, `.main`) puts a `transition` on its background. Chrome can leave a scroll container painted in the old theme when its background fades, and `tests/layout/theme.spec.ts` fails on such a fade.
 
-The first frame is painted in the right theme too. An inline script in `apps/client/src/index.html` repeats the choice `ThemeService` makes on start, so a change to one goes into the other. The production build also keeps critical-CSS inlining off (`inlineCritical` in `apps/client/project.json`): inlining keeps only the rules that match the served HTML, which has no theme class yet, and so drops the dark theme.
+The first frame is painted in the right theme too. An inline script in `apps/client/src/index.html` picks it — the saved one, or the system one when nothing is saved — and `ThemeService` takes it over from the class on `<html>`. The production build also keeps critical-CSS inlining off (`inlineCritical` in `apps/client/project.json`): inlining keeps only the rules that match the served HTML, which has no theme class yet, and so drops the dark theme.
 
 ## Color tokens
 

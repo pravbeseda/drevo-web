@@ -8,11 +8,10 @@ const THEME_KEY = 'drevo-theme';
 
 describe('ThemeService', () => {
     let spectator: SpectatorService<ThemeService>;
-    let prefersDark: boolean;
 
     const fakeWindow = {
         localStorage: window.localStorage,
-        matchMedia: (query: string) => ({ matches: prefersDark, media: query, addEventListener: jest.fn() }),
+        matchMedia: (query: string) => ({ matches: false, media: query, addEventListener: jest.fn() }),
     };
 
     const createService = createServiceFactory({
@@ -26,7 +25,6 @@ describe('ThemeService', () => {
 
     beforeEach(() => {
         localStorage.clear();
-        prefersDark = false;
     });
 
     afterEach(() => {
@@ -36,21 +34,11 @@ describe('ThemeService', () => {
         document.documentElement.style.colorScheme = '';
     });
 
-    describe('initial theme', () => {
-        it('follows the system preference when nothing is saved', () => {
-            prefersDark = true;
-            spectator = createService();
+    it('starts with the theme the page is already painted in', () => {
+        document.documentElement.classList.add('dark-theme');
+        spectator = createService();
 
-            expect(spectator.service.theme()).toBe('dark');
-        });
-
-        it('restores a theme saved as a raw string over the system preference', () => {
-            prefersDark = true;
-            localStorage.setItem(THEME_KEY, 'light');
-            spectator = createService();
-
-            expect(spectator.service.theme()).toBe('light');
-        });
+        expect(spectator.service.theme()).toBe('dark');
     });
 
     describe('switching', () => {

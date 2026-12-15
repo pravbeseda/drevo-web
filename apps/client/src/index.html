@@ -5,7 +5,7 @@
         <title>Древо</title>
         <base href="/" />
         <script>
-            // Paints the first frame in the theme ThemeService will pick once the app has loaded.
+            // Picks the theme before the first paint; ThemeService takes it over from the class.
             {
                 const saved = localStorage.getItem('drevo-theme');
                 const system = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
