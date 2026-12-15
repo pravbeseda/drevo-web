@@ -4,6 +4,16 @@
         <meta charset="utf-8" />
         <title>Древо</title>
         <base href="/" />
+        <script>
+            // Picks the theme before the first paint; ThemeService takes it over from the class.
+            {
+                const saved = localStorage.getItem('drevo-theme');
+                const system = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                const theme = saved === 'light' || saved === 'dark' ? saved : system;
+                document.documentElement.classList.add(`${theme}-theme`);
+                document.documentElement.style.colorScheme = theme;
+            }
+        </script>
         <meta
             name="viewport"
             content="width=device-width, initial-scale=1"

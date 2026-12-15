@@ -200,6 +200,40 @@ test.describe('Theme toggle', () => {
         expect(await fades.jsonValue()).toEqual([]);
     });
 
+    // The inline script in index.html picks the theme; ThemeService only takes it over.
+    test.describe('Before the app starts', () => {
+        test.beforeEach(async ({ authenticatedPage: page }) => {
+            layout = new LayoutPage(page);
+            await page.route('**/*.js', route => route.abort());
+        });
+
+        test('paints the saved dark theme', async ({ authenticatedPage: page }) => {
+            await page.addInitScript(key => {
+                localStorage.setItem(key, 'dark');
+            }, THEME_KEY);
+            await page.goto('/');
+
+            await layout.expectDarkTheme();
+        });
+
+        test('prefers the saved theme to the system one', async ({ authenticatedPage: page }) => {
+            await page.emulateMedia({ colorScheme: 'dark' });
+            await page.addInitScript(key => {
+                localStorage.setItem(key, 'light');
+            }, THEME_KEY);
+            await page.goto('/');
+
+            await layout.expectLightTheme();
+        });
+
+        test('follows the system theme when nothing is saved', async ({ authenticatedPage: page }) => {
+            await page.emulateMedia({ colorScheme: 'dark' });
+            await page.goto('/');
+
+            await layout.expectDarkTheme();
+        });
+    });
+
     test.describe('Persistence', () => {
         test('saves dark theme to localStorage', async ({ authenticatedPage: page }) => {
             layout = new LayoutPage(page);
@@ -225,6 +259,22 @@ test.describe('Theme toggle', () => {
             await layout.waitForReady();
 
             await layout.expectDarkTheme();
+        });
+
+        // The system theme only decides the first visit; there is no theme that follows it (#561).
+        test('keeps the theme of the first visit when the system one changes', async ({ authenticatedPage: page }) => {
+            await page.emulateMedia({ colorScheme: 'light' });
+            layout = new LayoutPage(page);
+            await page.goto('/');
+            await layout.waitForReady();
+            await layout.expectLightTheme();
+
+            await page.emulateMedia({ colorScheme: 'dark' });
+            await layout.expectLightTheme();
+
+            await page.reload();
+            await layout.waitForReady();
+            await layout.expectLightTheme();
         });
     });
 });

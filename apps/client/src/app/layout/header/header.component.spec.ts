@@ -22,11 +22,6 @@ const mockWindowObj = {
         setItem: jest.fn(),
         removeItem: jest.fn(),
     },
-    matchMedia: jest.fn(() => ({
-        matches: false,
-        addEventListener: jest.fn(),
-        removeEventListener: jest.fn(),
-    })),
 };
 
 describe('HeaderComponent', () => {
