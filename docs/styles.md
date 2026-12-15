@@ -2,7 +2,7 @@
 
 Detail behind the "Styles" section of [`AGENTS.md`](../AGENTS.md), plus the two libraries the canon does not describe: `libs/ui` and `libs/editor`.
 
-Themes: `html` (light), `html.dark-theme` (dark).
+Themes: `html` (light), `html.dark-theme` (dark). The switch repaints the page at once: no page region (`body`, the header, the sidebars, `.main`) puts a `transition` on its background. Chrome can leave a scroll container painted in the old theme when its background fades, and `tests/layout/theme.spec.ts` fails on such a fade.
 
 ## Color tokens
 

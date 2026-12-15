@@ -1,5 +1,7 @@
-import { test, expect } from '../../fixtures';
+import { test, expect, mockArticleShow } from '../../fixtures';
 import { composite, contrastRatio, relativeLuminance } from '../../helpers/contrast';
+import { createArticleVersionDto } from '../../mocks/articles';
+import { ArticlePage } from '../../pages/article.page';
 import { LayoutPage } from '../../pages/layout.page';
 
 const THEME_KEY = 'drevo-theme';
@@ -178,6 +180,24 @@ test.describe('Theme toggle', () => {
             await layout.themeToggle.click();
             await layout.expectLightTheme();
         });
+    });
+
+    // Chrome can leave a scroll container painted in the old theme when its background fades (#331).
+    test('repaints the page regions at once, without a fade', async ({ authenticatedPage: page }) => {
+        const article = createArticleVersionDto();
+        await mockArticleShow(page, article.articleId, article);
+        layout = new LayoutPage(page);
+        await page.goto(`/articles/${article.articleId}`);
+        // The right sidebar is a page region too, and it shows only once it has actions.
+        await new ArticlePage(page).tableOfContentsActionInAnyLayout.waitFor({ state: 'attached' });
+
+        const fades = await layout.recordBackgroundFades();
+        await layout.themeToggle.click();
+        await layout.expectDarkTheme();
+        // `transitionrun` is dispatched a frame after the style change that starts the fade.
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+        expect(await fades.jsonValue()).toEqual([]);
     });
 
     test.describe('Persistence', () => {

@@ -1,5 +1,5 @@
 import { BasePage } from './base.page';
-import { expect } from '@playwright/test';
+import { expect, JSHandle } from '@playwright/test';
 
 export class LayoutPage extends BasePage {
     // Header
@@ -119,6 +119,22 @@ export class LayoutPage extends BasePage {
             probe.remove();
             return colors;
         }, properties);
+    }
+
+    /**
+     * Record the elements that start fading their background from now on. Links and
+     * buttons are left out: their fade belongs to the hover state.
+     */
+    async recordBackgroundFades(): Promise<JSHandle<string[]>> {
+        return this.page.evaluateHandle(() => {
+            const fades: string[] = [];
+            document.addEventListener('transitionrun', ({ propertyName, target }) => {
+                if (propertyName === 'background-color' && target instanceof Element && !target.matches('a, button')) {
+                    fades.push([target.localName, ...target.classList].join('.'));
+                }
+            });
+            return fades;
+        });
     }
 
     /** Open the account dropdown menu */

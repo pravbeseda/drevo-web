@@ -21,13 +21,11 @@
     display: flex;
     align-items: center;
     padding: 0 4px;
-    transition: background-color 0.3s ease;
 }
 
 .main {
     grid-area: main;
     background-color: var(--themed-primary-bg);
-    transition: background-color 0.3s ease;
     overflow: hidden auto;
 }
 
@@ -54,8 +52,7 @@
     visibility: hidden;
     transition:
         transform $sidebar-collapse-duration ease,
-        visibility $sidebar-collapse-duration ease,
-        background-color 0.3s ease;
+        visibility $sidebar-collapse-duration ease;
 
     &.drawer-open {
         transform: translateX(0);
@@ -115,9 +112,7 @@
         width: auto;
         overflow: hidden;
         grid-area: left;
-        transition:
-            padding $sidebar-collapse-duration ease,
-            background-color 0.3s ease;
+        transition: padding $sidebar-collapse-duration ease;
 
         &.drawer-open {
             box-shadow: none;
@@ -154,7 +149,6 @@
         height: auto;
         padding: 14px;
         background-color: var(--themed-primary-bg);
-        transition: background-color 0.3s ease;
         overflow-y: auto;
 
         &:not(.has-actions) {
