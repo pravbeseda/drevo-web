@@ -34,6 +34,8 @@ const ARTICLE_TITLE = 'Сергий Радонежский';
 const LONG_ARTICLE_TITLE =
     'СОБОР ПРЕПОДОБНЫХ ОТЦОВ - РОДОНАЧАЛЬНИКОВ МОНАШЕСТВА И ВСЕХ СВЯТЫХ, В ЗЕМЛЕ ЕГИПЕТСКОЙ ПРОСИЯВШИХ, ' +
     'И ВСЕХ ПРЕПОДОБНЫХ ОТЦОВ, В ПОСТНИЧЕСТВЕ ПРОСИЯВШИХ';
+// Its first word alone outgrows what a phone leaves after «к статье».
+const LONG_FIRST_WORD_ARTICLE_TITLE = 'КОНСТАНТИНОПОЛЬСКАЯ ПРАВОСЛАВНАЯ ЦЕРКОВЬ';
 const TWO_PANES_ONLY =
     'A phone replaces the list with the topic, which «replaces the list with the topic on a phone» covers';
 
@@ -159,6 +161,17 @@ test.describe('Forum navigation', () => {
 
         // The tooltip opens only over a cut line, so it also proves the name was cut.
         await expect(getTooltip(page)).toHaveText(LONG_ARTICLE_TITLE);
+    });
+
+    test('keeps the article link on the visible line when the name opens with a long word', async ({
+        authenticatedPage: page,
+    }) => {
+        const topic = await openArticleTopic(page, LONG_FIRST_WORD_ARTICLE_TITLE);
+
+        const subtitle = await topic.subtitle.boundingBox();
+        const link = await topic.subtitleLink.boundingBox();
+        // A word that does not fit after the prefix must be cut inside the line, not moved to the hidden one.
+        expect(link?.y ?? Number.POSITIVE_INFINITY).toBeLessThan((subtitle?.y ?? 0) + (subtitle?.height ?? 0));
     });
 
     test('names a news item as one, and gives a topic that hangs off nothing no subtitle', async ({

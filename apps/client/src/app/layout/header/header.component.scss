@@ -44,6 +44,9 @@
 .page-subtitle {
     font-size: $font-size-sm;
     color: var(--themed-text-secondary);
+
+    // Cut mid-word: a word that does not fit after the prefix would otherwise move whole to the hidden line.
+    word-break: break-all;
 }
 
 .page-subtitle__link {
