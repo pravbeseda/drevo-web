@@ -106,6 +106,7 @@ test.describe('Diff page', () => {
         const layout = new LayoutPage(page);
         await page.goto(`/history/articles/diff/${VERSION1}`);
         await diff.waitForReady();
+        await layout.expectDarkTheme();
         const { '--themed-diff-collapsed-bg': background, '--themed-text-secondary': text } = await layout.readColors([
             '--themed-diff-collapsed-bg',
             '--themed-text-secondary',
