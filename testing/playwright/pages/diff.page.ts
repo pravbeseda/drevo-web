@@ -18,6 +18,9 @@ export class DiffPage extends BasePage {
     readonly deletedText: Locator = this.cmDiff.locator('.cm-deletedText').first();
     readonly deletedChunk: Locator = this.cmDiff.locator('.cm-deletedChunk').first();
     readonly changeMarker: Locator = this.cmDiff.locator('.cm-changedLineGutter, .cm-inlineChangedLineGutter').first();
+    readonly cmCollapsedLines: Locator = this.cmDiff.locator('.cm-collapsedLines').first();
+    // The JsDiff view injects its markup through innerHTML, and the sanitizer strips data-testid from it.
+    readonly jsDiffCollapsedLines: Locator = this.page.locator('.diff-collapsed-lines').first();
 
     async waitForReady(): Promise<void> {
         await Promise.race([this.meta.waitFor({ state: 'visible' }), this.error.waitFor({ state: 'visible' })]);

@@ -6,12 +6,14 @@ import {
     mockVersionPairsServerError,
     bypassSsr,
 } from '../../fixtures';
+import { contrastRatio } from '../../helpers/contrast';
 import { createVersionPairsResponse } from '../../mocks/articles';
 import { DiffPage } from '../../pages/diff.page';
 import { LayoutPage } from '../../pages/layout.page';
 
 const VERSION1 = 200;
 const TRANSPARENT = 'rgba(0, 0, 0, 0)';
+const WCAG_AA_TEXT = 4.5;
 const OLD_THREE_LINES = 'Первая строка\nВторая строка\nТретья строка';
 const DIFF_URL_PATTERN = '**/history/articles/diff/**';
 
@@ -86,6 +88,37 @@ test.describe('Diff page', () => {
 
         await expect(diff.deletedChunk).toHaveCSS('background-color', colors['--themed-diff-delete-line-bg']);
         await expect(diff.deletedChunk).toHaveCSS('color', colors['--themed-diff-delete-line-text']);
+    });
+
+    test('keeps the collapsed lines dark and legible in both views in the dark theme', async ({
+        authenticatedPage: page,
+    }) => {
+        const unchanged = Array.from({ length: 20 }, (_, i) => `Строка ${i + 1}`).join('\n');
+        await mockVersionPairs(
+            page,
+            VERSION1,
+            createVersionPairsResponse({ content: `${unchanged}\nНовая` }, { content: `${unchanged}\nСтарая` }),
+        );
+        await page.addInitScript(() => {
+            localStorage.setItem('drevo-theme', 'dark');
+        });
+        const diff = new DiffPage(page);
+        const layout = new LayoutPage(page);
+        await page.goto(`/history/articles/diff/${VERSION1}`);
+        await diff.waitForReady();
+        const { '--themed-diff-collapsed-bg': background, '--themed-text-secondary': text } = await layout.readColors([
+            '--themed-diff-collapsed-bg',
+            '--themed-text-secondary',
+        ]);
+        expect(contrastRatio(text, background)).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+
+        await expect(diff.cmCollapsedLines).toHaveCSS('background-image', 'none');
+        await expect(diff.cmCollapsedLines).toHaveCSS('background-color', background);
+        await expect(diff.cmCollapsedLines).toHaveCSS('color', text);
+
+        await diff.toggleButton.click();
+        await expect(diff.jsDiffCollapsedLines).toHaveCSS('background-color', background);
+        await expect(diff.jsDiffCollapsedLines).toHaveCSS('color', text);
     });
 
     test('toggle button switches diff type label', async ({ authenticatedPage: page }) => {
