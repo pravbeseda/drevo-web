@@ -1,6 +1,5 @@
 import { PLATFORM_ID } from '@angular/core';
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
-import { WINDOW } from '@drevo-web/core';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { ThemeService } from './theme.service';
 
@@ -9,18 +8,9 @@ const THEME_KEY = 'drevo-theme';
 describe('ThemeService', () => {
     let spectator: SpectatorService<ThemeService>;
 
-    const fakeWindow = {
-        localStorage: window.localStorage,
-        matchMedia: (query: string) => ({ matches: false, media: query, addEventListener: jest.fn() }),
-    };
-
     const createService = createServiceFactory({
         service: ThemeService,
-        providers: [
-            { provide: PLATFORM_ID, useValue: 'browser' },
-            { provide: WINDOW, useValue: fakeWindow },
-            mockLoggerProvider(),
-        ],
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }, mockLoggerProvider()],
     });
 
     beforeEach(() => {

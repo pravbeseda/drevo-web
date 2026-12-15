@@ -260,5 +260,21 @@ test.describe('Theme toggle', () => {
 
             await layout.expectDarkTheme();
         });
+
+        // The system theme only decides the first visit; there is no theme that follows it (#561).
+        test('keeps the theme of the first visit when the system one changes', async ({ authenticatedPage: page }) => {
+            await page.emulateMedia({ colorScheme: 'light' });
+            layout = new LayoutPage(page);
+            await page.goto('/');
+            await layout.waitForReady();
+            await layout.expectLightTheme();
+
+            await page.emulateMedia({ colorScheme: 'dark' });
+            await layout.expectLightTheme();
+
+            await page.reload();
+            await layout.waitForReady();
+            await layout.expectLightTheme();
+        });
     });
 });

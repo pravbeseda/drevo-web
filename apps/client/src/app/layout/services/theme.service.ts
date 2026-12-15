@@ -1,11 +1,10 @@
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { computed, effect, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
-import { StorageService, WINDOW } from '@drevo-web/core';
+import { StorageService } from '@drevo-web/core';
 
 export type Theme = 'light' | 'dark';
 
 const THEME_KEY = 'drevo-theme';
-const DARK_SCHEME_QUERY = '(prefers-color-scheme: dark)';
 
 @Injectable({
     providedIn: 'root',
@@ -14,7 +13,6 @@ export class ThemeService {
     private readonly platformId = inject(PLATFORM_ID);
     private readonly isBrowser = isPlatformBrowser(this.platformId);
     private readonly storage = inject(StorageService);
-    private readonly window = inject(WINDOW);
     private readonly document = inject(DOCUMENT);
 
     private readonly _theme = signal<Theme>(this.getInitialTheme());
@@ -30,8 +28,6 @@ export class ThemeService {
                 this.storage.setString(THEME_KEY, currentTheme);
             }
         });
-
-        this.listenToSystemThemeChanges();
     }
 
     toggleTheme(): void {
@@ -59,14 +55,5 @@ export class ThemeService {
             root.classList.remove('dark-theme');
             root.style.colorScheme = 'light';
         }
-    }
-
-    private listenToSystemThemeChanges(): void {
-        this.window?.matchMedia(DARK_SCHEME_QUERY).addEventListener('change', e => {
-            // Apply system theme only if user hasn't explicitly chosen one
-            if (!this.storage.getString(THEME_KEY)) {
-                this._theme.set(e.matches ? 'dark' : 'light');
-            }
-        });
     }
 }
