@@ -8,6 +8,7 @@ import { LoggerService, NotificationService, StorageService } from '@drevo-web/c
 import {
     ApprovalStatus,
     ArticleHistoryItem,
+    ArticleHistoryParams,
     ArticleHistoryResponse,
     InworkItem,
     ModerationResult,
@@ -18,7 +19,7 @@ import {
 import { createMockUser, expectObjectLike } from '@drevo-web/shared/testing';
 import { createServiceFactory, mockProvider, SpectatorService } from '@ngneat/spectator/jest';
 import { signal } from '@angular/core';
-import { BehaviorSubject, NEVER, of, Subject, throwError } from 'rxjs';
+import { BehaviorSubject, NEVER, Observable, of, Subject, throwError } from 'rxjs';
 
 const mockUser = createMockUser({
     id: 1,
@@ -917,6 +918,103 @@ describe('ArticleHistoryService', () => {
             spectator.service.onLoadMore();
 
             expect(articleService.getArticlesHistory).not.toHaveBeenCalled();
+        });
+    });
+
+    /** The server lists pending versions only, so a decided one leaves its list and the later pages move up. */
+    describe('when the moderator decides versions under «Непроверенные»', () => {
+        const PAGE_SIZE = 2;
+        let pendingIds: readonly number[];
+
+        const servePage = ({ page = 1, articleId }: ArticleHistoryParams = {}): Observable<ArticleHistoryResponse> => {
+            if (articleId !== undefined) return NEVER;
+            return of({
+                items: pendingIds
+                    .slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+                    .map(versionId => createMockHistoryItem({ versionId, approved: ApprovalStatus.Pending })),
+                total: pendingIds.length,
+                page,
+                pageSize: PAGE_SIZE,
+                totalPages: Math.ceil(pendingIds.length / PAGE_SIZE),
+            });
+        };
+        const approve = (...versionIds: readonly number[]): void => {
+            pendingIds = pendingIds.filter(id => !versionIds.includes(id));
+            versionIds.forEach(versionId =>
+                spectator.service.applyModeration({
+                    versionId,
+                    articleId: 100,
+                    approved: ApprovalStatus.Approved,
+                    comment: '',
+                }),
+            );
+        };
+        const shownIds = (): readonly number[] =>
+            spectator.service.displayItems().flatMap(item => (item.type === 'version' ? [item.data.versionId] : []));
+        /** Asks as the virtual scroller does: until the rows add up to the total. */
+        const loadToTheEnd = (): void => {
+            for (let i = 0; i < 10; i++) {
+                if (spectator.service.displayItems().length < spectator.service.displayTotalItems()) {
+                    spectator.service.onLoadMore();
+                }
+            }
+        };
+
+        beforeEach(() => {
+            pendingIds = [6, 5, 4, 3, 2, 1];
+            articleService.getArticlesHistory.mockImplementation(servePage);
+            spectator.service.init();
+            spectator.service.onFilterChange('unchecked');
+        });
+
+        it('still shows every pending version', () => {
+            approve(6);
+
+            loadToTheEnd();
+
+            expect(shownIds()).toEqual([6, 5, 4, 3, 2, 1]);
+        });
+
+        it('still shows every pending version when the decided ones fill more than a page', () => {
+            spectator.service.onLoadMore();
+            approve(6, 5, 4);
+
+            loadToTheEnd();
+
+            expect(shownIds()).toEqual([6, 5, 4, 3, 2, 1]);
+        });
+
+        it('still shows every pending version after a page that failed to load', () => {
+            approve(6);
+            articleService.getArticlesHistory.mockReturnValueOnce(throwError(() => new Error('Network error')));
+
+            loadToTheEnd();
+
+            expect(shownIds()).toEqual([6, 5, 4, 3, 2, 1]);
+        });
+
+        it('asks for nothing more once the whole list is loaded', () => {
+            loadToTheEnd();
+            approve(6);
+            articleService.getArticlesHistory.mockClear();
+
+            spectator.service.onLoadMore();
+
+            expect(articleService.getArticlesHistory).not.toHaveBeenCalled();
+        });
+
+        it('goes on to the next page under a filter that keeps the decided versions', () => {
+            spectator.service.onFilterChange('all');
+            spectator.service.applyModeration({
+                versionId: 6,
+                articleId: 100,
+                approved: ApprovalStatus.Approved,
+                comment: '',
+            });
+
+            spectator.service.onLoadMore();
+
+            expect(articleService.getArticlesHistory).toHaveBeenLastCalledWith({ page: 2 }, 'articles');
         });
     });
 

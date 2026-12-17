@@ -5,6 +5,7 @@ import {
     mockArticleHistory,
     mockAuthApi,
     mockGlobalHistory,
+    mockGlobalHistoryPaged,
     mockHistoryCounts,
     mockVersionPairs,
 } from '../../fixtures';
@@ -17,6 +18,7 @@ const VERSION = 420;
 const EARLIER_VERSION = 419;
 const PENDING_TITLE = 'Статья на проверке';
 const CANCELLED_TITLE = 'Отменённая статья';
+const PAGE_SIZE = 25;
 
 const historyItems = [
     createArticleHistoryItemDto({ versionId: 421, articleId: 43, title: CANCELLED_TITLE, approved: -2 }),
@@ -86,5 +88,49 @@ test.describe('History moderation', () => {
         await expect(sheet.approveButton).toBeHidden();
         await expect(history.statusIcon(row)).toHaveClass(/approved/);
         await expect(history.statusIcon(earlierRow)).toHaveClass(/approved/);
+    });
+
+    test('«Непроверенные» still lists every pending version after one is approved', async ({
+        authenticatedPage: page,
+    }) => {
+        // Two full pages and two versions more: one takes the place of the approved version, one stays on page 3.
+        const pendingIds = Array.from({ length: 2 * PAGE_SIZE + 2 }, (_, index) => 2 * PAGE_SIZE + 2 - index);
+        const approvedId = pendingIds[0];
+        const title = (id: number): string => `Статья ${id}.`;
+        const item = (id: number, approved: 0 | 1) =>
+            createArticleHistoryItemDto({ versionId: id, articleId: id, title: title(id), approved });
+        await mockAuthApi(page, mockUsers.moderator);
+        await mockGlobalHistoryPaged(page, requested =>
+            createArticleHistoryResponse(
+                pendingIds.slice((requested - 1) * PAGE_SIZE, requested * PAGE_SIZE).map(id => item(id, 0)),
+                { total: pendingIds.length, page: requested },
+            ),
+        );
+        await mockArticleHistory(page, approvedId, createArticleHistoryResponse([item(approvedId, 1)]));
+        await mockVersionPairs(
+            page,
+            approvedId,
+            createVersionPairsResponse({ versionId: approvedId, content: 'Новый текст.' }, { content: 'Старый.' }),
+        );
+        await mockArticleModerate(
+            page,
+            createModerationResponseDto({ versionId: approvedId, articleId: approvedId, approved: 1 }),
+        );
+        const sheet = new ModerationSheetPage(page);
+        await history.gotoArticles();
+        await history.waitForReady();
+        await history.selectUncheckedFilter();
+
+        await history.moderateButton(history.historyItemByTitle(title(approvedId))).click();
+        await sheet.waitForReady();
+        pendingIds.shift();
+        await sheet.approveButton.click();
+        await expect(sheet.approveButton).toBeHidden();
+
+        await expect(async () => {
+            await history.scrollToEnd();
+            await expect(history.historyItemByTitle(title(2))).toBeVisible({ timeout: 500 });
+            await expect(history.historyItemByTitle(title(1))).toBeVisible({ timeout: 500 });
+        }).toPass({ timeout: 10_000 });
     });
 });

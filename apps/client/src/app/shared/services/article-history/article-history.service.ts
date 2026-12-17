@@ -102,6 +102,7 @@ export class ArticleHistoryService {
     private readonly _totalItems = signal(0);
     private readonly _currentPage = signal(1);
     private readonly _totalPages = signal(0);
+    private readonly _pageSize = signal(0);
     private readonly _activeFilter = signal<HistoryFilter>('all');
     private readonly _hideCancelled = signal(false);
     private readonly _hasError = signal(false);
@@ -115,6 +116,8 @@ export class ArticleHistoryService {
     private readonly _author = signal<string | undefined>(undefined);
 
     private articleId?: Signal<number | undefined>;
+    /** The pending versions on screen when the last page came: fewer now means some were decided since. */
+    private pendingAtLastPage = 0;
 
     readonly isLoading = this._isLoading.asReadonly();
     readonly isLoadingMore = this._isLoadingMore.asReadonly();
@@ -150,14 +153,10 @@ export class ArticleHistoryService {
     });
 
     readonly displayTotalItems = computed(() => {
-        const inworkCount = this._inworkItems().length;
-        const inworkDisplayCount = inworkCount > 0 ? inworkCount + 1 : 0;
-        const total = this._totalItems();
-        if (total === 0) return inworkDisplayCount;
-        const loadedDisplayCount = this.displayItems().length;
-        const loadedItemCount = this._historyItems().length;
-        if (loadedItemCount >= total) return loadedDisplayCount;
-        return loadedDisplayCount + (total - loadedItemCount);
+        const loaded = this.displayItems().length;
+        if (this._currentPage() >= this._totalPages()) return loaded;
+        // Decided versions stay on screen but leave the total, so it can fall short of the rows while pages remain.
+        return loaded + Math.max(this._totalItems() - this._historyItems().length, 1);
     });
 
     readonly inworkVersionIds = computed(
@@ -259,7 +258,6 @@ export class ArticleHistoryService {
         if (this._isLoading() || this._isLoadingMore()) return;
         if (this._currentPage() >= this._totalPages()) return;
 
-        this._currentPage.update(p => p + 1);
         this.loadHistory('append');
     }
 
@@ -334,7 +332,6 @@ export class ArticleHistoryService {
 
     private startOver(): void {
         this._historyItems.set([]);
-        this._currentPage.set(1);
         this._totalPages.set(0);
         this._totalItems.set(0);
         this.resetReviewSummaries();
@@ -365,7 +362,7 @@ export class ArticleHistoryService {
     }
 
     private fetchHistory(load: HistoryLoad): Observable<HistoryPage> {
-        const params = this.buildParams();
+        const params = this.buildParams(load === 'append' ? this.nextPage() : 1);
         if (!params) {
             this._isLoading.set(false);
             this._isLoadingMore.set(false);
@@ -378,7 +375,6 @@ export class ArticleHistoryService {
                 this.logger.error('Failed to load article history', error);
                 if (load === 'append') {
                     this._isLoadingMore.set(false);
-                    this._currentPage.update(p => p - 1);
                 } else {
                     this._isLoading.set(false);
                     this._hasError.set(true);
@@ -395,6 +391,9 @@ export class ArticleHistoryService {
             this._historyItems.set(response.items);
             this._referenceDate.set(new Date());
         }
+        this.pendingAtLastPage = this.countPending();
+        this._currentPage.set(response.page);
+        this._pageSize.set(response.pageSize);
         this._totalPages.set(response.totalPages);
         this._totalItems.set(response.total);
         this._isLoading.set(false);
@@ -402,9 +401,19 @@ export class ArticleHistoryService {
         this.loadReviewSummaries(response.items.map(item => item.versionId));
     }
 
-    private buildParams(): ArticleHistoryParams | undefined {
+    /** Under «Непроверенные» the server drops the decided versions, so the rows after them move up onto loaded pages. */
+    private nextPage(): number {
+        const dropped = this._activeFilter() === 'unchecked' ? this.pendingAtLastPage - this.countPending() : 0;
+        return this._currentPage() + 1 - Math.ceil(dropped / this._pageSize());
+    }
+
+    private countPending(): number {
+        return this._historyItems().filter(item => item.approved === ApprovalStatus.Pending).length;
+    }
+
+    private buildParams(page: number): ArticleHistoryParams | undefined {
         let base: ArticleHistoryParams = {
-            page: this._currentPage(),
+            page,
             excludeCancelled: this._hideCancelled() || undefined,
             author: this._author(),
         };

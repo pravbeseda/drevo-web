@@ -84,6 +84,11 @@ export class HistoryPage extends BasePage {
         await this.page.goto('/history/articles');
     }
 
+    /** Scrolls the list to its end, as far as the rows loaded so far reach. */
+    async scrollToEnd(): Promise<void> {
+        await this.historyList.evaluate(list => list.scrollTo({ top: list.scrollHeight }));
+    }
+
     async selectUncheckedFilter(): Promise<void> {
         await this.filtersButton.click();
         await this.uncheckedFilter.click();
