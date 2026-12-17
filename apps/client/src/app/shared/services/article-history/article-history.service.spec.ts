@@ -951,9 +951,12 @@ describe('ArticleHistoryService', () => {
         };
         const shownIds = (): readonly number[] =>
             spectator.service.displayItems().flatMap(item => (item.type === 'version' ? [item.data.versionId] : []));
+        /** Asks as the virtual scroller does: until the rows add up to the total. */
         const loadToTheEnd = (): void => {
             for (let i = 0; i < 10; i++) {
-                spectator.service.onLoadMore();
+                if (spectator.service.displayItems().length < spectator.service.displayTotalItems()) {
+                    spectator.service.onLoadMore();
+                }
             }
         };
 

@@ -153,14 +153,10 @@ export class ArticleHistoryService {
     });
 
     readonly displayTotalItems = computed(() => {
-        const inworkCount = this._inworkItems().length;
-        const inworkDisplayCount = inworkCount > 0 ? inworkCount + 1 : 0;
-        const total = this._totalItems();
-        if (total === 0) return inworkDisplayCount;
-        const loadedDisplayCount = this.displayItems().length;
-        const loadedItemCount = this._historyItems().length;
-        if (loadedItemCount >= total) return loadedDisplayCount;
-        return loadedDisplayCount + (total - loadedItemCount);
+        const loaded = this.displayItems().length;
+        if (this._currentPage() >= this._totalPages()) return loaded;
+        // Decided versions stay on screen but leave the total, so it can fall short of the rows while pages remain.
+        return loaded + Math.max(this._totalItems() - this._historyItems().length, 1);
     });
 
     readonly inworkVersionIds = computed(

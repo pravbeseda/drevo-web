@@ -88,6 +88,7 @@ export {
     mockInworkMark,
     mockInworkClear,
     mockGlobalHistory,
+    mockGlobalHistoryPaged,
     mockGlobalHistoryError,
     mockReviewsList,
     mockReviewsListError,

@@ -961,6 +961,18 @@ export async function mockGlobalHistory(
     await page.route('**/api/articles/history**', route => route.fulfill({ json: apiSuccess(response) }));
 }
 
+/** Mock GET /api/articles/history — answers each request with the page it asks for */
+export async function mockGlobalHistoryPaged(
+    page: Page,
+    respond: (requestedPage: number) => ArticleHistoryResponseDto,
+): Promise<void> {
+    await mockInworkList(page, []);
+    await page.route('**/api/articles/history**', route => {
+        const requestedPage = Number(new URL(route.request().url()).searchParams.get('page') ?? 1);
+        return route.fulfill({ json: apiSuccess(respond(requestedPage)) });
+    });
+}
+
 /** Mock GET /api/articles/history — server error */
 export async function mockGlobalHistoryError(page: Page, status = 500): Promise<void> {
     await mockInworkList(page, []);
