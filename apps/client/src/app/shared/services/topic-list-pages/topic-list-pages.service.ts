@@ -125,7 +125,9 @@ export class TopicListPagesService {
         }
 
         this.forgetReadStates(response.items);
-        this._items.set([...this._items(), ...response.items]);
+        // A post made meanwhile shifts the pages, so this one can repeat a loaded row: it keeps its place, refreshed.
+        const rows = new Map([...this._items(), ...response.items].map(item => [item.id, item]));
+        this._items.set([...rows.values()]);
         this._total.set(response.total);
         this._loadState.set('idle');
         this.lastPage = response.page;
