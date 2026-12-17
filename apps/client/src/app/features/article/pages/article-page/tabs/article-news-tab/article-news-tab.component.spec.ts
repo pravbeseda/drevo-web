@@ -18,7 +18,7 @@ function item(id: number, newsDate?: Date): NewsListItem {
 }
 
 function page(items: readonly NewsListItem[], total = items.length): NewsListPage {
-    return { items, total };
+    return { items, total, totalPages: items.length > 0 ? Math.ceil(total / items.length) : 0 };
 }
 
 describe('ArticleNewsTabComponent', () => {
@@ -109,6 +109,19 @@ describe('ArticleNewsTabComponent', () => {
         spectator.component.onLoadMore();
 
         expect(newsService.getNewsList).toHaveBeenCalledTimes(1);
+    });
+
+    /** The rows never add up to the total then, so it is the page count that ends the list. */
+    it('shows a news item the next page repeats once, and asks for nothing past the last page', () => {
+        newsService.getNewsList.mockReturnValueOnce(of(page([item(5), item(4)], 4)));
+        render();
+        newsService.getNewsList.mockReturnValue(of(page([item(4), item(3)], 4)));
+
+        spectator.component.onLoadMore();
+        spectator.component.onLoadMore();
+
+        expect(spectator.component.rows().map(row => row.id)).toEqual([5, 4, 3]);
+        expect(newsService.getNewsList).toHaveBeenCalledTimes(2);
     });
 
     it('asks for one page at a time', () => {

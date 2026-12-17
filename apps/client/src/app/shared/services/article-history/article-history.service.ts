@@ -2,6 +2,7 @@ import { ArticleService } from '../../../services/articles/article.service';
 import { AuthService } from '../../../services/auth/auth.service';
 import { InworkService } from '../../../services/inwork/inwork.service';
 import { ReviewService } from '../../../services/reviews/review.service';
+import { mergePage } from '../../helpers/merge-page';
 import { computed, DestroyRef, inject, Injectable, Signal, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { LoggerService, NotificationService, StorageService } from '@drevo-web/core';
@@ -100,6 +101,7 @@ export class ArticleHistoryService {
     private readonly _isLoadingMore = signal(false);
     private readonly _totalItems = signal(0);
     private readonly _currentPage = signal(1);
+    private readonly _totalPages = signal(0);
     private readonly _activeFilter = signal<HistoryFilter>('all');
     private readonly _hideCancelled = signal(false);
     private readonly _hasError = signal(false);
@@ -255,7 +257,7 @@ export class ArticleHistoryService {
 
     onLoadMore(): void {
         if (this._isLoading() || this._isLoadingMore()) return;
-        if (this._historyItems().length >= this._totalItems()) return;
+        if (this._currentPage() >= this._totalPages()) return;
 
         this._currentPage.update(p => p + 1);
         this.loadHistory('append');
@@ -333,6 +335,7 @@ export class ArticleHistoryService {
     private startOver(): void {
         this._historyItems.set([]);
         this._currentPage.set(1);
+        this._totalPages.set(0);
         this._totalItems.set(0);
         this.resetReviewSummaries();
     }
@@ -387,11 +390,12 @@ export class ArticleHistoryService {
 
     private applyHistoryPage({ load, response }: HistoryPage): void {
         if (load === 'append') {
-            this._historyItems.update(items => [...items, ...response.items]);
+            this._historyItems.update(items => mergePage(items, response.items, item => item.versionId));
         } else {
             this._historyItems.set(response.items);
             this._referenceDate.set(new Date());
         }
+        this._totalPages.set(response.totalPages);
         this._totalItems.set(response.total);
         this._isLoading.set(false);
         this._isLoadingMore.set(false);

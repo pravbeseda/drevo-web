@@ -35,6 +35,7 @@ export class NewsService {
                     newsDate: item.newsDate ? parseCalendarDate(item.newsDate) : undefined,
                 })),
                 total: response.total,
+                totalPages: response.totalPages,
             })),
         );
     }

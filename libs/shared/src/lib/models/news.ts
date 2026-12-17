@@ -16,6 +16,7 @@ export type NewsListSource = { readonly articleId: number } | { readonly title: 
 export interface NewsListPage {
     readonly items: readonly NewsListItem[];
     readonly total: number;
+    readonly totalPages: number;
 }
 
 export interface CreateNewsRequest {

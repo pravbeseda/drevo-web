@@ -890,6 +890,36 @@ describe('ArticleHistoryService', () => {
         });
     });
 
+    describe('when a version saved meanwhile shifts the pages', () => {
+        const versions = (...ids: number[]) => ids.map(versionId => createMockHistoryItem({ versionId }));
+
+        beforeEach(() => {
+            articleService.getArticlesHistory.mockReturnValue(of(createMockResponse(versions(5, 4), 50)));
+            spectator.service.init();
+            articleService.getArticlesHistory.mockReturnValue(
+                of({ ...createMockResponse(versions(4, 3), 50), page: 2 }),
+            );
+            spectator.service.onLoadMore();
+        });
+
+        it('shows the version the next page repeats once', () => {
+            expect(
+                spectator.service
+                    .displayItems()
+                    .flatMap(item => (item.type === 'version' ? [item.data.versionId] : [])),
+            ).toEqual([5, 4, 3]);
+        });
+
+        /** The rows never add up to the total then, and past the last page the server repeats it. */
+        it('asks for nothing past the last page', () => {
+            articleService.getArticlesHistory.mockClear();
+
+            spectator.service.onLoadMore();
+
+            expect(articleService.getArticlesHistory).not.toHaveBeenCalled();
+        });
+    });
+
     describe('when a newer load replaces one still in flight', () => {
         const versionIdsShown = () =>
             spectator.service.displayItems().flatMap(item => (item.type === 'version' ? [item.data.versionId] : []));

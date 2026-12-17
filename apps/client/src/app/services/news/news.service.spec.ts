@@ -51,6 +51,7 @@ describe('NewsService', () => {
                         { id: 4, title: 'Без даты', newsDate: undefined },
                     ],
                     total: 2,
+                    totalPages: 1,
                 });
                 done();
             });

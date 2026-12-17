@@ -1,5 +1,6 @@
 import { PicturePreloadService } from '../../../services/pictures/picture-preload.service';
 import { PictureService } from '../../../services/pictures/picture.service';
+import { mergePage } from '../../../shared/helpers/merge-page';
 import { buildRows, PictureRow } from './picture-row-builder';
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -8,6 +9,7 @@ import { Picture, PictureListResponse } from '@drevo-web/shared';
 import {
     catchError,
     distinctUntilChanged,
+    EMPTY,
     finalize,
     map,
     Observable,
@@ -30,11 +32,12 @@ export class PictureStateService {
     private readonly destroyRef = inject(DestroyRef);
     private readonly logger: Logger = inject(LoggerService).withContext('PicturesStateService');
 
-    private readonly _pictures = signal<Picture[]>([]);
+    private readonly _pictures = signal<readonly Picture[]>([]);
     private readonly _isLoading = signal(false);
     private readonly _isLoadingMore = signal(false);
     private readonly _totalItems = signal(0);
     private readonly _currentPage = signal(1);
+    private readonly _totalPages = signal(0);
     private readonly _containerWidth = signal(0);
     private readonly _searchQuery = signal('');
 
@@ -92,7 +95,8 @@ export class PictureStateService {
                 takeUntilDestroyed(this.destroyRef),
             )
             .subscribe(response => {
-                this._pictures.set([...response.items]);
+                this._pictures.set(response.items);
+                this._totalPages.set(response.totalPages);
                 this._totalItems.set(response.total);
                 this._isLoading.set(false);
                 this.awaitingFirstPage = false;
@@ -113,8 +117,7 @@ export class PictureStateService {
             return;
         }
 
-        const currentPictures = this._pictures();
-        if (currentPictures.length >= this._totalItems()) {
+        if (this._currentPage() >= this._totalPages()) {
             return;
         }
 
@@ -126,7 +129,7 @@ export class PictureStateService {
             .pipe(
                 catchError((error: unknown) => {
                     this.logger.error('Failed to load more pictures', error);
-                    return of({ items: [] as Picture[], total: 0 });
+                    return EMPTY;
                 }),
                 switchMap(response => this.picturePreload.whenThumbnailsLoaded(response)),
                 takeUntil(this.queryChangedSubject),
@@ -134,21 +137,21 @@ export class PictureStateService {
                 takeUntilDestroyed(this.destroyRef),
             )
             .subscribe(response => {
-                if (response.items.length > 0) {
-                    this._pictures.set([...this._pictures(), ...response.items]);
-                    this._currentPage.set(nextPage);
-                }
+                this._pictures.update(pictures => mergePage(pictures, response.items, picture => picture.id));
+                this._currentPage.set(nextPage);
+                this._totalPages.set(response.totalPages);
+                this._totalItems.set(response.total);
             });
     }
 
-    private searchFirstPage(query: string): Observable<Pick<PictureListResponse, 'items' | 'total'>> {
+    private searchFirstPage(query: string): Observable<Pick<PictureListResponse, 'items' | 'total' | 'totalPages'>> {
         this._isLoading.set(true);
         this._currentPage.set(1);
         this.logger.info('Searching pictures', { query });
         return this.pictureService.getPictures({ query, page: 1 }).pipe(
             catchError((error: unknown) => {
                 this.logger.error('Failed to load pictures', error);
-                return of({ items: [] as Picture[], total: 0 });
+                return of({ items: [], total: 0, totalPages: 0 });
             }),
         );
     }
