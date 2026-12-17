@@ -65,6 +65,17 @@ describe('TopicListPagesService', () => {
         expect(spectator.service.loadState()).toBe('idle');
     });
 
+    /** The server orders by last activity: a reply in a topic not loaded yet pushes a loaded row onto the next page. */
+    it('shows a topic the next page repeats once, in its place and with its fresher data', () => {
+        const repeated: ForumTopicListItem = { ...createItem(2), lastExcerpt: 'Новый ответ' };
+        fetchPage.mockReturnValue(of({ ...createPage(2, [2, 3]), items: [repeated, createItem(3)] }));
+        spectator.service.reset(createPage(1, [1, 2]), fetchPage);
+
+        spectator.service.loadMore();
+
+        expect(spectator.service.items()).toEqual([createItem(1), repeated, createItem(3)]);
+    });
+
     it('drops the read states of the topics a page loads, being fresher than them', () => {
         const forumReadService = spectator.inject(ForumReadService);
 
