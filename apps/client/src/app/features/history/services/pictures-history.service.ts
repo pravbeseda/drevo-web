@@ -1,5 +1,6 @@
 import { PicturePreloadService } from '../../../services/pictures/picture-preload.service';
 import { PictureService } from '../../../services/pictures/picture.service';
+import { mergePage } from '../../../shared/helpers/merge-page';
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -96,7 +97,8 @@ export class PicturesHistoryService {
     private readonly _recentItems = signal<readonly Picture[]>([]);
     private readonly _isRecentLoading = signal(false);
     private readonly _isRecentLoadingMore = signal(false);
-    private readonly _recentCurrentPage = signal(1);
+    private readonly _recentLastPage = signal(0);
+    private readonly _recentTotalPages = signal(0);
     private readonly _recentTotalItems = signal(0);
     private readonly _hasRecentError = signal(false);
     private readonly _referenceDate = signal(new Date());
@@ -113,11 +115,7 @@ export class PicturesHistoryService {
     readonly pendingGroups = computed(() => groupByPicture(this._pendingItems()));
 
     readonly hasRecentItems = computed(() => this._recentItems().length > 0);
-    readonly hasMoreRecent = computed(() => {
-        const loaded = this._recentItems().length;
-        const total = this._recentTotalItems();
-        return loaded < total;
-    });
+    readonly hasMoreRecent = computed(() => this._recentLastPage() < this._recentTotalPages());
 
     readonly hasItems = computed(() => this.hasPendingItems() || this.hasRecentItems());
 
@@ -157,7 +155,6 @@ export class PicturesHistoryService {
         if (this._isRecentLoading() || this._isRecentLoadingMore()) return;
         if (!this.hasMoreRecent()) return;
 
-        this._recentCurrentPage.update(p => p + 1);
         this.loadRecent(true);
     }
 
@@ -224,9 +221,10 @@ export class PicturesHistoryService {
         }
 
         this._hasRecentError.set(false);
+        const page = loadMore ? this._recentLastPage() + 1 : 1;
 
         this.pictureService
-            .getPictures({ page: this._recentCurrentPage() })
+            .getPictures({ page })
             .pipe(
                 switchMap(response => (loadMore ? this.picturePreload.whenThumbnailsLoaded(response) : of(response))),
                 takeUntilDestroyed(this.destroyRef),
@@ -234,11 +232,13 @@ export class PicturesHistoryService {
             .subscribe({
                 next: response => {
                     if (loadMore) {
-                        this._recentItems.update(items => [...items, ...response.items]);
+                        this._recentItems.update(items => mergePage(items, response.items, item => item.id));
                     } else {
                         this._recentItems.set(response.items);
                         this._referenceDate.set(new Date());
                     }
+                    this._recentLastPage.set(page);
+                    this._recentTotalPages.set(response.totalPages);
                     this._recentTotalItems.set(response.total);
                     this._isRecentLoading.set(false);
                     this._isRecentLoadingMore.set(false);
@@ -247,7 +247,6 @@ export class PicturesHistoryService {
                     this.logger.error('Failed to load recent pictures', error);
                     if (loadMore) {
                         this._isRecentLoadingMore.set(false);
-                        this._recentCurrentPage.update(p => p - 1);
                     } else {
                         this._isRecentLoading.set(false);
                         this._hasRecentError.set(true);

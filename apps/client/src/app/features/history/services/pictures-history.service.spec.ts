@@ -330,6 +330,38 @@ describe('PicturesHistoryService', () => {
         });
     });
 
+    describe('when a picture uploaded meanwhile shifts the pages', () => {
+        const pageOf = (page: number, ...ids: number[]): PictureListResponse => ({
+            items: ids.map(id => createPicture({ id })),
+            total: 4,
+            page,
+            pageSize: 2,
+            totalPages: 2,
+        });
+
+        beforeEach(() => {
+            mockPictureService.getPictures.mockReturnValue(of(pageOf(1, 5, 4)));
+            spectator.service.init();
+            mockPictureService.getPictures.mockReturnValue(of(pageOf(2, 4, 3)));
+            spectator.service.onLoadMore();
+        });
+
+        it('shows the picture the next page repeats once', () => {
+            expect(
+                spectator.service.displayItems().flatMap(item => (item.type === 'picture' ? [item.data.id] : [])),
+            ).toEqual([5, 4, 3]);
+        });
+
+        /** The rows never add up to the total then, and past the last page the server repeats it. */
+        it('asks for nothing past the last page', () => {
+            mockPictureService.getPictures.mockClear();
+
+            spectator.service.onLoadMore();
+
+            expect(mockPictureService.getPictures).not.toHaveBeenCalled();
+        });
+    });
+
     describe('isInitialLoading', () => {
         it('should be true when pending is loading', () => {
             expect(spectator.service.isInitialLoading()).toBe(false);

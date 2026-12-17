@@ -29,8 +29,8 @@ describe('PicturesStateService', () => {
         items: Array.from({ length: 5 }, (_, i) => makePicture(i + 1)),
         total: 20,
         page: 1,
-        pageSize: 25,
-        totalPages: 1,
+        pageSize: 5,
+        totalPages: 4,
     };
 
     const createService = createServiceFactory({
@@ -109,8 +109,8 @@ describe('PicturesStateService', () => {
                 items: Array.from({ length: 5 }, (_, i) => makePicture(i + 6)),
                 total: 20,
                 page: 2,
-                pageSize: 25,
-                totalPages: 1,
+                pageSize: 5,
+                totalPages: 4,
             };
             pictureService.getPictures.mockReturnValue(of(moreResponse));
 
@@ -118,6 +118,20 @@ describe('PicturesStateService', () => {
 
             expect(pictureService.getPictures).toHaveBeenCalledWith({ query: '', page: 2 });
             expect(spectator.service.isLoadingMore()).toBe(false);
+        });
+
+        it('should keep the pictures and ask for the same page again after a failed one', () => {
+            pictureService.getPictures.mockReturnValue(of(mockResponse));
+            spectator.service.init();
+            jest.advanceTimersByTime(DEBOUNCE_TIME_MS);
+            pictureService.getPictures.mockReturnValue(throwError(() => new Error('Network error')));
+
+            spectator.service.loadMore();
+            spectator.service.loadMore();
+
+            expect(spectator.service.hasResults()).toBe(true);
+            expect(spectator.service.isLoadingMore()).toBe(false);
+            expect(pictureService.getPictures.mock.calls.map(([params]) => params?.page)).toEqual([1, 2, 2]);
         });
 
         it('should not load more when all items are loaded', () => {
@@ -139,13 +153,57 @@ describe('PicturesStateService', () => {
             expect(pictureService.getPictures).not.toHaveBeenCalled();
         });
 
+        describe('when a picture uploaded meanwhile shifts the pages', () => {
+            const pageOf = (page: number, totalPages: number, ...ids: number[]): PictureListResponse => ({
+                items: ids.map(makePicture),
+                total: totalPages * 2,
+                page,
+                pageSize: 2,
+                totalPages,
+            });
+            const loadFirstPages = (secondPage: PictureListResponse): void => {
+                pictureService.getPictures.mockReturnValue(of(pageOf(1, 2, 5, 4)));
+                spectator.service.init();
+                jest.advanceTimersByTime(DEBOUNCE_TIME_MS);
+                spectator.service.onContainerResize(1000);
+                pictureService.getPictures.mockReturnValue(of(secondPage));
+                spectator.service.loadMore();
+                pictureService.getPictures.mockClear();
+            };
+
+            it('should show the picture the next page repeats once', () => {
+                loadFirstPages(pageOf(2, 2, 4, 3));
+
+                const ids = spectator.service.rows().flatMap(row => row.items.map(item => item.picture.id));
+                expect(ids).toEqual([5, 4, 3]);
+            });
+
+            /** The pictures never add up to the total then, and past the last page the server repeats it. */
+            it('should ask for nothing past the last page', () => {
+                loadFirstPages(pageOf(2, 2, 4, 3));
+
+                spectator.service.loadMore();
+
+                expect(pictureService.getPictures).not.toHaveBeenCalled();
+            });
+
+            it('should ask for the page the upload added at the end', () => {
+                loadFirstPages(pageOf(2, 3, 4, 3));
+
+                spectator.service.loadMore();
+
+                expect(spectator.service.totalItems()).toBe(6);
+                expect(pictureService.getPictures).toHaveBeenCalledWith({ query: '', page: 3 });
+            });
+        });
+
         describe('while the thumbnails of the next page are loading', () => {
             const nextPage: PictureListResponse = {
                 items: Array.from({ length: 5 }, (_, i) => makePicture(i + 6)),
                 total: 20,
                 page: 2,
-                pageSize: 25,
-                totalPages: 2,
+                pageSize: 5,
+                totalPages: 4,
             };
             let thumbnailsLoaded: Subject<PictureListResponse>;
 

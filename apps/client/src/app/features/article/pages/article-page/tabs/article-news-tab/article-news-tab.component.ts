@@ -1,6 +1,7 @@
 import { AuthService } from '../../../../../../services/auth/auth.service';
 import { NewsService } from '../../../../../../services/news/news.service';
 import { SidebarActionComponent } from '../../../../../../shared/components/sidebar-action/sidebar-action.component';
+import { mergePage } from '../../../../../../shared/helpers/merge-page';
 import { pageUrl } from '../../../../../../shared/helpers/page-kind';
 import { ArticlePageService } from '../../../../services/article-page.service';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
@@ -104,11 +105,12 @@ export class ArticleNewsTabComponent {
         this._state.set('loading');
         this._isLoadingMore.set(false);
         let lastPage = 0;
+        let totalPages = 1;
 
         return this.loadMoreSubject.pipe(
             startWith(undefined),
             exhaustMap(() => {
-                if (lastPage > 0 && this._items().length >= this._total()) {
+                if (lastPage >= totalPages) {
                     return EMPTY;
                 }
                 const page = lastPage + 1;
@@ -116,7 +118,8 @@ export class ArticleNewsTabComponent {
                 return this.newsService.getNewsList(source, page).pipe(
                     tap(response => {
                         lastPage = page;
-                        this._items.update(items => [...items, ...response.items]);
+                        totalPages = response.totalPages;
+                        this._items.update(items => mergePage(items, response.items, item => item.id));
                         this._total.set(response.total);
                         this._state.set('loaded');
                         this._isLoadingMore.set(false);
