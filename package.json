@@ -42,7 +42,7 @@
         "prepare": "husky"
     },
     "private": true,
-    "packageManager": "pnpm@12.27.0",
+    "packageManager": "pnpm@12.29.0",
     "engines": {
         "node": ">=26.0.0"
     },
@@ -75,7 +75,7 @@
         "diff-match-patch": "^1.0.5",
         "express": "^5.2.1",
         "material-icons": "^1.13.14",
-        "material-symbols": "^0.50.0",
+        "material-symbols": "^0.51.0",
         "modern-normalize": "^3.0.1",
         "overlayscrollbars": "^2.16.0",
         "rxjs": "~7.8.0"
@@ -108,10 +108,10 @@
         "@types/diff-match-patch": "^1.0.36",
         "@types/express": "^5.0.6",
         "@types/jest": "^30.0.0",
-        "@types/node": "26.6.11",
+        "@types/node": "26.6.12",
         "angular-eslint": "22.8.0",
         "eslint": "^10.0.0",
-        "eslint-config-prettier": "10.1.9",
+        "eslint-config-prettier": "10.2.0",
         "eslint-plugin-import-x": "^4.17.1",
         "eslint-plugin-no-null": "^1.0.2",
         "eslint-plugin-playwright": "^2.11.0",
@@ -141,6 +141,6 @@
         "typescript": "6.0.3",
         "typescript-eslint": "^8.33.1",
         "wait-on": "^9.0.4",
-        "zone.js": "0.16.3"
+        "zone.js": "0.16.4"
     }
 }
