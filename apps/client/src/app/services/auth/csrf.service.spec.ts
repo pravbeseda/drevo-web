@@ -155,6 +155,14 @@ describe('CsrfService', () => {
             expect(loggerService.mockLogger.error).toHaveBeenCalledTimes(1);
         });
 
+        it('should time out inside HttpClient, where the interceptors repeat the request and report it', () => {
+            spectator.service.initCsrfToken();
+
+            const req = httpController.expectOne('http://test-api/api/auth/csrf');
+            expect(req.request.timeout).toBeGreaterThan(0);
+            req.flush(mockCsrfResponse);
+        });
+
         it('should log a failed fetch once, without an unhandled error', () => {
             jest.useFakeTimers();
             const onUnhandledError = jest.fn();

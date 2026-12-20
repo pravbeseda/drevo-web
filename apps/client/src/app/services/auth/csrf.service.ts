@@ -5,7 +5,7 @@ import { Injectable, Injector, PLATFORM_ID, inject } from '@angular/core';
 import { LoggerService } from '@drevo-web/core';
 import { CsrfResponse } from '@drevo-web/shared';
 import { EMPTY, Observable, of, throwError } from 'rxjs';
-import { map, catchError, tap, timeout, shareReplay } from 'rxjs/operators';
+import { map, catchError, tap, shareReplay } from 'rxjs/operators';
 
 const CSRF_TIMEOUT_MS = 10000;
 
@@ -66,9 +66,11 @@ export class CsrfService {
         this.fetchInProgress$ = this.httpClient
             .get<CsrfResponse>(`${this.apiUrl}/api/auth/csrf`, {
                 withCredentials: true,
+                // Not the RxJS operator: that one fires outside the interceptors, which repeat the request
+                // and tell the reader
+                timeout: CSRF_TIMEOUT_MS,
             })
             .pipe(
-                timeout(CSRF_TIMEOUT_MS),
                 map(response => {
                     if (response.success && response.data?.csrfToken) {
                         return response.data.csrfToken;

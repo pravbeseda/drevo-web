@@ -39,4 +39,19 @@ test.describe('Logout', () => {
         await expect(getNotification(page, 'error')).toBeVisible();
         await expect(page).toHaveURL('/login');
     });
+
+    test('says so when the request the logout waits for hangs', async ({ authenticatedPage: page }) => {
+        await page.route('**/api/auth/csrf', () => new Promise<void>(() => undefined));
+        await page.clock.install();
+        await page.reload();
+
+        await layout.clickLogout();
+
+        // Steps shorter than the toast lives, or it could come and go between two looks
+        await expect(async () => {
+            await page.clock.runFor(2000);
+            await expect(getNotification(page, 'error')).toBeVisible({ timeout: 100 });
+        }).toPass({ intervals: [50], timeout: 20_000 });
+        await expect(page).toHaveURL('/login');
+    });
 });
