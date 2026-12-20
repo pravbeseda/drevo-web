@@ -90,26 +90,29 @@ describe('IconButtonComponent', () => {
     });
 
     describe('avatar', () => {
-        it('should draw the initials of the named person instead of the icon', () => {
-            spectator = createComponent({ props: { icon: 'account_circle', avatar: 'Андрей Петров' } });
+        const control = (): Element | null => spectator.query('[data-testid="account"]');
 
-            expect(spectator.query('button ui-avatar')).toHaveExactTrimmedText('АП');
-            expect(spectator.query('mat-icon')).toBeFalsy();
+        it('should draw the initials of the named person instead of the icon', () => {
+            spectator = createComponent({
+                props: { icon: 'account_circle', avatar: 'Андрей Петров', testId: 'account' },
+            });
+
+            expect(control()).toHaveExactTrimmedText('АП');
         });
 
         it('should fall back to the icon while there is no name', () => {
-            spectator = createComponent({ props: { icon: 'account_circle', avatar: '' } });
+            spectator = createComponent({ props: { icon: 'account_circle', avatar: '', testId: 'account' } });
 
-            expect(spectator.query('button mat-icon')).toHaveExactTrimmedText('account_circle');
-            expect(spectator.query('ui-avatar')).toBeFalsy();
+            expect(control()).toHaveExactTrimmedText('account_circle');
         });
 
         it('should be drawn on a link as well', () => {
             spectator = createComponent({
-                props: { icon: 'account_circle', avatar: 'Андрей Петров', link: '/users/petrov' },
+                props: { icon: 'account_circle', avatar: 'Андрей Петров', link: '/users/petrov', testId: 'account' },
             });
 
-            expect(spectator.query('a ui-avatar')).toHaveExactTrimmedText('АП');
+            expect(control()).toHaveAttribute('href', '/users/petrov');
+            expect(control()).toHaveExactTrimmedText('АП');
         });
     });
 

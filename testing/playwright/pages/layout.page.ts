@@ -16,7 +16,7 @@ export class LayoutPage extends BasePage {
 
     // Account dropdown
     readonly accountButton = this.page.getByTestId('account-button');
-    readonly accountAvatar = this.accountButton.locator('ui-avatar');
+    readonly accountAvatar = this.accountButton.getByTestId('icon-button-avatar');
     readonly userName = this.page.getByTestId('user-name');
     readonly userRole = this.page.getByTestId('user-role');
     readonly logoutButton = this.page.getByTestId('logout-button');
