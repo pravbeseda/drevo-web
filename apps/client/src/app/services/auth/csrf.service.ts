@@ -1,8 +1,8 @@
 import { environment } from '../../../environments/environment';
 import { isPlatformBrowser } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable, Injector, PLATFORM_ID, inject } from '@angular/core';
-import { LoggerService } from '@drevo-web/core';
+import { LoggerService, SKIP_ERROR_NOTIFICATION } from '@drevo-web/core';
 import { CsrfResponse } from '@drevo-web/shared';
 import { EMPTY, Observable, of, throwError } from 'rxjs';
 import { map, catchError, tap, timeout, retry, shareReplay } from 'rxjs/operators';
@@ -57,16 +57,18 @@ export class CsrfService {
         if (!this.isBrowser || this.csrfToken || this.fetchInProgress$) {
             return;
         }
-        // fetchCsrfToken has logged the failure, and the next request that needs a token fetches it again
-        this.fetchCsrfToken()
+        // No toast and no error: fetchCsrfToken has logged the failure, and the next request that needs
+        // a token fetches it again
+        this.fetchCsrfToken(new HttpContext().set(SKIP_ERROR_NOTIFICATION, true))
             .pipe(catchError(() => EMPTY))
             .subscribe();
     }
 
-    private fetchCsrfToken(): Observable<string> {
+    private fetchCsrfToken(context?: HttpContext): Observable<string> {
         this.fetchInProgress$ = this.httpClient
             .get<CsrfResponse>(`${this.apiUrl}/api/auth/csrf`, {
                 withCredentials: true,
+                context,
             })
             .pipe(
                 timeout(CSRF_TIMEOUT_MS),

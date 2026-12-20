@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
 import { config, forkJoin } from 'rxjs';
-import { LoggerService } from '@drevo-web/core';
+import { LoggerService, SKIP_ERROR_NOTIFICATION } from '@drevo-web/core';
 import { mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
 import { CsrfResponse } from '@drevo-web/shared';
 import { CsrfService } from './csrf.service';
@@ -137,6 +137,18 @@ describe('CsrfService', () => {
 
             const req = httpController.expectOne('http://test-api/api/auth/csrf');
             req.flush(mockCsrfResponse);
+        });
+
+        it('should fetch in the background without an error toast, unlike a request that needs the token', () => {
+            spectator.service.initCsrfToken();
+            const prefetch = httpController.expectOne('http://test-api/api/auth/csrf');
+            expect(prefetch.request.context.get(SKIP_ERROR_NOTIFICATION)).toBe(true);
+            prefetch.flush(mockCsrfResponse);
+
+            spectator.service.refreshCsrfToken().subscribe();
+            const needed = httpController.expectOne('http://test-api/api/auth/csrf');
+            expect(needed.request.context.get(SKIP_ERROR_NOTIFICATION)).toBe(false);
+            needed.flush(mockCsrfResponse);
         });
 
         it('should log a failed fetch once, without an unhandled error', () => {

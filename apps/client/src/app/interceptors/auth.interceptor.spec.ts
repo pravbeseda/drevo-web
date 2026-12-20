@@ -1,6 +1,6 @@
 import { HttpRequest, HttpHandler, HttpResponse, HttpErrorResponse, HttpContext } from '@angular/common/http';
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
-import { of, throwError, Subject, BehaviorSubject } from 'rxjs';
+import { of, throwError, Subject, BehaviorSubject, defer } from 'rxjs';
 import { take } from 'rxjs/operators';
 import { LoggerService, readApiErrorBody } from '@drevo-web/core';
 import { mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
@@ -683,6 +683,69 @@ describe('AuthInterceptor', () => {
                     done();
                 },
             });
+        });
+    });
+
+    describe('Session check that gets no answer', () => {
+        const AUTH_CHECK_URL = 'http://test-api/api/auth/me';
+        const noAnswer = new HttpErrorResponse({ status: 0 });
+        const answer = new HttpResponse({ body: { success: true } });
+
+        let attempts: number;
+        let onNext: jest.Mock;
+        let onError: jest.Mock;
+
+        /** Fails with each of the errors in turn, then answers. */
+        function send(url: string, errors: readonly HttpErrorResponse[]): void {
+            const handler = {
+                handle: () =>
+                    defer(() => {
+                        const error = errors[attempts];
+                        attempts++;
+                        return error ? throwError(() => error) : of(answer);
+                    }),
+            };
+            spectator.service
+                .intercept(new HttpRequest('GET', url), handler)
+                .subscribe({ next: onNext, error: onError });
+            jest.runAllTimers();
+        }
+
+        beforeEach(() => {
+            jest.useFakeTimers();
+            attempts = 0;
+            onNext = jest.fn();
+            onError = jest.fn();
+        });
+
+        afterEach(() => jest.useRealTimers());
+
+        it('should be asked again, so a blip does not make a guest of the reader', () => {
+            send(AUTH_CHECK_URL, [noAnswer, noAnswer, noAnswer]);
+
+            expect(onNext).toHaveBeenCalledWith(answer);
+            expect(onError).not.toHaveBeenCalled();
+        });
+
+        it('should fail once three more attempts got no answer either', () => {
+            send(AUTH_CHECK_URL, [noAnswer, noAnswer, noAnswer, noAnswer]);
+
+            expect(attempts).toBe(4);
+            expect(onError).toHaveBeenCalledWith(noAnswer);
+        });
+
+        it.each([401, 500])('should not be repeated when the server did answer, with %s', status => {
+            send(AUTH_CHECK_URL, [new HttpErrorResponse({ status })]);
+
+            expect(attempts).toBe(1);
+            expect(onError).toHaveBeenCalled();
+        });
+
+        it('should leave every other request to its caller', () => {
+            send('http://test-api/api/articles/history', [noAnswer]);
+
+            expect(attempts).toBe(1);
+            expect(onError).toHaveBeenCalledWith(noAnswer);
         });
     });
 

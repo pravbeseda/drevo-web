@@ -12,13 +12,15 @@ import {
 } from '@angular/common/http';
 import { Injectable, inject, Injector } from '@angular/core';
 import { LoggerService, readApiErrorBody } from '@drevo-web/core';
-import { Observable, throwError } from 'rxjs';
-import { catchError, filter, finalize, shareReplay, switchMap, take } from 'rxjs/operators';
+import { Observable, throwError, timer } from 'rxjs';
+import { catchError, filter, finalize, retry, shareReplay, switchMap, take } from 'rxjs/operators';
 
 const STATE_CHANGING_METHODS = ['POST', 'PUT', 'DELETE', 'PATCH'];
 const CSRF_ENDPOINTS = ['/api/auth/csrf'];
 const AUTH_ENDPOINTS = ['/api/auth/login', '/api/auth/logout'];
 const AUTH_CHECK_ENDPOINT = '/api/auth/me';
+const AUTH_CHECK_RETRY_COUNT = 3;
+const AUTH_CHECK_RETRY_DELAY_MS = 500;
 
 // Internal request marker to prevent infinite CSRF retry loops without affecting CORS preflight
 export const CSRF_ALREADY_RETRIED = new HttpContextToken<boolean>(() => false);
@@ -58,9 +60,10 @@ export class AuthInterceptor implements HttpInterceptor {
 
         // For GET requests, just add credentials
         if (!this.isStateChangingMethod(request.method)) {
-            return next
-                .handle(request)
-                .pipe(catchError((error: HttpErrorResponse) => this.handleError(error, request, next)));
+            const response$ = next.handle(request);
+            return (
+                this.matchesEndpoint(request.url, AUTH_CHECK_ENDPOINT) ? this.repeatUnanswered(response$) : response$
+            ).pipe(catchError((error: HttpErrorResponse) => this.handleError(error, request, next)));
         }
 
         // For auth endpoints (login/logout), add CSRF directly without waiting
@@ -74,6 +77,26 @@ export class AuthInterceptor implements HttpInterceptor {
             filter(inProgress => !inProgress),
             take(1),
             switchMap(() => this.addCsrfAndSend(request, next)),
+        );
+    }
+
+    /**
+     * A session check that fails makes a guest of the reader, and the guard sends them to the login
+     * form. One that got no answer says nothing about the session, so it is asked again first. The
+     * error toast sits outside this interceptor and sees only the last failure.
+     */
+    private repeatUnanswered(response$: Observable<HttpEvent<unknown>>): Observable<HttpEvent<unknown>> {
+        return response$.pipe(
+            retry({
+                count: AUTH_CHECK_RETRY_COUNT,
+                delay: (error: unknown) => {
+                    if (!(error instanceof HttpErrorResponse) || error.status !== 0) {
+                        return throwError(() => error);
+                    }
+                    this.logger.info('Session check got no answer, retrying');
+                    return timer(AUTH_CHECK_RETRY_DELAY_MS);
+                },
+            }),
         );
     }
 
