@@ -43,6 +43,7 @@ What the export names alone do not tell you:
 | Component | Notes |
 |-----------|-------|
 | `ui-avatar` | Inputs: `name`, `size: 'sm' \| 'md' \| 'lg'`. Initials and a tone derived from the full name; `avatarNameColor(name)` colours that name's text in the same tone |
+| `ui-icon-button` | `avatar` takes a person's name and draws their small avatar in place of `icon`, which stays for an empty name |
 | `ui-badge` | Input: `value: number \| string` |
 | `uiInView` | Emits each time its element scrolls into view; browser only |
 | `ui-banner` | Content projection wrapper (flex column, border, background) |

@@ -16,6 +16,7 @@ export class LayoutPage extends BasePage {
 
     // Account dropdown
     readonly accountButton = this.page.getByTestId('account-button');
+    readonly accountAvatar = this.accountButton.getByTestId('icon-button-avatar');
     readonly userName = this.page.getByTestId('user-name');
     readonly userRole = this.page.getByTestId('user-role');
     readonly logoutButton = this.page.getByTestId('logout-button');
@@ -137,6 +138,17 @@ export class LayoutPage extends BasePage {
     /** Open the account dropdown menu */
     async openAccountMenu(): Promise<void> {
         await this.accountButton.click();
+    }
+
+    /** How far the centre of the avatar is from the centre of the account button it is drawn on. */
+    async accountAvatarOffset(): Promise<{ readonly x: number; readonly y: number }> {
+        const button = await this.accountButton.boundingBox();
+        const avatar = await this.accountAvatar.boundingBox();
+        if (!button || !avatar) throw new Error('The account button is not laid out');
+        return {
+            x: avatar.x + avatar.width / 2 - (button.x + button.width / 2),
+            y: avatar.y + avatar.height / 2 - (button.y + button.height / 2),
+        };
     }
 
     /** Close the account dropdown via Escape key */

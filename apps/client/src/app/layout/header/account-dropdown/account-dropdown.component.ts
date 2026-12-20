@@ -43,6 +43,15 @@ export class AccountDropdownComponent {
         return user ? USER_ROLE_LABELS[user.role] : '';
     });
 
+    openProfile(): void {
+        const user = this.user();
+        if (!user) {
+            return;
+        }
+        this.logger.info('Opening own profile page');
+        void this.router.navigate(['/users', user.login]);
+    }
+
     logout(): void {
         this.logger.info('User initiated logout');
         this._isLoggingOut.set(true);

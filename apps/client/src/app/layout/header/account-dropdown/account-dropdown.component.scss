@@ -6,8 +6,8 @@
 }
 
 .dropdown-header {
-    display: flex;
     flex-direction: column;
+    align-items: flex-start;
     gap: rem($dropdown-user-info-gap);
     padding: rem($dropdown-user-info-padding);
 }
