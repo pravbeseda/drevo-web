@@ -51,6 +51,13 @@ describe('NewsPageService', () => {
         expect(spectator.service.error()).toBe('Ошибка загрузки новости');
     });
 
+    it('does not report a failed load again: the resolver has logged its cause', () => {
+        spectator.service.setError('Ошибка загрузки новости');
+
+        const logger = (spectator.inject(LoggerService) as unknown as MockLoggerService).mockLogger;
+        expect(logger.error).not.toHaveBeenCalled();
+    });
+
     it('drops the news item when it is not found, without reporting a stale link as an error', () => {
         spectator.service.setNews(createMockArticle(), topics);
         spectator.service.setError('Ошибка загрузки новости');

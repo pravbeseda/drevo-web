@@ -115,13 +115,15 @@ export class SentryLogProvider implements LogProvider {
     /**
      * Capture a request that got no answer. All of them share one group: the reader's connection is
      * the usual cause, and a spike in it is the only trace a broken CORS policy or DNS record leaves.
+     * The message still names what failed: the SDK drops an event that repeats the previous one's
+     * message and fingerprint.
      */
     private captureNetworkFailure(entry: LogEntry): void {
-        Sentry.captureMessage('Network error', {
+        Sentry.captureMessage(`Network error: ${entry.message}`, {
             level: 'warning',
             fingerprint: ['network-error'],
             tags: this.buildTags(entry),
-            extra: { message: entry.message, ...this.buildExtra(entry) },
+            extra: this.buildExtra(entry),
         });
     }
 

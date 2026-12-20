@@ -78,12 +78,13 @@ export class ArticlePageService implements PageContext {
         });
     }
 
+    /** Logged as info: whoever caught the error has already reported it, with its cause. */
     setError(message: string): void {
         this._article.set(undefined);
         this._missing.set(undefined);
         this._error.set(message);
         this._isNotFound.set(false);
-        this.logger.error('Article error', { message });
+        this.logger.info('Article error', { message });
     }
 
     /** The address names no article: a stale link, not a fault, so it is not logged as an error. */

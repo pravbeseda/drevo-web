@@ -72,6 +72,13 @@ describe('ArticlePageService', () => {
 
             expect(spectator.service.article()).toBeUndefined();
         });
+
+        it('should not report the failure again: the resolver has logged its cause', () => {
+            spectator.service.setError('Error');
+
+            const logger = spectator.inject(LoggerService) as unknown as MockLoggerService;
+            expect(logger.mockLogger.error).not.toHaveBeenCalled();
+        });
     });
 
     describe('setNotFound', () => {

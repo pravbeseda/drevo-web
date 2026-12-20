@@ -315,17 +315,22 @@ describe('SentryLogProvider', () => {
 
             expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
             expect(mockSentry.captureMessage).toHaveBeenCalledWith(
-                'Network error',
+                'Network error: Failed to load the counts',
                 expect.objectContaining({
                     level: 'warning',
                     fingerprint: ['network-error'],
                     tags: { 'log.context': 'CountsService' },
-                    extra: expectObjectLike({
-                        message: 'Failed to load the counts',
-                        data: expectObjectLike({ status: 0, url }),
-                    }),
+                    extra: expectObjectLike({ data: expectObjectLike({ status: 0, url }) }),
                 }),
             );
+        });
+
+        it('should differ from the failure before it, or the SDK drops it as a duplicate', () => {
+            dispatcher.dispatch('warn', 'Auth check failed', 'AuthService', noAnswer);
+            dispatcher.dispatch('error', 'Failed to fetch CSRF token', 'CsrfService', noAnswer);
+
+            const [first, second] = mockSentry.captureMessage.mock.calls.map(([message]) => message);
+            expect(second).not.toBe(first);
         });
 
         it.each([
@@ -335,7 +340,7 @@ describe('SentryLogProvider', () => {
             dispatcher.dispatch(level, 'Failed', 'Ctx', data);
 
             expect(mockSentry.captureMessage).toHaveBeenCalledWith(
-                'Network error',
+                'Network error: Failed',
                 expect.objectContaining({ fingerprint: ['network-error'] }),
             );
         });

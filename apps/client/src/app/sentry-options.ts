@@ -37,7 +37,7 @@ export function sentryOptions(hostname: string): Sentry.BrowserOptions {
         },
         // Performance monitoring sample rate (adjust as needed)
         tracesSampleRate: 0.1,
-        // Only send errors from production domain
+        // Only send exceptions thrown by scripts of our own domain; a message has no stack to match
         allowUrls: [/drevo-info\.ru/],
     };
 }
