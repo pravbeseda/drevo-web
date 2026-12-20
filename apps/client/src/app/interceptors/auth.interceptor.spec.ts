@@ -686,8 +686,9 @@ describe('AuthInterceptor', () => {
         });
     });
 
-    describe('Session check that gets no answer', () => {
+    describe('Request that gets no answer', () => {
         const AUTH_CHECK_URL = 'http://test-api/api/auth/me';
+        const CSRF_URL = 'http://test-api/api/auth/csrf';
         const noAnswer = new HttpErrorResponse({ status: 0 });
         const answer = new HttpResponse({ body: { success: true } });
 
@@ -720,8 +721,11 @@ describe('AuthInterceptor', () => {
 
         afterEach(() => jest.useRealTimers());
 
-        it('should be asked again, so a blip does not make a guest of the reader', () => {
-            send(AUTH_CHECK_URL, [noAnswer, noAnswer, noAnswer]);
+        it.each([
+            ['session check', AUTH_CHECK_URL],
+            ['CSRF token', CSRF_URL],
+        ])('should be asked again when it is for the %s', (_name, url) => {
+            send(url, [noAnswer, noAnswer, noAnswer]);
 
             expect(onNext).toHaveBeenCalledWith(answer);
             expect(onError).not.toHaveBeenCalled();
@@ -734,7 +738,7 @@ describe('AuthInterceptor', () => {
             expect(onError).toHaveBeenCalledWith(noAnswer);
         });
 
-        it.each([401, 500])('should not be repeated when the server did answer, with %s', status => {
+        it.each([401, 500])('should not repeat a session check the server did answer, with %s', status => {
             send(AUTH_CHECK_URL, [new HttpErrorResponse({ status })]);
 
             expect(attempts).toBe(1);

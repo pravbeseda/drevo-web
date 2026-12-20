@@ -139,16 +139,20 @@ describe('CsrfService', () => {
             req.flush(mockCsrfResponse);
         });
 
-        it('should fetch in the background without an error toast, unlike a request that needs the token', () => {
+        it('should leave a failure to be shown, as a logout may be waiting for the same token', () => {
             spectator.service.initCsrfToken();
-            const prefetch = httpController.expectOne('http://test-api/api/auth/csrf');
-            expect(prefetch.request.context.get(SKIP_ERROR_NOTIFICATION)).toBe(true);
-            prefetch.flush(mockCsrfResponse);
 
-            spectator.service.refreshCsrfToken().subscribe();
-            const needed = httpController.expectOne('http://test-api/api/auth/csrf');
-            expect(needed.request.context.get(SKIP_ERROR_NOTIFICATION)).toBe(false);
-            needed.flush(mockCsrfResponse);
+            const req = httpController.expectOne('http://test-api/api/auth/csrf');
+            expect(req.request.context.get(SKIP_ERROR_NOTIFICATION)).toBe(false);
+            req.flush(mockCsrfResponse);
+        });
+
+        it('should not repeat a request that got no answer: the interceptor already has', () => {
+            spectator.service.initCsrfToken();
+            httpController.expectOne('http://test-api/api/auth/csrf').error(new ProgressEvent('error'));
+
+            httpController.expectNone('http://test-api/api/auth/csrf');
+            expect(loggerService.mockLogger.error).toHaveBeenCalledTimes(1);
         });
 
         it('should log a failed fetch once, without an unhandled error', () => {
