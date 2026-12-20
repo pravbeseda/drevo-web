@@ -4,7 +4,8 @@ import { VersionRedirectComponent } from './version-redirect.component';
 import { createMockArticle } from '../../../../shared/testing/article-testing.helper';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, provideRouter, Router, UrlSegment } from '@angular/router';
-import { mockLoggerProvider } from '@drevo-web/core/testing';
+import { LoggerService } from '@drevo-web/core';
+import { mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
 import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
 import { of, throwError } from 'rxjs';
 
@@ -66,6 +67,18 @@ describe('VersionRedirectComponent', () => {
         spectator.detectChanges();
 
         expect(spectator.component.error()).toBe('Ошибка загрузки версии');
+    });
+
+    it('should log the error itself, so a request without an answer is told from a server error', () => {
+        const error = new HttpErrorResponse({ status: 0 });
+        articleService.getVersionShow.mockReturnValue(throwError(() => error));
+        const logger = spectator.inject(LoggerService) as unknown as MockLoggerService;
+        spectator.detectChanges();
+
+        expect(logger.mockLogger.error).toHaveBeenCalledWith('Failed to load version for redirect', {
+            versionId: 789,
+            error,
+        });
     });
 });
 

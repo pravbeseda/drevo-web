@@ -93,4 +93,6 @@ this.logger.info('message', { data });
 this.logger.error('error', error);
 ```
 
+`warn` and `error` reach Sentry; `debug` and `info` only travel as breadcrumbs of a later event, so an expected answer — the server refusing the editor to a reader over the limit — is `info`. Hand the caught error itself over, as the data or as a field of it (`{ articleId, error }`), never just its `status`: that is how `SentryLogProvider` recognises a request that got no answer (`status: 0`) and puts it into the single `Network error` group instead of one group per call site.
+
 An error the code cannot handle where it is caught — a lazy chunk that failed to load is the usual one — goes to Angular's `ErrorHandler` instead (`inject(ErrorHandler).handleError(error)`). `ChunkErrorHandler` shows the reload prompt when a chunk failed to load, hands the error to `DELEGATE_ERROR_HANDLER` — Angular's own handler, which writes the real `Error` to the console, or Sentry's where a DSN is configured, which also sends it to Sentry — and records it through `LoggerService` marked `alreadyReported`, so the IndexedDB log keeps the sanitized copy and nothing reaches the console or Sentry twice; a local `logger.error` would log it but never reach that prompt.

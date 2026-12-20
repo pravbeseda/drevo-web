@@ -7,7 +7,8 @@ import { UserLinkComponent } from '../user-link/user-link.component';
 import { PageVersionTabComponent } from './page-version-tab.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, provideRouter, Router, UrlSegment } from '@angular/router';
-import { mockLoggerProvider } from '@drevo-web/core/testing';
+import { LoggerService } from '@drevo-web/core';
+import { mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
 import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
 import { signal } from '@angular/core';
 import { ArticleVersion, Review, ReviewStatus } from '@drevo-web/shared';
@@ -159,6 +160,16 @@ describe('PageVersionTabComponent', () => {
 
         expect(spectator.component.error()).toBe('Ошибка загрузки версии');
     });
+
+    it('should log the error itself, so a request without an answer is told from a server error', () => {
+        const error = new HttpErrorResponse({ status: 0 });
+        articleService.getVersionShow.mockReturnValue(throwError(() => error));
+        const logger = spectator.inject(LoggerService) as unknown as MockLoggerService;
+        spectator.detectChanges();
+
+        expect(logger.mockLogger.error).toHaveBeenCalledWith('Failed to load version', { versionId: 789, error });
+    });
+
     it('rejects a matrix address reached by an in-app navigation', () => {
         // `/articles/100/version/456;versionId=789` — the matrix value wins over
         // the positional one, so the merged params are unchanged and paramMap

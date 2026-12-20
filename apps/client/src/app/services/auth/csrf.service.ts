@@ -4,7 +4,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, Injector, PLATFORM_ID, inject } from '@angular/core';
 import { LoggerService } from '@drevo-web/core';
 import { CsrfResponse } from '@drevo-web/shared';
-import { Observable, of, throwError } from 'rxjs';
+import { EMPTY, Observable, of, throwError } from 'rxjs';
 import { map, catchError, tap, timeout, retry, shareReplay } from 'rxjs/operators';
 
 const CSRF_TIMEOUT_MS = 10000;
@@ -57,7 +57,10 @@ export class CsrfService {
         if (!this.isBrowser || this.csrfToken || this.fetchInProgress$) {
             return;
         }
-        this.fetchCsrfToken().subscribe();
+        // fetchCsrfToken has logged the failure, and the next request that needs a token fetches it again
+        this.fetchCsrfToken()
+            .pipe(catchError(() => EMPTY))
+            .subscribe();
     }
 
     private fetchCsrfToken(): Observable<string> {

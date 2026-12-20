@@ -37,11 +37,12 @@ export class NewsPageService implements PageContext {
         this.logger.info('News item set from resolver', { id: news.articleId, title: news.title });
     }
 
+    /** Logged as info: whoever caught the error has already reported it, with its cause. */
     setError(message: string): void {
         this._article.set(undefined);
         this._error.set(message);
         this._isNotFound.set(false);
-        this.logger.error('News item error', { message });
+        this.logger.info('News item error', { message });
     }
 
     /** The address names no news item: a stale link, not a fault, so it is not logged as an error. */

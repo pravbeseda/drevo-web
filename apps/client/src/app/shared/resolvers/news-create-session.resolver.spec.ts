@@ -69,7 +69,7 @@ describe('resolveNewsCreateSession', () => {
 
         expectSentBack(result);
         expect(notificationService.error).toHaveBeenCalledWith(reason);
-        expect(logger.warn).toHaveBeenCalledWith('Editor refused', { kind: 'news', reason });
+        expect(logger.info).toHaveBeenCalledWith('Editor refused', { kind: 'news', reason });
     });
 
     it('sends the reader back when the check itself fails, and logs the cause', async () => {

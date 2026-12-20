@@ -130,7 +130,7 @@ export class AuthService {
                 catchError((error: HttpErrorResponse) => {
                     // Log different error types appropriately
                     if (error.status === 0) {
-                        this.logger.warn('Auth check failed: network error or server unavailable');
+                        this.logger.warn('Auth check failed: network error or server unavailable', error);
                     } else if (error.status >= 500) {
                         this.logger.error(`Auth check failed: server error (${error.status})`, error);
                     } else if (error.status === 401 || error.status === 403) {

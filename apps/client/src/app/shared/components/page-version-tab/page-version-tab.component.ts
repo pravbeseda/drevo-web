@@ -140,10 +140,7 @@ export class PageVersionTabComponent implements OnInit {
                 },
                 error: (err: HttpErrorResponse) => {
                     this._version.set(undefined);
-                    this.logger.error('Failed to load version', {
-                        versionId,
-                        status: err.status,
-                    });
+                    this.logger.error('Failed to load version', { versionId, error: err });
                     this._error.set(err.status === 404 ? 'Версия не найдена' : 'Ошибка загрузки версии');
                     this._isLoading.set(false);
                 },
