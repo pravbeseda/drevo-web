@@ -48,10 +48,7 @@ export class VersionRedirectComponent implements OnInit {
                     });
                 },
                 error: (err: HttpErrorResponse) => {
-                    this.logger.error('Failed to load version for redirect', {
-                        versionId,
-                        status: err.status,
-                    });
+                    this.logger.error('Failed to load version for redirect', { versionId, error: err });
                     this._error.set(err.status === 404 ? 'Версия не найдена' : 'Ошибка загрузки версии');
                 },
             });

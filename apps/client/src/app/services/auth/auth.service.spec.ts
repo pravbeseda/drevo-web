@@ -147,6 +147,18 @@ describe('AuthService', () => {
             req.error(new ProgressEvent('error'));
         });
 
+        it('should log the error itself when the check got no answer', () => {
+            const logger = spectator.inject(LoggerService) as unknown as MockLoggerService;
+
+            spectator.service.checkAuth().subscribe();
+            httpController.expectOne('http://test-api/api/auth/me').error(new ProgressEvent('error'));
+
+            expect(logger.mockLogger.warn).toHaveBeenCalledWith(
+                'Auth check failed: network error or server unavailable',
+                expect.objectContaining({ name: 'HttpErrorResponse', status: 0 }),
+            );
+        });
+
         it('should update userSubject on successful auth', done => {
             spectator.service.checkAuth().subscribe(() => {
                 expect(spectator.service.currentUser).toEqual(mockUser);

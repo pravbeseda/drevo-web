@@ -1,6 +1,20 @@
 import { LogEntry, LogProvider, LogLevel } from '../log-provider.interface';
 import * as Sentry from '@sentry/angular';
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && !!value;
+}
+
+/** Matched by shape: the sanitizer has already flattened the `HttpErrorResponse` into a plain object. */
+function isUnansweredRequest(value: unknown): boolean {
+    return isRecord(value) && value['name'] === 'HttpErrorResponse' && value['status'] === 0;
+}
+
+/** Callers log the response either as the data itself or as one of its fields, next to other details. */
+function isNetworkFailure(data: unknown): boolean {
+    return isUnansweredRequest(data) || (isRecord(data) && Object.values(data).some(isUnansweredRequest));
+}
+
 /**
  * Configuration options for Sentry log provider
  */
@@ -76,7 +90,9 @@ export class SentryLogProvider implements LogProvider {
         }
 
         // Send to Sentry based on level
-        if (entry.level === 'error') {
+        if (isNetworkFailure(entry.data)) {
+            this.captureNetworkFailure(entry);
+        } else if (entry.level === 'error') {
             this.captureError(entry);
         } else {
             this.captureMessage(entry);
@@ -93,6 +109,19 @@ export class SentryLogProvider implements LogProvider {
             level: this.mapToSentryLevel(entry.level),
             data: entry.data as Record<string, unknown> | undefined,
             timestamp: entry.timestamp.getTime() / 1000,
+        });
+    }
+
+    /**
+     * Capture a request that got no answer. All of them share one group: the reader's connection is
+     * the usual cause, and a spike in it is the only trace a broken CORS policy or DNS record leaves.
+     */
+    private captureNetworkFailure(entry: LogEntry): void {
+        Sentry.captureMessage('Network error', {
+            level: 'warning',
+            fingerprint: ['network-error'],
+            tags: this.buildTags(entry),
+            extra: { message: entry.message, ...this.buildExtra(entry) },
         });
     }
 

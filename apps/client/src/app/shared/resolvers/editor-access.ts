@@ -39,6 +39,6 @@ export function reportEditorRefusal(
     if ('error' in refusal) {
         logger.error('Editor access check failed', refusal.error);
     } else {
-        logger.warn('Editor refused', { ...context, reason: refusal.reason });
+        logger.info('Editor refused', { ...context, reason: refusal.reason });
     }
 }

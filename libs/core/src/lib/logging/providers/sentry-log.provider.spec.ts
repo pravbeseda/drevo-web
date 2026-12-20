@@ -1,5 +1,6 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { PLATFORM_ID } from '@angular/core';
-import { expectAny } from '@drevo-web/shared/testing';
+import { expectAny, expectObjectLike } from '@drevo-web/shared/testing';
 import { createServiceFactory } from '@ngneat/spectator/jest';
 import { LogDispatcher, LOG_PRODUCTION_MODE } from '../log-dispatcher.service';
 import { LogEntry, LogLevel } from '../log-provider.interface';
@@ -282,6 +283,73 @@ describe('SentryLogProvider', () => {
 
             expect(mockSentry.captureException).toHaveBeenCalledWith(error, expectAny(Object));
             expect(mockSentry.captureMessage).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('a request that got no answer', () => {
+        const createDispatcher = createServiceFactory({
+            service: LogDispatcher,
+            providers: [
+                { provide: PLATFORM_ID, useValue: 'browser' },
+                { provide: LOG_PRODUCTION_MODE, useValue: true },
+            ],
+        });
+        const url = 'https://drevo-info.ru/api/counts';
+        const noAnswer = new HttpErrorResponse({ status: 0, url });
+
+        let dispatcher: LogDispatcher;
+
+        beforeEach(() => {
+            jest.spyOn(console, 'error').mockImplementation();
+            jest.spyOn(console, 'warn').mockImplementation();
+            dispatcher = createDispatcher().service;
+            dispatcher.registerProvider(new SentryLogProvider(true, true));
+        });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it('should go to one group as a warning, whatever was being loaded', () => {
+            dispatcher.dispatch('error', 'Failed to load the counts', 'CountsService', noAnswer);
+
+            expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
+            expect(mockSentry.captureMessage).toHaveBeenCalledWith(
+                'Network error',
+                expect.objectContaining({
+                    level: 'warning',
+                    fingerprint: ['network-error'],
+                    tags: { 'log.context': 'CountsService' },
+                    extra: expectObjectLike({
+                        message: 'Failed to load the counts',
+                        data: expectObjectLike({ status: 0, url }),
+                    }),
+                }),
+            );
+        });
+
+        it.each([
+            ['a warning', 'warn' as const, { error: noAnswer }],
+            ['an error logged next to other details', 'error' as const, { articleId: 1, error: noAnswer }],
+        ])('should recognise the response inside the data of %s', (_case, level, data) => {
+            dispatcher.dispatch(level, 'Failed', 'Ctx', data);
+
+            expect(mockSentry.captureMessage).toHaveBeenCalledWith(
+                'Network error',
+                expect.objectContaining({ fingerprint: ['network-error'] }),
+            );
+        });
+
+        it.each([
+            ['a response the server did send', new HttpErrorResponse({ status: 500, url })],
+            ['details that merely have a zero status', { status: 0 }],
+        ])('should keep %s in its own group', (_case, data) => {
+            dispatcher.dispatch('error', 'Failed', 'Ctx', data);
+
+            expect(mockSentry.captureMessage).toHaveBeenCalledWith(
+                'Failed',
+                expect.not.objectContaining({ fingerprint: expectAny(Array) }),
+            );
         });
     });
 

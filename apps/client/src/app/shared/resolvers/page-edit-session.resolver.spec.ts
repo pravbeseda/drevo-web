@@ -70,7 +70,7 @@ describe('resolvePageEditSession', () => {
         await expect(resolve(createRouteSnapshot({ versionId: '456' }))).resolves.toBe(CANCELLED);
 
         expect(notificationService.error).toHaveBeenCalledWith('Лимит исчерпан');
-        expect(logger.warn).toHaveBeenCalledWith('Editor refused', {
+        expect(logger.info).toHaveBeenCalledWith('Editor refused', {
             kind: 'articles',
             versionId: 456,
             reason: 'Лимит исчерпан',

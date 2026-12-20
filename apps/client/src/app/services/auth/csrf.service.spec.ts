@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
-import { forkJoin } from 'rxjs';
+import { config, forkJoin } from 'rxjs';
 import { LoggerService } from '@drevo-web/core';
 import { mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
 import { CsrfResponse } from '@drevo-web/shared';
@@ -137,6 +137,24 @@ describe('CsrfService', () => {
 
             const req = httpController.expectOne('http://test-api/api/auth/csrf');
             req.flush(mockCsrfResponse);
+        });
+
+        it('should log a failed fetch once, without an unhandled error', () => {
+            jest.useFakeTimers();
+            const onUnhandledError = jest.fn();
+            config.onUnhandledError = onUnhandledError;
+
+            try {
+                spectator.service.initCsrfToken();
+                httpController.expectOne('http://test-api/api/auth/csrf').flush({ success: false });
+                jest.runAllTimers();
+
+                expect(onUnhandledError).not.toHaveBeenCalled();
+                expect(loggerService.mockLogger.error).toHaveBeenCalledTimes(1);
+            } finally {
+                config.onUnhandledError = null;
+                jest.useRealTimers();
+            }
         });
     });
 
