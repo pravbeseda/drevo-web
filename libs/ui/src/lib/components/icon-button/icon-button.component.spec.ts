@@ -89,6 +89,30 @@ describe('IconButtonComponent', () => {
         });
     });
 
+    describe('avatar', () => {
+        it('should draw the initials of the named person instead of the icon', () => {
+            spectator = createComponent({ props: { icon: 'account_circle', avatar: 'Андрей Петров' } });
+
+            expect(spectator.query('button ui-avatar')).toHaveExactTrimmedText('АП');
+            expect(spectator.query('mat-icon')).toBeFalsy();
+        });
+
+        it('should fall back to the icon while there is no name', () => {
+            spectator = createComponent({ props: { icon: 'account_circle', avatar: '' } });
+
+            expect(spectator.query('button mat-icon')).toHaveExactTrimmedText('account_circle');
+            expect(spectator.query('ui-avatar')).toBeFalsy();
+        });
+
+        it('should be drawn on a link as well', () => {
+            spectator = createComponent({
+                props: { icon: 'account_circle', avatar: 'Андрей Петров', link: '/users/petrov' },
+            });
+
+            expect(spectator.query('a ui-avatar')).toHaveExactTrimmedText('АП');
+        });
+    });
+
     describe('link mode', () => {
         beforeEach(() => {
             spectator = createComponent({

@@ -1,3 +1,15 @@
+<ng-template #face>
+    @if (avatar(); as name) {
+        <ui-avatar
+            class="avatar"
+            size="sm"
+            [name]="name"
+        />
+    } @else {
+        <mat-icon>{{ icon() }}</mat-icon>
+    }
+</ng-template>
+
 <span [matTooltip]="label()">
     @if (link() && !disabled()) {
         <a
@@ -6,7 +18,7 @@
             [attr.aria-label]="ariaLabel() ?? label()"
             [attr.data-testid]="testId()"
         >
-            <mat-icon>{{ icon() }}</mat-icon>
+            <ng-container *ngTemplateOutlet="face" />
         </a>
     } @else {
         <button
@@ -16,7 +28,7 @@
             [attr.data-testid]="testId()"
             (click)="onClick()"
         >
-            <mat-icon>{{ icon() }}</mat-icon>
+            <ng-container *ngTemplateOutlet="face" />
         </button>
     }
 </span>

@@ -84,6 +84,10 @@ describe('AccountDropdownComponent', () => {
             expect(spectator.query('[aria-haspopup="menu"]')).toBeTruthy();
         });
 
+        it('should draw the avatar of the user on the button', () => {
+            expect(spectator.query('[data-testid="account-button"]')).toHaveExactTrimmedText('TU');
+        });
+
         it('should compute displayName from user name', () => {
             expect(spectator.component.displayName()).toBe('Test User');
         });
@@ -133,6 +137,10 @@ describe('AccountDropdownComponent', () => {
 
         it('should render trigger button', () => {
             expect(spectator.query('[aria-haspopup="menu"]')).toBeTruthy();
+        });
+
+        it('should show the account icon, having no one to draw', () => {
+            expect(spectator.query('[data-testid="account-button"]')).toHaveExactTrimmedText('account_circle');
         });
     });
 
@@ -218,7 +226,19 @@ describe('AccountDropdownComponent', () => {
             const overlay = document.querySelector('.cdk-overlay-container')!;
             expect(overlay.querySelector('.dropdown-header-title')?.textContent).toContain('Test User');
             expect(overlay.querySelector('.dropdown-header-subtitle')?.textContent).toContain('Пользователь');
-            expect(overlay.querySelectorAll('ui-dropdown-menu-item').length).toBe(2);
+            expect(overlay.querySelectorAll('ui-dropdown-menu-item').length).toBe(3);
+        });
+
+        it('should open the profile page of the user on a click on the name', () => {
+            userSubject.next({ ...mockUser, login: 'a/b Иван' });
+            spectator = createComponent();
+            const router = spectator.inject(Router);
+            jest.spyOn(router, 'navigate').mockResolvedValue(true);
+            openMenu();
+
+            document.querySelector<HTMLElement>('.cdk-overlay-container [data-testid="user-name"]')!.click();
+
+            expect(router.navigate).toHaveBeenCalledWith(['/users', 'a/b Иван']);
         });
 
         it('should render login item when not authenticated', () => {

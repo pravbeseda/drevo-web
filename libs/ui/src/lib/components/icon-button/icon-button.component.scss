@@ -5,3 +5,10 @@
         transition: transform 0.2s ease;
     }
 }
+
+// Wider than the icon box the button reserves, so it is centred on the button rather than laid out in the box.
+.avatar {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+}

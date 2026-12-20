@@ -10,13 +10,17 @@
         icon="account_circle"
         label="Аккаунт"
         testId="account-button"
+        [avatar]="displayName()"
         [uiDropdownMenuTriggerFor]="menuContent"
     />
 
     <ng-template #menuContent>
         <ui-dropdown-menu>
             @if (isAuthenticated()) {
-                <div class="dropdown-header">
+                <ui-dropdown-menu-item
+                    class="dropdown-header"
+                    (clicked)="openProfile()"
+                >
                     <span
                         class="dropdown-header-title"
                         data-testid="user-name"
@@ -29,7 +33,7 @@
                     >
                         {{ roleLabel() }}
                     </span>
-                </div>
+                </ui-dropdown-menu-item>
                 <hr class="dropdown-divider" />
                 <ui-dropdown-menu-item
                     icon="download"

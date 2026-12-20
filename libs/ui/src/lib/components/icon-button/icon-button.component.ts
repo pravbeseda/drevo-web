@@ -1,3 +1,5 @@
+import { AvatarComponent } from '../avatar/avatar.component';
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
@@ -6,7 +8,7 @@ import { RouterLink } from '@angular/router';
 
 @Component({
     selector: 'ui-icon-button',
-    imports: [MatIconButton, MatIcon, MatTooltip, RouterLink],
+    imports: [AvatarComponent, MatIconButton, MatIcon, MatTooltip, NgTemplateOutlet, RouterLink],
     templateUrl: './icon-button.component.html',
     styleUrl: './icon-button.component.scss',
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -16,6 +18,8 @@ import { RouterLink } from '@angular/router';
 })
 export class IconButtonComponent {
     readonly icon = input.required<string>();
+    /** A person's name: their avatar takes the place of the icon, which stays for an empty name. */
+    readonly avatar = input<string>();
     readonly label = input('');
     /** Names the control without the tooltip `label` brings; wins over `label`. */
     readonly ariaLabel = input<string>(undefined, { alias: 'aria-label' });
