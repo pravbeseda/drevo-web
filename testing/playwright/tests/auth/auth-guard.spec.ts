@@ -1,4 +1,6 @@
 import { expect, test } from '../../fixtures';
+import { getNotification } from '../../helpers/notification';
+import { LayoutPage } from '../../pages/layout.page';
 
 test.describe('Auth guard', () => {
     test.describe('Unauthenticated user', () => {
@@ -24,6 +26,21 @@ test.describe('Auth guard', () => {
             await page.goto('/');
 
             await expect(page).toHaveURL('/');
+        });
+
+        test('stays on the page, with no error shown, when the connection drops for a moment', async ({
+            authenticatedPage: page,
+        }) => {
+            await page.route('**/api/auth/me', route => route.abort('internetdisconnected'), { times: 1 });
+            await page.route('**/api/auth/csrf', route => route.abort('internetdisconnected'), { times: 1 });
+            const sessionConfirmed = page.waitForResponse('**/api/auth/me');
+
+            await page.goto('/');
+            await sessionConfirmed;
+            await new LayoutPage(page).waitForAuthReady();
+
+            await expect(page).toHaveURL('/');
+            await expect(getNotification(page, 'error')).toHaveCount(0);
         });
     });
 });

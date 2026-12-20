@@ -57,7 +57,7 @@ A `/api/v2/` endpoint is Symfony's and follows `legacy-drevo-yii/symfony/openapi
 
 ## Authentication & HTTP
 
-- **AuthInterceptor** — CSRF tokens (auto-added to POST/PUT/DELETE/PATCH), 401/403 handling
+- **AuthInterceptor** — CSRF tokens (auto-added to POST/PUT/DELETE/PATCH), 401/403 handling, and up to three repeats of the session check (`/api/auth/me`) and of the CSRF token request when they got no answer: a failed check makes a guest of the reader and the guard sends them to the login form
 - **Credentials** — `withCredentials: true` for all requests to our API, and never on a third-party one: an `access-control-allow-origin: *` answer, like OpenRouter's, fails a request with credentials — `openRouterOptions` in `services/ai-review/ai-request.ts` holds the options every OpenRouter call shares
 - **Per-request error control** — HTTP context tokens from `@drevo-web/core`:
 

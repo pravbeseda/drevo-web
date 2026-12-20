@@ -12,13 +12,15 @@ import {
 } from '@angular/common/http';
 import { Injectable, inject, Injector } from '@angular/core';
 import { LoggerService, readApiErrorBody } from '@drevo-web/core';
-import { Observable, throwError } from 'rxjs';
-import { catchError, filter, finalize, shareReplay, switchMap, take } from 'rxjs/operators';
+import { Observable, throwError, timer } from 'rxjs';
+import { catchError, filter, finalize, retry, shareReplay, switchMap, take } from 'rxjs/operators';
 
 const STATE_CHANGING_METHODS = ['POST', 'PUT', 'DELETE', 'PATCH'];
 const CSRF_ENDPOINTS = ['/api/auth/csrf'];
 const AUTH_ENDPOINTS = ['/api/auth/login', '/api/auth/logout'];
 const AUTH_CHECK_ENDPOINT = '/api/auth/me';
+const UNANSWERED_RETRY_COUNT = 3;
+const UNANSWERED_RETRY_DELAY_MS = 500;
 
 // Internal request marker to prevent infinite CSRF retry loops without affecting CORS preflight
 export const CSRF_ALREADY_RETRIED = new HttpContextToken<boolean>(() => false);
@@ -50,7 +52,7 @@ export class AuthInterceptor implements HttpInterceptor {
 
         // Skip CSRF token endpoint
         if (this.isCsrfEndpoint(request.url)) {
-            return next.handle(this.addCredentials(request));
+            return this.sendUntilAnswered(this.addCredentials(request), next);
         }
 
         // Add credentials to all API requests
@@ -58,9 +60,10 @@ export class AuthInterceptor implements HttpInterceptor {
 
         // For GET requests, just add credentials
         if (!this.isStateChangingMethod(request.method)) {
-            return next
-                .handle(request)
-                .pipe(catchError((error: HttpErrorResponse) => this.handleError(error, request, next)));
+            const response$ = this.matchesEndpoint(request.url, AUTH_CHECK_ENDPOINT)
+                ? this.sendUntilAnswered(request, next)
+                : next.handle(request);
+            return response$.pipe(catchError((error: HttpErrorResponse) => this.handleError(error, request, next)));
         }
 
         // For auth endpoints (login/logout), add CSRF directly without waiting
@@ -74,6 +77,27 @@ export class AuthInterceptor implements HttpInterceptor {
             filter(inProgress => !inProgress),
             take(1),
             switchMap(() => this.addCsrfAndSend(request, next)),
+        );
+    }
+
+    /**
+     * For the two requests every page opens with. A session check that fails makes a guest of the
+     * reader, and the guard sends them to the login form; one that got no answer says nothing about
+     * the session, so it is asked again first. The error toast sits outside this interceptor and sees
+     * only the last failure.
+     */
+    private sendUntilAnswered(request: HttpRequest<unknown>, next: HttpHandler): Observable<HttpEvent<unknown>> {
+        return next.handle(request).pipe(
+            retry({
+                count: UNANSWERED_RETRY_COUNT,
+                delay: (error: unknown) => {
+                    if (!(error instanceof HttpErrorResponse) || error.status !== 0) {
+                        return throwError(() => error);
+                    }
+                    this.logger.info('No answer, asking again', { url: request.url });
+                    return timer(UNANSWERED_RETRY_DELAY_MS);
+                },
+            }),
         );
     }
 

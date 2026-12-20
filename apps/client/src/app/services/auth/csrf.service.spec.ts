@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
 import { config, forkJoin } from 'rxjs';
-import { LoggerService } from '@drevo-web/core';
+import { LoggerService, SKIP_ERROR_NOTIFICATION } from '@drevo-web/core';
 import { mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
 import { CsrfResponse } from '@drevo-web/shared';
 import { CsrfService } from './csrf.service';
@@ -136,6 +136,30 @@ describe('CsrfService', () => {
             });
 
             const req = httpController.expectOne('http://test-api/api/auth/csrf');
+            req.flush(mockCsrfResponse);
+        });
+
+        it('should leave a failure to be shown, as a logout may be waiting for the same token', () => {
+            spectator.service.initCsrfToken();
+
+            const req = httpController.expectOne('http://test-api/api/auth/csrf');
+            expect(req.request.context.get(SKIP_ERROR_NOTIFICATION)).toBe(false);
+            req.flush(mockCsrfResponse);
+        });
+
+        it('should not repeat a request that got no answer: the interceptor already has', () => {
+            spectator.service.initCsrfToken();
+            httpController.expectOne('http://test-api/api/auth/csrf').error(new ProgressEvent('error'));
+
+            httpController.expectNone('http://test-api/api/auth/csrf');
+            expect(loggerService.mockLogger.error).toHaveBeenCalledTimes(1);
+        });
+
+        it('should time out inside HttpClient, where the interceptors repeat the request and report it', () => {
+            spectator.service.initCsrfToken();
+
+            const req = httpController.expectOne('http://test-api/api/auth/csrf');
+            expect(req.request.timeout).toBeGreaterThan(0);
             req.flush(mockCsrfResponse);
         });
 
