@@ -201,18 +201,19 @@ describe('TopicListPagesService', () => {
             expect(ids()).toEqual([9, 1, 2, 3]);
         });
 
-        it('leaves a page still in flight to arrive below', () => {
+        it('waits for a page still in flight, whose rows are staler than its own', () => {
             const inFlight = new Subject<ForumTopicListResponse>();
-            fetchPage.mockReturnValue(inFlight);
+            const answered: ForumTopicListItem = { ...createItem(2), lastExcerpt: 'Новый ответ' };
+            fetchPage.mockReturnValueOnce(inFlight);
+            fetchPage.mockReturnValueOnce(of({ ...createPage(1, [2]), items: [answered] }));
             spectator.service.reset(createPage(1, [1]), fetchPage);
             spectator.service.loadMore();
-            fetchPage.mockReturnValue(of(createPage(1, [9])));
 
             spectator.service.refresh();
-            expect(spectator.service.loadState()).toBe('loading');
-            inFlight.next(createPage(2, [2]));
+            inFlight.next(createPage(2, [2, 3]));
+            inFlight.complete();
 
-            expect(ids()).toEqual([9, 1, 2]);
+            expect(spectator.service.items()).toEqual([answered, createItem(1), createItem(3)]);
             expect(spectator.service.loadState()).toBe('idle');
         });
 
@@ -258,6 +259,8 @@ describe('TopicListPagesService', () => {
         });
 
         it('does nothing before there is a list', () => {
+            spectator.service.refresh();
+            spectator.service.reset(undefined, fetchPage);
             spectator.service.refresh();
 
             expect(fetchPage).not.toHaveBeenCalled();

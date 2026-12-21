@@ -4,8 +4,8 @@ import { Injectable, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LoggerService } from '@drevo-web/core';
 import { ForumTopicListItem, ForumTopicListResponse } from '@drevo-web/shared';
-import { EMPTY, Observable, Subject, of } from 'rxjs';
-import { catchError, concatMap, switchMap, takeUntil } from 'rxjs/operators';
+import { EMPTY, Observable, Subject } from 'rxjs';
+import { catchError, concatMap, switchMap, tap } from 'rxjs/operators';
 
 /**
  * Where the end of the list stands. A failed end waits for the reader's retry:
@@ -14,6 +14,9 @@ import { catchError, concatMap, switchMap, takeUntil } from 'rxjs/operators';
 export type TopicListLoadState = 'idle' | 'loading' | 'failed';
 
 export type TopicPageFetch = (page: number) => Observable<ForumTopicListResponse>;
+
+/** What the list asks the server for: the page below the loaded ones, or the first one again. */
+type TopicListLoad = 'next' | 'refresh';
 
 /**
  * The pages of a topic list loaded so far. The owner loads the first page —
@@ -27,16 +30,13 @@ export class TopicListPagesService {
     private readonly logger = inject(LoggerService).withContext('TopicListPagesService');
     private readonly forumReadService = inject(ForumReadService);
     private readonly resetSubject = new Subject<TopicPageFetch>();
-    private readonly nextPageSubject = new Subject<void>();
-    private readonly refreshSubject = new Subject<TopicPageFetch>();
+    private readonly loadSubject = new Subject<TopicListLoad>();
 
     private readonly _items = signal<readonly ForumTopicListItem[]>([]);
     private readonly _total = signal(0);
     private readonly _loadState = signal<TopicListLoadState>('idle');
     private lastPage = 0;
     private totalPages = 0;
-    /** How the list on screen pages; absent while there is no list. */
-    private fetchPage: TopicPageFetch | undefined;
 
     readonly items = this._items.asReadonly();
     readonly total = this._total.asReadonly();
@@ -45,27 +45,18 @@ export class TopicListPagesService {
     constructor() {
         this.resetSubject
             .pipe(
-                // A new list drops the page still in flight for the previous one.
-                switchMap(fetchPage => this.nextPageSubject.pipe(concatMap(() => this.fetchNextPage(fetchPage)))),
-                takeUntilDestroyed(),
-            )
-            .subscribe(response => this.appendPage(response));
-
-        this.refreshSubject
-            .pipe(
+                // A new list drops the load still in flight for the previous one.
                 switchMap(fetchPage =>
-                    fetchPage(1).pipe(
-                        // A list reset in the meantime — the reader moved on — is not this refresh's to change.
-                        takeUntil(this.resetSubject),
-                        catchError((error: unknown) => {
-                            this.logger.error('Failed to refresh forum topics', error);
-                            return EMPTY;
-                        }),
+                    // One at a time: a page asked for before a refresh would land after it with staler rows.
+                    this.loadSubject.pipe(
+                        concatMap(load =>
+                            load === 'next' ? this.loadNextPage(fetchPage) : this.refreshFirstPage(fetchPage),
+                        ),
                     ),
                 ),
                 takeUntilDestroyed(),
             )
-            .subscribe(firstPage => this.applyRefreshed(firstPage));
+            .subscribe();
     }
 
     /** Starts over from the first page, or from nothing when there is no list to page through. */
@@ -76,7 +67,6 @@ export class TopicListPagesService {
         this._loadState.set('idle');
         this.lastPage = firstPage?.page ?? 0;
         this.totalPages = firstPage?.totalPages ?? 0;
-        this.fetchPage = firstPage ? fetchPage : undefined;
         this.resetSubject.next(fetchPage);
     }
 
@@ -85,8 +75,8 @@ export class TopicListPagesService {
      * The rows loaded below stay, and so does the reader's place among them.
      */
     refresh(): void {
-        if (this.fetchPage) {
-            this.refreshSubject.next(this.fetchPage);
+        if (this.lastPage > 0) {
+            this.loadSubject.next('refresh');
         }
     }
 
@@ -109,14 +99,26 @@ export class TopicListPagesService {
 
     private requestNextPage(): void {
         this._loadState.set('loading');
-        this.nextPageSubject.next();
+        this.loadSubject.next('next');
     }
 
-    private fetchNextPage(fetchPage: TopicPageFetch): Observable<ForumTopicListResponse | undefined> {
+    private loadNextPage(fetchPage: TopicPageFetch): Observable<ForumTopicListResponse> {
         return fetchPage(this.lastPage + 1).pipe(
+            tap(page => this.appendPage(page)),
             catchError((error: unknown) => {
                 this.logger.error('Failed to load more forum topics', error);
-                return of(undefined);
+                this._loadState.set('failed');
+                return EMPTY;
+            }),
+        );
+    }
+
+    private refreshFirstPage(fetchPage: TopicPageFetch): Observable<ForumTopicListResponse> {
+        return fetchPage(1).pipe(
+            tap(firstPage => this.applyRefreshed(firstPage)),
+            catchError((error: unknown) => {
+                this.logger.error('Failed to refresh forum topics', error);
+                return EMPTY;
             }),
         );
     }
@@ -130,12 +132,7 @@ export class TopicListPagesService {
         this.totalPages = firstPage.totalPages;
     }
 
-    private appendPage(response: ForumTopicListResponse | undefined): void {
-        if (!response) {
-            this._loadState.set('failed');
-            return;
-        }
-
+    private appendPage(response: ForumTopicListResponse): void {
         this.forgetReadStates(response.items);
         this._items.update(items => mergePage(items, response.items, item => item.id));
         this._total.set(response.total);
