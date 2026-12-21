@@ -4,6 +4,7 @@ import { forumEditorExtensions } from '../../helpers/forum-editor-extensions';
 import { quoteForumText } from '../../helpers/forum-quote';
 import { htmlToLines } from '../../helpers/html-to-text';
 import { messageExcerpt } from '../../helpers/message-excerpt';
+import { TopicListPagesService } from '../../services/topic-list-pages/topic-list-pages.service';
 import { ForumSendBarComponent } from '../forum-send-bar/forum-send-bar.component';
 import { DOCUMENT } from '@angular/common';
 import {
@@ -51,6 +52,7 @@ export class ForumComposerComponent {
     private readonly logger = inject(LoggerService).withContext('ForumComposer');
     private readonly notification = inject(NotificationService);
     private readonly drafts = inject(ForumDraftService);
+    private readonly pages = inject(TopicListPagesService);
 
     private readonly _draft = signal('');
     private readonly _replyTarget = signal<ForumMessage | undefined>(undefined);
@@ -205,6 +207,10 @@ export class ForumComposerComponent {
         const { message, approved } = outcome.result;
         void this.drafts.discardSent(topicId, sentText);
         this.logger.info('Reply posted', { topicId, messageId: message.id, approved });
+        if (approved) {
+            // The list stays beside whichever topic the reader is in by now.
+            this.pages.refresh();
+        }
         if (!stillHere) {
             return;
         }

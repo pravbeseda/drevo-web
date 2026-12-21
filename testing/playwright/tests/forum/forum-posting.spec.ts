@@ -144,6 +144,36 @@ test.describe('Forum posting', () => {
             await expect(topic.composerText).toHaveText('Мой ответ и ещё');
         });
 
+        test('moves the answered topic to the top of the list and quotes the answer there', async ({
+            authenticatedPage: page,
+            isMobile,
+        }) => {
+            test.skip(isMobile, TWO_PANES_ONLY);
+            await mockForumReplyApi(page, OTHER_TOPIC_ID, createForumPostedMessageDto(NEW_MESSAGE));
+            const { topic, topics } = await openTwoTopics(page);
+            await topics.link('Вторая тема').click();
+            await expect(page).toHaveURL(new RegExp(`/forum/topic/${OTHER_TOPIC_ID}$`));
+            await expect(topics.items.first()).toContainText('Первая тема');
+            await mockForumTopicsApi(
+                page,
+                createForumTopicListResponse([
+                    createForumTopicListItemDto({
+                        id: OTHER_TOPIC_ID,
+                        title: 'Вторая тема',
+                        lastExcerpt: 'Мой ответ',
+                    }),
+                    createForumTopicListItemDto({ id: TOPIC_ID, title: 'Первая тема' }),
+                ]),
+            );
+
+            await topic.write('Мой ответ');
+            await topic.send.click();
+
+            await expect(topics.items.first()).toContainText('Вторая тема');
+            await expect(topics.excerpt('Вторая тема')).toHaveText('Мой ответ');
+            await expect(topics.items).toHaveCount(2);
+        });
+
         test('writes in a field one line high, with no frame or lint column, that grows with the text', async ({
             authenticatedPage: page,
         }) => {

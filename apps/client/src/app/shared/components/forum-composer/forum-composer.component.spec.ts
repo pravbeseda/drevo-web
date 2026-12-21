@@ -2,6 +2,7 @@ import { ForumComposerComponent } from './forum-composer.component';
 import { ForumDraftService } from '../../../services/forum/forum-draft.service';
 import { mockForumDraftProvider } from '../../../services/forum/forum-draft.testing';
 import { ForumService } from '../../../services/forum/forum.service';
+import { TopicListPagesService } from '../../services/topic-list-pages/topic-list-pages.service';
 import { NotificationService } from '@drevo-web/core';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { EditorComponent } from '@drevo-web/editor';
@@ -38,6 +39,7 @@ describe('ForumComposerComponent', () => {
             mockLoggerProvider(),
             mockProvider(ForumService),
             mockProvider(NotificationService),
+            mockProvider(TopicListPagesService),
             mockForumDraftProvider(),
         ],
     });
@@ -300,6 +302,15 @@ describe('ForumComposerComponent', () => {
         expect(spectator.query('[data-testid="composer-reply"]')).toBeNull();
     });
 
+    it('refreshes the topic list once a message is approved, since its topic now heads it', () => {
+        forumService.reply.mockReturnValue(posted(true));
+        type('Ответ');
+
+        spectator.click(sendButton() as HTMLElement);
+
+        expect(spectator.inject(TopicListPagesService).refresh).toHaveBeenCalledTimes(1);
+    });
+
     it('says a message waits for a moderator instead of handing it on', () => {
         forumService.reply.mockReturnValue(posted(false));
         const sent: ForumMessage[] = [];
@@ -312,6 +323,7 @@ describe('ForumComposerComponent', () => {
         expect(spectator.inject(NotificationService).info).toHaveBeenCalledWith(
             'Сообщение отправлено на модерацию и появится после проверки.',
         );
+        expect(spectator.inject(TopicListPagesService).refresh).not.toHaveBeenCalled();
         expect(spectator.query(EditorComponent)?.content()).toBe('');
     });
 
@@ -548,6 +560,7 @@ describe('ForumComposerComponent', () => {
             expect(drafts.discardSent).toHaveBeenCalledWith(42, 'Ответ');
             expect(sent).toEqual([]);
             expect(content()).toBe('Другой ответ');
+            expect(spectator.inject(TopicListPagesService).refresh).toHaveBeenCalledTimes(1);
         });
     });
 });

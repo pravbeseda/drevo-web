@@ -174,46 +174,91 @@ describe('TopicListPagesService', () => {
         expect(fetchPage).not.toHaveBeenCalled();
     });
 
-    describe('reload', () => {
-        it('loads the first page again and starts the list over from it — a new topic heads it', () => {
-            spectator.service.reset(createPage(1, [1]), fetchPage);
+    describe('refresh', () => {
+        it('puts the first page, loaded again, on top of the rows it does not hold', () => {
+            const answered: ForumTopicListItem = { ...createItem(3), lastExcerpt: 'Новый ответ' };
+            fetchPage.mockReturnValue(of(createPage(2, [3, 4])));
+            spectator.service.reset(createPage(1, [1, 2]), fetchPage);
             spectator.service.loadMore();
-            fetchPage.mockReturnValue(of(createPage(1, [9, 1])));
+            fetchPage.mockReturnValue(of({ ...createPage(1, [3, 1]), items: [answered, createItem(1)] }));
 
-            spectator.service.reload();
+            spectator.service.refresh();
 
             expect(fetchPage).toHaveBeenLastCalledWith(1);
-            expect(ids()).toEqual([9, 1]);
+            expect(spectator.service.items()).toEqual([answered, createItem(1), createItem(2), createItem(4)]);
+        });
 
-            fetchPage.mockReturnValue(of(createPage(2, [2])));
+        it('goes on paging from the last page loaded before it', () => {
+            spectator.service.reset(createPage(1, [1]), fetchPage);
             spectator.service.loadMore();
+            fetchPage.mockReturnValue(of(createPage(1, [9])));
+            spectator.service.refresh();
+            fetchPage.mockReturnValue(of(createPage(3, [2, 3])));
+
+            spectator.service.loadMore();
+
+            expect(fetchPage).toHaveBeenLastCalledWith(3);
+            expect(ids()).toEqual([9, 1, 2, 3]);
+        });
+
+        it('leaves a page still in flight to arrive below', () => {
+            const inFlight = new Subject<ForumTopicListResponse>();
+            fetchPage.mockReturnValue(inFlight);
+            spectator.service.reset(createPage(1, [1]), fetchPage);
+            spectator.service.loadMore();
+            fetchPage.mockReturnValue(of(createPage(1, [9])));
+
+            spectator.service.refresh();
+            expect(spectator.service.loadState()).toBe('loading');
+            inFlight.next(createPage(2, [2]));
+
             expect(ids()).toEqual([9, 1, 2]);
+            expect(spectator.service.loadState()).toBe('idle');
+        });
+
+        it('counts the topic that starts an empty list', () => {
+            spectator.service.reset({ ...createPage(1, [], 0), total: 0 }, fetchPage);
+            fetchPage.mockReturnValue(of(createPage(1, [9], 1)));
+
+            spectator.service.refresh();
+
+            expect(ids()).toEqual([9]);
+            expect(spectator.service.total()).toBe(1);
+        });
+
+        it('drops the read states of the topics it loads, being fresher than them', () => {
+            spectator.service.reset(createPage(1, [1]), fetchPage);
+            fetchPage.mockReturnValue(of(createPage(1, [9])));
+
+            spectator.service.refresh();
+
+            expect(spectator.inject(ForumReadService).forget).toHaveBeenLastCalledWith([9]);
         });
 
         it('keeps the list it has when the first page fails to load', () => {
             spectator.service.reset(createPage(1, [1]), fetchPage);
             fetchPage.mockReturnValue(throwError(() => new Error('offline')));
 
-            spectator.service.reload();
+            spectator.service.refresh();
 
             expect(ids()).toEqual([1]);
             expect(logger.error).toHaveBeenCalled();
         });
 
-        it('drops a reload that a new list replaced before it arrived', () => {
+        it('drops a refresh that a new list replaced before it arrived', () => {
             spectator.service.reset(createPage(1, [1]), fetchPage);
-            const slowReload = new Subject<ForumTopicListResponse>();
-            fetchPage.mockReturnValue(slowReload);
-            spectator.service.reload();
+            const slowRefresh = new Subject<ForumTopicListResponse>();
+            fetchPage.mockReturnValue(slowRefresh);
+            spectator.service.refresh();
 
             spectator.service.reset(createPage(1, [5]), jest.fn());
-            slowReload.next(createPage(1, [9, 1]));
+            slowRefresh.next(createPage(1, [9, 1]));
 
             expect(ids()).toEqual([5]);
         });
 
         it('does nothing before there is a list', () => {
-            spectator.service.reload();
+            spectator.service.refresh();
 
             expect(fetchPage).not.toHaveBeenCalled();
         });
