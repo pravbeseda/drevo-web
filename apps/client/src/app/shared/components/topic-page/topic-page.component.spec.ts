@@ -5,6 +5,7 @@ import { ForumReadService } from '../../../services/forum/forum-read.service';
 import { mockForumReadProvider } from '../../../services/forum/forum-read.testing';
 import { createRouteSnapshot } from '../../testing/route-testing.helper';
 import { ForumTopicResolveResult } from '../../services/forum-topic-page/forum-topic-page-data.service';
+import { TopicListPagesService } from '../../services/topic-list-pages/topic-list-pages.service';
 import { ForumComposerComponent } from '../forum-composer/forum-composer.component';
 import { MessageCardComponent } from '../message-card/message-card.component';
 import { TopicPageComponent } from './topic-page.component';
@@ -13,7 +14,7 @@ import { ActivatedRoute, Router, UrlSegment, provideRouter } from '@angular/rout
 import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { ForumMessage, ForumTopic, ForumTopicPage, User } from '@drevo-web/shared';
 import { createMockUser } from '@drevo-web/shared/testing';
-import { Spectator, createComponentFactory } from '@ngneat/spectator/jest';
+import { Spectator, createComponentFactory, mockProvider } from '@ngneat/spectator/jest';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 
 const topic: ForumTopic = {
@@ -66,7 +67,13 @@ describe('TopicPageComponent', () => {
 
     const createComponent = createComponentFactory({
         component: TopicPageComponent,
-        providers: [provideRouter([]), mockLoggerProvider(), mockForumDraftProvider(), mockForumReadProvider()],
+        providers: [
+            provideRouter([]),
+            mockLoggerProvider(),
+            mockForumDraftProvider(),
+            mockForumReadProvider(),
+            mockProvider(TopicListPagesService),
+        ],
         detectChanges: false,
     });
 

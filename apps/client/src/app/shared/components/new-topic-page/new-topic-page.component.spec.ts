@@ -135,7 +135,7 @@ describe('NewTopicPageComponent', () => {
 
             submit();
 
-            expect(spectator.inject(TopicListPagesService).reload).toHaveBeenCalled();
+            expect(spectator.inject(TopicListPagesService).refresh).toHaveBeenCalled();
             expect(navigate).toHaveBeenCalledWith(['../topic', 43], { relativeTo: route });
         });
 

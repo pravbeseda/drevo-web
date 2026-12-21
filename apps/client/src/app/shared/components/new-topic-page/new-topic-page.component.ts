@@ -132,7 +132,7 @@ export class NewTopicPageComponent {
             return;
         }
 
-        this.pages.reload();
+        this.pages.refresh();
         void this.router.navigate(['../topic', topicId], { relativeTo: this.route });
     }
 

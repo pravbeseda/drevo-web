@@ -4,8 +4,8 @@ import { Injectable, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LoggerService } from '@drevo-web/core';
 import { ForumTopicListItem, ForumTopicListResponse } from '@drevo-web/shared';
-import { EMPTY, Observable, Subject, of } from 'rxjs';
-import { catchError, concatMap, map, switchMap, takeUntil } from 'rxjs/operators';
+import { EMPTY, Observable, Subject, merge } from 'rxjs';
+import { catchError, switchMap, tap } from 'rxjs/operators';
 
 /**
  * Where the end of the list stands. A failed end waits for the reader's retry:
@@ -28,15 +28,13 @@ export class TopicListPagesService {
     private readonly forumReadService = inject(ForumReadService);
     private readonly resetSubject = new Subject<TopicPageFetch>();
     private readonly nextPageSubject = new Subject<void>();
-    private readonly reloadSubject = new Subject<TopicPageFetch>();
+    private readonly refreshSubject = new Subject<void>();
 
     private readonly _items = signal<readonly ForumTopicListItem[]>([]);
     private readonly _total = signal(0);
     private readonly _loadState = signal<TopicListLoadState>('idle');
     private lastPage = 0;
     private totalPages = 0;
-    /** How the list on screen pages; absent while there is no list. */
-    private fetchPage: TopicPageFetch | undefined;
 
     readonly items = this._items.asReadonly();
     readonly total = this._total.asReadonly();
@@ -45,28 +43,16 @@ export class TopicListPagesService {
     constructor() {
         this.resetSubject
             .pipe(
-                // A new list drops the page still in flight for the previous one.
-                switchMap(fetchPage => this.nextPageSubject.pipe(concatMap(() => this.fetchNextPage(fetchPage)))),
-                takeUntilDestroyed(),
-            )
-            .subscribe(response => this.appendPage(response));
-
-        this.reloadSubject
-            .pipe(
+                // A new list drops the loads still in flight for the previous one.
                 switchMap(fetchPage =>
-                    fetchPage(1).pipe(
-                        // A list reset in the meantime — the reader moved on — is not this reload's to overwrite.
-                        takeUntil(this.resetSubject),
-                        map(firstPage => ({ firstPage, fetchPage })),
-                        catchError((error: unknown) => {
-                            this.logger.error('Failed to reload forum topics', error);
-                            return EMPTY;
-                        }),
+                    merge(
+                        this.nextPageSubject.pipe(switchMap(() => this.loadNextPage(fetchPage))),
+                        this.refreshSubject.pipe(switchMap(() => this.refreshFirstPage(fetchPage))),
                     ),
                 ),
                 takeUntilDestroyed(),
             )
-            .subscribe(({ firstPage, fetchPage }) => this.reset(firstPage, fetchPage));
+            .subscribe();
     }
 
     /** Starts over from the first page, or from nothing when there is no list to page through. */
@@ -77,14 +63,22 @@ export class TopicListPagesService {
         this._loadState.set('idle');
         this.lastPage = firstPage?.page ?? 0;
         this.totalPages = firstPage?.totalPages ?? 0;
-        this.fetchPage = firstPage ? fetchPage : undefined;
         this.resetSubject.next(fetchPage);
     }
 
-    /** Loads the list again from its first page — after the reader started a topic, which heads it. */
-    reload(): void {
-        if (this.fetchPage) {
-            this.reloadSubject.next(this.fetchPage);
+    /**
+     * Loads the first page again — after the reader posted, which moves the topic up to it.
+     * The rows loaded below stay, and so does the reader's place among them.
+     */
+    refresh(): void {
+        if (this.lastPage === 0) {
+            return;
+        }
+
+        this.refreshSubject.next();
+        if (this._loadState() === 'loading') {
+            // Asked for before the post, the page in flight would bring the old rows back.
+            this.requestNextPage();
         }
     }
 
@@ -110,21 +104,37 @@ export class TopicListPagesService {
         this.nextPageSubject.next();
     }
 
-    private fetchNextPage(fetchPage: TopicPageFetch): Observable<ForumTopicListResponse | undefined> {
+    private loadNextPage(fetchPage: TopicPageFetch): Observable<ForumTopicListResponse> {
         return fetchPage(this.lastPage + 1).pipe(
+            tap(page => this.appendPage(page)),
             catchError((error: unknown) => {
                 this.logger.error('Failed to load more forum topics', error);
-                return of(undefined);
+                this._loadState.set('failed');
+                return EMPTY;
             }),
         );
     }
 
-    private appendPage(response: ForumTopicListResponse | undefined): void {
-        if (!response) {
-            this._loadState.set('failed');
-            return;
-        }
+    private refreshFirstPage(fetchPage: TopicPageFetch): Observable<ForumTopicListResponse> {
+        return fetchPage(1).pipe(
+            tap(firstPage => this.applyRefreshed(firstPage)),
+            catchError((error: unknown) => {
+                this.logger.error('Failed to refresh forum topics', error);
+                return EMPTY;
+            }),
+        );
+    }
 
+    private applyRefreshed(firstPage: ForumTopicListResponse): void {
+        const refreshedIds = new Set(firstPage.items.map(item => item.id));
+
+        this.forgetReadStates(firstPage.items);
+        this._items.update(items => [...firstPage.items, ...items.filter(item => !refreshedIds.has(item.id))]);
+        this._total.set(firstPage.total);
+        this.totalPages = firstPage.totalPages;
+    }
+
+    private appendPage(response: ForumTopicListResponse): void {
         this.forgetReadStates(response.items);
         this._items.update(items => mergePage(items, response.items, item => item.id));
         this._total.set(response.total);
