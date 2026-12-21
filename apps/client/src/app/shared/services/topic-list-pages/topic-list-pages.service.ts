@@ -4,8 +4,8 @@ import { Injectable, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LoggerService } from '@drevo-web/core';
 import { ForumTopicListItem, ForumTopicListResponse } from '@drevo-web/shared';
-import { EMPTY, Observable, Subject } from 'rxjs';
-import { catchError, concatMap, switchMap, tap } from 'rxjs/operators';
+import { EMPTY, Observable, Subject, merge } from 'rxjs';
+import { catchError, switchMap, tap } from 'rxjs/operators';
 
 /**
  * Where the end of the list stands. A failed end waits for the reader's retry:
@@ -14,9 +14,6 @@ import { catchError, concatMap, switchMap, tap } from 'rxjs/operators';
 export type TopicListLoadState = 'idle' | 'loading' | 'failed';
 
 export type TopicPageFetch = (page: number) => Observable<ForumTopicListResponse>;
-
-/** What the list asks the server for: the page below the loaded ones, or the first one again. */
-type TopicListLoad = 'next' | 'refresh';
 
 /**
  * The pages of a topic list loaded so far. The owner loads the first page —
@@ -30,7 +27,8 @@ export class TopicListPagesService {
     private readonly logger = inject(LoggerService).withContext('TopicListPagesService');
     private readonly forumReadService = inject(ForumReadService);
     private readonly resetSubject = new Subject<TopicPageFetch>();
-    private readonly loadSubject = new Subject<TopicListLoad>();
+    private readonly nextPageSubject = new Subject<void>();
+    private readonly refreshSubject = new Subject<void>();
 
     private readonly _items = signal<readonly ForumTopicListItem[]>([]);
     private readonly _total = signal(0);
@@ -45,13 +43,11 @@ export class TopicListPagesService {
     constructor() {
         this.resetSubject
             .pipe(
-                // A new list drops the load still in flight for the previous one.
+                // A new list drops the loads still in flight for the previous one.
                 switchMap(fetchPage =>
-                    // One at a time: a page asked for before a refresh would land after it with staler rows.
-                    this.loadSubject.pipe(
-                        concatMap(load =>
-                            load === 'next' ? this.loadNextPage(fetchPage) : this.refreshFirstPage(fetchPage),
-                        ),
+                    merge(
+                        this.nextPageSubject.pipe(switchMap(() => this.loadNextPage(fetchPage))),
+                        this.refreshSubject.pipe(switchMap(() => this.refreshFirstPage(fetchPage))),
                     ),
                 ),
                 takeUntilDestroyed(),
@@ -75,8 +71,14 @@ export class TopicListPagesService {
      * The rows loaded below stay, and so does the reader's place among them.
      */
     refresh(): void {
-        if (this.lastPage > 0) {
-            this.loadSubject.next('refresh');
+        if (this.lastPage === 0) {
+            return;
+        }
+
+        this.refreshSubject.next();
+        if (this._loadState() === 'loading') {
+            // Asked for before the post, the page in flight would bring the old rows back.
+            this.requestNextPage();
         }
     }
 
@@ -99,7 +101,7 @@ export class TopicListPagesService {
 
     private requestNextPage(): void {
         this._loadState.set('loading');
-        this.loadSubject.next('next');
+        this.nextPageSubject.next();
     }
 
     private loadNextPage(fetchPage: TopicPageFetch): Observable<ForumTopicListResponse> {

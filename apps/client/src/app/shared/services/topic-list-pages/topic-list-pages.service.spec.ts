@@ -201,20 +201,35 @@ describe('TopicListPagesService', () => {
             expect(ids()).toEqual([9, 1, 2, 3]);
         });
 
-        it('waits for a page still in flight, whose rows are staler than its own', () => {
-            const inFlight = new Subject<ForumTopicListResponse>();
+        it('asks again for a page still in flight, whose rows are staler, without waiting for it', () => {
+            const stale = new Subject<ForumTopicListResponse>();
+            const askedAgain = new Subject<ForumTopicListResponse>();
             const answered: ForumTopicListItem = { ...createItem(2), lastExcerpt: 'Новый ответ' };
-            fetchPage.mockReturnValueOnce(inFlight);
-            fetchPage.mockReturnValueOnce(of({ ...createPage(1, [2]), items: [answered] }));
+            fetchPage.mockReturnValueOnce(stale);
             spectator.service.reset(createPage(1, [1]), fetchPage);
             spectator.service.loadMore();
+            fetchPage.mockImplementation((page: number) =>
+                page === 1 ? of({ ...createPage(1, [2]), items: [answered] }) : askedAgain,
+            );
 
             spectator.service.refresh();
-            inFlight.next(createPage(2, [2, 3]));
-            inFlight.complete();
+            stale.next(createPage(2, [2, 3]));
+
+            expect(spectator.service.items()).toEqual([answered, createItem(1)]);
+            expect(spectator.service.loadState()).toBe('loading');
+
+            askedAgain.next(createPage(2, [1, 3]));
 
             expect(spectator.service.items()).toEqual([answered, createItem(1), createItem(3)]);
             expect(spectator.service.loadState()).toBe('idle');
+        });
+
+        it('asks for no page below when none was in flight', () => {
+            spectator.service.reset(createPage(1, [1]), fetchPage);
+
+            spectator.service.refresh();
+
+            expect(fetchPage.mock.calls).toEqual([[1]]);
         });
 
         it('counts the topic that starts an empty list', () => {
