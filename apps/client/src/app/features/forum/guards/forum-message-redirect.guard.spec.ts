@@ -69,11 +69,15 @@ describe('forumMessageRedirectGuard', () => {
         logger = (spectator.inject(LoggerService) as unknown as MockLoggerService).mockLogger;
     });
 
-    const redirectOf = async (route: ActivatedRouteSnapshot): Promise<string> => {
+    const resultOf = async (route: ActivatedRouteSnapshot): Promise<unknown> => {
         const result = runInInjectionContext(spectator.inject(EnvironmentInjector), () =>
             forumMessageRedirectGuard(route, {} as RouterStateSnapshot),
         );
-        const value = isObservable(result) ? await firstValueFrom(result as Observable<unknown>) : await result;
+        return isObservable(result) ? firstValueFrom(result as Observable<unknown>) : result;
+    };
+
+    const redirectOf = async (route: ActivatedRouteSnapshot): Promise<string> => {
+        const value = await resultOf(route);
         expect(value).toBeInstanceOf(UrlTree);
         return spectator.inject(Router).serializeUrl(value as UrlTree);
     };
@@ -90,10 +94,10 @@ describe('forumMessageRedirectGuard', () => {
         expect(forumService.getMessageTopic).not.toHaveBeenCalled();
     });
 
-    it('sends a message the forum does not know to the topic page, which reports it not found', async () => {
+    it('lets the route report a message the forum does not know, naming no topic', async () => {
         forumService.getMessageTopic.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
 
-        expect(await redirectOf(createRouteSnapshot({ messageId: '99' }))).toBe('/forum/topic/99');
+        expect(await resultOf(createRouteSnapshot({ messageId: '99' }))).toBe(true);
         expect(logger.error).not.toHaveBeenCalled();
     });
 
