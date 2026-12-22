@@ -20,8 +20,19 @@ function topicsRoute(children: Route[] = forumTopicRoutes()): Omit<Route, 'path'
 
 export const FORUM_ROUTES: Route[] = [
     // The legacy address of one message. It sits first: `:part` below would
-    // take the id for a section. Componentless — the guard always redirects.
-    { matcher: forumMessageMatcher, canActivate: [forumMessageRedirectGuard], children: [] },
+    // take the id for a section. The guard lets through only a message the forum
+    // does not know; every other address redirects.
+    {
+        matcher: forumMessageMatcher,
+        canActivate: [forumMessageRedirectGuard],
+        title: 'Сообщение не найдено',
+        loadComponent: () => import('../../shared/components/error/error.component').then(m => m.ErrorComponent),
+        data: {
+            title: 'Сообщение не найдено',
+            message: 'Сообщение не существует, удалено или ещё не проверено модератором.',
+            showHomeButton: true,
+        },
+    },
     {
         // Componentless: the sections resolve once for the section filter of every list below.
         path: '',

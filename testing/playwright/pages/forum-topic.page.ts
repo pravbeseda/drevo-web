@@ -14,6 +14,8 @@ export class ForumTopicPage extends BasePage {
     readonly composer = this.page.getByTestId('topic-composer');
     readonly replyTo = this.page.getByTestId('message-reply-to');
     readonly notFound = this.page.getByTestId('topic-not-found');
+    readonly errorTitle = this.page.getByTestId('error-title');
+    readonly errorMessage = this.page.getByTestId('error-message');
     readonly loadError = this.page.getByTestId('topic-load-error');
     readonly composerEditor = this.page.getByTestId('composer-editor');
     readonly composerText = this.composerEditor.locator('.cm-content');

@@ -27,11 +27,12 @@ export const forumMessageMatcher: UrlMatcher = segments => {
  *
  * A guard rather than a `redirectTo` function: redirects run while the URL is
  * matched, before the parent's `authGuard`, so the lookup would go out for a
- * reader who is not signed in. A message the forum does not know opens
- * `/forum/topic/<id>`, whose page reports it not found; any other failure
- * opens the forum, the error toast having already said what went wrong.
+ * reader who is not signed in. A message the forum does not know activates the
+ * route, whose own page reports it not found: topics and messages count their
+ * ids apart, so its id may name an unrelated topic. Any other failure opens the
+ * forum, the error toast having already said what went wrong.
  */
-export const forumMessageRedirectGuard: CanActivateFn = (route): Observable<UrlTree> | UrlTree => {
+export const forumMessageRedirectGuard: CanActivateFn = (route): Observable<UrlTree | true> | UrlTree => {
     const router = inject(Router);
     const messageId = parsePositiveIntParam(readRouteParam(route, 'messageId'));
     if (messageId === undefined) {
@@ -46,7 +47,7 @@ export const forumMessageRedirectGuard: CanActivateFn = (route): Observable<UrlT
             map(topicId => router.createUrlTree(['/forum/topic', topicId, messageId])),
             catchError((error: unknown) => {
                 if (error instanceof HttpErrorResponse && error.status === NOT_FOUND_STATUS) {
-                    return of(router.createUrlTree(['/forum/topic', messageId]));
+                    return of(true as const);
                 }
                 logger.error(`Failed to resolve the forum message ${messageId}`, error);
                 return of(router.createUrlTree(['/forum']));
