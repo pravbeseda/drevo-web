@@ -29,7 +29,7 @@ export const FORUM_ROUTES: Route[] = [
         loadComponent: () => import('../../shared/components/error/error.component').then(m => m.ErrorComponent),
         data: {
             title: 'Сообщение не найдено',
-            message: 'Запрашиваемое сообщение не существует или было удалено.',
+            message: 'Сообщение не существует, удалено или ещё не проверено модератором.',
             showHomeButton: true,
         },
     },

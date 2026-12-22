@@ -67,7 +67,12 @@ test.describe('Forum legacy message address', () => {
 
         await page.goto(`/forum/${GONE_MESSAGE_ID}`);
 
-        await expect(new ForumTopicPage(page).errorTitle).toHaveText('Сообщение не найдено');
+        const topic = new ForumTopicPage(page);
+        await expect(topic.errorTitle).toHaveText('Сообщение не найдено');
+        // The API answers 404 for a message awaiting a moderator too.
+        await expect(topic.errorMessage).toHaveText(
+            'Сообщение не существует, удалено или ещё не проверено модератором.',
+        );
         await expect(page).toHaveURL(`/forum/${GONE_MESSAGE_ID}`);
         await expect(page).toHaveTitle(/Сообщение не найдено/);
         await expect(getNotification(page, 'error')).toHaveCount(0);
