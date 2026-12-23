@@ -108,6 +108,27 @@ test.describe('Pictures history page', () => {
         await expect(history.pendingItemAuthors.first()).toHaveText('moderator');
     });
 
+    test('shows the proposed source and the reason', async ({ authenticatedPage: page }) => {
+        await mockPicturesPendingList(page, [
+            createPicturePendingDto({
+                pp_title: 'Картинка А',
+                pic_title: 'Картинка А',
+                pp_source: 'Архив музея',
+                pp_reason: 'Нашёлся оригинал',
+            }),
+        ]);
+        await mockPicturesEmpty(page);
+        await mockPictureImages(page);
+
+        await page.goto('/history/pictures');
+        const history = new PicturesHistoryPage(page);
+        await history.waitForReady();
+
+        await expect(history.pendingItemTypes).toHaveText('Изменение источника');
+        await expect(history.pendingItemSources).toContainText('Архив музея');
+        await expect(history.pendingItemReasons).toContainText('Нашёлся оригинал');
+    });
+
     test('groups multiple pending for same picture into one card', async ({ authenticatedPage: page }) => {
         await mockPicturesPendingList(page, [
             createPicturePendingDto({

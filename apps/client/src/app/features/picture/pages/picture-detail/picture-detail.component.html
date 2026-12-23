@@ -12,9 +12,9 @@
             icon="edit"
             label="Заменить файл"
             priority="secondary"
-            [disabled]="isUploading()"
+            [disabled]="isSubmitting()"
             testId="sidebar-action-replace-file"
-            (activated)="editPicture()"
+            (activated)="selectFile()"
         />
         <input
             #fileInput
@@ -45,8 +45,8 @@
             data-testid="detail-image"
         >
             <img
-                [src]="displayImageUrl()"
-                [alt]="displayTitle()"
+                [src]="pic.imageUrl"
+                [alt]="pic.title"
                 loading="eager"
             />
         </div>
@@ -61,55 +61,24 @@
                     (imageClick)="openPendingImage($event)"
                 />
             }
-            <div class="detail__section">
-                <div class="detail__label">Описание</div>
-                @if (isEditingTitle()) {
-                    <div
-                        class="detail__title-edit"
-                        data-testid="detail-title-edit"
-                    >
-                        <textarea
-                            #titleInput
-                            class="detail__title-input"
-                            rows="4"
-                            [formControl]="titleControl"
-                            [disabled]="isSavingTitle()"
-                            (input)="autoResizeTextarea()"
-                            (keydown.enter)="onTitleEnter($event)"
-                            (keydown.escape)="cancelTitleEdit()"
-                            (blur)="onTitleBlur()"
-                            data-testid="detail-title-input"
-                        ></textarea>
-                        @if (titleControl.invalid && titleControl.dirty) {
-                            <div
-                                class="detail__title-error"
-                                data-testid="detail-title-error"
-                            >
-                                @if (titleControl.hasError('required') || titleControl.hasError('minlength')) {
-                                    Минимум 5 символов
-                                } @else if (titleControl.hasError('maxlength')) {
-                                    Максимум 500 символов
-                                }
-                            </div>
-                        }
-                        <div class="detail__title-hint">Enter — сохранить, Esc — отмена</div>
-                    </div>
-                } @else {
+            @for (item of texts(); track item.testId) {
+                <div class="detail__section">
+                    <div class="detail__label">{{ item.label }}</div>
                     <div
                         class="detail__value"
                         [class.detail__value--editable]="canEdit()"
                         [attr.tabindex]="canEdit() ? 0 : null"
                         [attr.role]="canEdit() ? 'button' : null"
-                        [attr.aria-label]="canEdit() ? 'Редактировать описание' : null"
-                        (click)="startTitleEdit()"
-                        (keydown.enter)="startTitleEdit()"
-                        (keydown.space)="startTitleEdit(); $event.preventDefault()"
-                        data-testid="detail-title"
+                        [attr.aria-label]="canEdit() ? item.editLabel : null"
+                        (click)="editTexts()"
+                        (keydown.enter)="editTexts()"
+                        (keydown.space)="editTexts(); $event.preventDefault()"
+                        [attr.data-testid]="item.testId"
                     >
-                        {{ displayTitle() }}
+                        {{ item.text }}
                     </div>
-                }
-            </div>
+                </div>
+            }
             <div class="detail__section">
                 <div class="detail__label">Кто разместил</div>
                 <div

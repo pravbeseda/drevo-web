@@ -7,6 +7,7 @@ import {
     ApiResponse,
     PictureArticleDto,
     PictureDto,
+    PictureEdit,
     PicturePendingDto,
     PicturePendingListResponseDto,
     PicturesBatchResponseDto,
@@ -103,14 +104,14 @@ export class PictureApiService {
     }
 
     /**
-     * Update picture title (PATCH).
+     * Update picture title and source (PATCH).
      * Returns PictureDto for moderators (direct edit) or PicturePendingDto for regular users (pending).
      */
-    updateTitle(id: number, title: string): Observable<PictureDto | PicturePendingDto> {
+    updatePicture(id: number, edit: PictureEdit): Observable<PictureDto | PicturePendingDto> {
         return this.http
             .patch<ApiResponse<PictureDto | PicturePendingDto>>(
                 `${this.apiUrl}/api/pictures/${id}`,
-                { pic_title: title },
+                { pic_title: edit.title, pic_source: edit.source, pp_reason: edit.reason },
                 { withCredentials: true },
             )
             .pipe(
@@ -122,10 +123,18 @@ export class PictureApiService {
     }
 
     /**
-     * Replace picture file (and optionally title).
+     * Replace picture file, title and source.
      * Returns PictureDto for moderators or PicturePendingDto for regular users.
      */
-    editPicture(id: number, formData: FormData): Observable<PictureDto | PicturePendingDto> {
+    replaceFile(id: number, file: File, edit: PictureEdit): Observable<PictureDto | PicturePendingDto> {
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('pic_title', edit.title);
+        formData.append('pic_source', edit.source);
+        if (edit.reason) {
+            formData.append('pp_reason', edit.reason);
+        }
+
         return this.http
             .post<ApiResponse<PictureDto | PicturePendingDto>>(`${this.apiUrl}/api/pictures/${id}/file`, formData, {
                 withCredentials: true,
@@ -142,10 +151,13 @@ export class PictureApiService {
      * Delete picture.
      * Returns PictureDto for moderators or PicturePendingDto for regular users.
      * May return 409 if picture is used in articles.
+     *
+     * @param reason - Why a regular user asks for the deletion; a moderator deletes directly and gives none
      */
-    deletePicture(id: number): Observable<PictureDto | PicturePendingDto> {
+    deletePicture(id: number, reason?: string): Observable<PictureDto | PicturePendingDto> {
         return this.http
             .delete<ApiResponse<PictureDto | PicturePendingDto>>(`${this.apiUrl}/api/pictures/${id}`, {
+                body: reason ? { pp_reason: reason } : undefined,
                 withCredentials: true,
                 context: new HttpContext().set(SKIP_ERROR_FOR_STATUSES, [409]),
             })

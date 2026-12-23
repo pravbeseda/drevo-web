@@ -12,11 +12,14 @@ describe('PendingBannerComponent', () => {
         pictureId: 42,
         pendingType: 'edit_both',
         title: 'Новое описание',
+        source: undefined,
+        reason: undefined,
         width: 1024,
         height: 768,
         user: 'Editor',
         date: new Date('2025-03-11T10:00:00Z'),
         currentTitle: 'Старое описание',
+        currentSource: undefined,
         currentThumbnailUrl: '/images/thumbs/0000/000042.jpg',
         currentWidth: 800,
         currentHeight: 600,
@@ -107,6 +110,36 @@ describe('PendingBannerComponent', () => {
         const preview = spectator.query('[data-testid="pending-banner-new-image"]') as HTMLImageElement;
         expect(preview).toBeTruthy();
         expect(preview.getAttribute('src')).toBe('/images/pending/42_pp10.jpg');
+    });
+
+    it('should show the proposed source and the reason', () => {
+        spectator.setInput('pending', { ...mockPending, source: 'Архив музея', reason: 'Нашёлся оригинал' });
+
+        expect(spectator.query('[data-testid="pending-banner-new-source"]')).toHaveText('Архив музея');
+        expect(spectator.query('[data-testid="pending-banner-reason"]')).toHaveText('Нашёлся оригинал');
+    });
+
+    it('should not claim a new title when the source alone changes', () => {
+        spectator.setInput('pending', {
+            ...mockPending,
+            pendingType: 'edit_title',
+            title: mockPending.currentTitle,
+            source: 'Архив музея',
+        });
+
+        expect(spectator.query('[data-testid="pending-banner-text"]')).toHaveExactTrimmedText('Изменение источника');
+        expect(spectator.query('[data-testid="pending-banner-new-title"]')).toBeNull();
+    });
+
+    it('should show the reason of a deletion', () => {
+        spectator.setInput('pending', {
+            ...mockPending,
+            pendingType: 'delete',
+            title: undefined,
+            reason: 'Повтор другой иллюстрации',
+        });
+
+        expect(spectator.query('[data-testid="pending-banner-reason"]')).toHaveText('Повтор другой иллюстрации');
     });
 
     it('should emit action output on button click', () => {

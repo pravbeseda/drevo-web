@@ -2,6 +2,7 @@ import { HttpContext } from '@angular/common/http';
 import {
     PictureArticleDto,
     PictureDto,
+    PictureEdit,
     PicturePendingDto,
     PicturePendingListResponseDto,
     PicturesListResponseDto,
@@ -30,6 +31,7 @@ describe('PictureService', () => {
         pic_id: 123,
         pic_folder: '004',
         pic_title: 'Храм Христа Спасителя',
+        pic_source: 'Открытка 1912 года',
         pic_user: 'Иван Иванов',
         pic_date: '2025-03-10T14:30:00+00:00',
         pic_width: 800,
@@ -41,6 +43,8 @@ describe('PictureService', () => {
         pp_pic_id: 123,
         pp_type: 'edit_title',
         pp_title: 'Новая подпись',
+        pp_source: 'Архив музея',
+        pp_reason: 'Нашёлся оригинал',
         pp_width: null,
         pp_height: null,
         pp_user: 'Пётр Петров',
@@ -48,6 +52,7 @@ describe('PictureService', () => {
         pending: true,
         pic_deleted: false,
         pic_title: 'Храм Христа Спасителя',
+        pic_source: 'Открытка 1912 года',
         pic_folder: '004',
         pic_date: '2025-03-10T14:30:00+00:00',
         pic_width: 800,
@@ -165,6 +170,7 @@ describe('PictureService', () => {
                 expect(result.id).toBe(123);
                 expect(result.folder).toBe('004');
                 expect(result.title).toBe('Храм Христа Спасителя');
+                expect(result.source).toBe('Открытка 1912 года');
                 expect(result.user).toBe('Иван Иванов');
                 expect(result.width).toBe(800);
                 expect(result.height).toBe(600);
@@ -207,6 +213,15 @@ describe('PictureService', () => {
             });
         });
 
+        it('should have no source when nobody has given one', done => {
+            pictureApiService.getPicture.mockReturnValue(of({ ...mockPictureDto, pic_source: null }));
+
+            spectator.service.getPicture(123).subscribe(result => {
+                expect(result.source).toBeUndefined();
+                done();
+            });
+        });
+
         it('should pad pic_id to 6 digits in URLs', done => {
             const smallIdDto: PictureDto = {
                 ...mockPictureDto,
@@ -224,20 +239,22 @@ describe('PictureService', () => {
         });
     });
 
-    describe('updateTitle', () => {
-        it('should call pictureApiService.updateTitle with correct params', () => {
-            pictureApiService.updateTitle.mockReturnValue(of(mockPictureDto));
+    const edit: PictureEdit = { title: 'Новая подпись', source: 'Архив музея', reason: 'Нашёлся оригинал' };
 
-            spectator.service.updateTitle(123, 'Новая подпись').subscribe();
+    describe('updatePicture', () => {
+        it('should call pictureApiService.updatePicture with correct params', () => {
+            pictureApiService.updatePicture.mockReturnValue(of(mockPictureDto));
 
-            expect(pictureApiService.updateTitle).toHaveBeenCalledWith(123, 'Новая подпись');
+            spectator.service.updatePicture(123, edit).subscribe();
+
+            expect(pictureApiService.updatePicture).toHaveBeenCalledWith(123, edit);
         });
 
         it('should return picture when moderator (direct edit)', done => {
             const updatedDto: PictureDto = { ...mockPictureDto, pic_title: 'Новая подпись' };
-            pictureApiService.updateTitle.mockReturnValue(of(updatedDto));
+            pictureApiService.updatePicture.mockReturnValue(of(updatedDto));
 
-            spectator.service.updateTitle(123, 'Новая подпись').subscribe(result => {
+            spectator.service.updatePicture(123, edit).subscribe(result => {
                 expect(result.picture).toBeDefined();
                 expect(result.picture?.title).toBe('Новая подпись');
                 expect(result.pending).toBeUndefined();
@@ -246,9 +263,9 @@ describe('PictureService', () => {
         });
 
         it('should return pending when regular user', done => {
-            pictureApiService.updateTitle.mockReturnValue(of(mockPendingDto));
+            pictureApiService.updatePicture.mockReturnValue(of(mockPendingDto));
 
-            spectator.service.updateTitle(123, 'Новая подпись').subscribe(result => {
+            spectator.service.updatePicture(123, edit).subscribe(result => {
                 expect(result.pending).toBeDefined();
                 expect(result.pending?.title).toBe('Новая подпись');
                 expect(result.pending?.pendingType).toBe('edit_title');
@@ -258,20 +275,21 @@ describe('PictureService', () => {
         });
     });
 
-    describe('editPicture', () => {
-        it('should call pictureApiService.editPicture with correct params', () => {
-            pictureApiService.editPicture.mockReturnValue(of(mockPictureDto));
-            const formData = new FormData();
+    describe('replaceFile', () => {
+        const file = new File(['jpeg'], 'photo.jpg', { type: 'image/jpeg' });
 
-            spectator.service.editPicture(123, formData).subscribe();
+        it('should call pictureApiService.replaceFile with correct params', () => {
+            pictureApiService.replaceFile.mockReturnValue(of(mockPictureDto));
 
-            expect(pictureApiService.editPicture).toHaveBeenCalledWith(123, formData);
+            spectator.service.replaceFile(123, file, edit).subscribe();
+
+            expect(pictureApiService.replaceFile).toHaveBeenCalledWith(123, file, edit);
         });
 
         it('should return picture when moderator', done => {
-            pictureApiService.editPicture.mockReturnValue(of(mockPictureDto));
+            pictureApiService.replaceFile.mockReturnValue(of(mockPictureDto));
 
-            spectator.service.editPicture(123, new FormData()).subscribe(result => {
+            spectator.service.replaceFile(123, file, edit).subscribe(result => {
                 expect(result.picture).toBeDefined();
                 expect(result.pending).toBeUndefined();
                 done();
@@ -285,9 +303,9 @@ describe('PictureService', () => {
                 pp_width: 1024,
                 pp_height: 768,
             };
-            pictureApiService.editPicture.mockReturnValue(of(filePending));
+            pictureApiService.replaceFile.mockReturnValue(of(filePending));
 
-            spectator.service.editPicture(123, new FormData()).subscribe(result => {
+            spectator.service.replaceFile(123, file, edit).subscribe(result => {
                 expect(result.pending).toBeDefined();
                 expect(result.pending?.pendingType).toBe('edit_both');
                 expect(result.pending?.pendingImageUrl).toBe('/images/pending/123_pp10.jpg');
@@ -298,12 +316,12 @@ describe('PictureService', () => {
     });
 
     describe('deletePicture', () => {
-        it('should call pictureApiService.deletePicture with correct id', () => {
+        it('should call pictureApiService.deletePicture with correct params', () => {
             pictureApiService.deletePicture.mockReturnValue(of(mockPictureDto));
 
-            spectator.service.deletePicture(123).subscribe();
+            spectator.service.deletePicture(123, 'Повтор').subscribe();
 
-            expect(pictureApiService.deletePicture).toHaveBeenCalledWith(123);
+            expect(pictureApiService.deletePicture).toHaveBeenCalledWith(123, 'Повтор');
         });
 
         it('should return picture when moderator (direct delete)', done => {
@@ -350,6 +368,9 @@ describe('PictureService', () => {
                 expect(pending.pictureId).toBe(123);
                 expect(pending.pendingType).toBe('edit_title');
                 expect(pending.title).toBe('Новая подпись');
+                expect(pending.source).toBe('Архив музея');
+                expect(pending.reason).toBe('Нашёлся оригинал');
+                expect(pending.currentSource).toBe('Открытка 1912 года');
                 expect(pending.user).toBe('Пётр Петров');
                 expect(pending.date).toBeInstanceOf(Date);
                 expect(pending.currentTitle).toBe('Храм Христа Спасителя');
@@ -366,6 +387,8 @@ describe('PictureService', () => {
                 pp_pic_id: 123,
                 pp_type: 'edit_title',
                 pp_title: 'Новая подпись',
+                pp_source: null,
+                pp_reason: null,
                 pp_width: null,
                 pp_height: null,
                 pp_user: 'Пётр Петров',
@@ -380,7 +403,10 @@ describe('PictureService', () => {
             spectator.service.getPending().subscribe(result => {
                 const pending = result.items[0];
                 expect(pending.isPictureDeleted).toBe(true);
+                expect(pending.source).toBeUndefined();
+                expect(pending.reason).toBeUndefined();
                 expect(pending.currentTitle).toBeUndefined();
+                expect(pending.currentSource).toBeUndefined();
                 expect(pending.currentThumbnailUrl).toBeUndefined();
                 done();
             });

@@ -1,0 +1,32 @@
+@let hasError = control().invalid && control().dirty;
+<label
+    class="text-field__label"
+    [for]="testId()"
+>
+    {{ label() }}
+    @if (isOptional()) {
+        <span class="text-field__optional">(необязательно)</span>
+    }
+</label>
+<textarea
+    class="text-field__input"
+    [id]="testId()"
+    [rows]="rows()"
+    [formControl]="control()"
+    [attr.aria-invalid]="hasError"
+    [attr.aria-describedby]="hasError ? testId() + '-error' : undefined"
+    [attr.data-testid]="testId()"
+></textarea>
+@if (hasError) {
+    <div
+        class="text-field__error"
+        [id]="testId() + '-error'"
+        [attr.data-testid]="testId() + '-error'"
+    >
+        @if (control().hasError('tooLong')) {
+            Максимум {{ maxLength }} символов
+        } @else {
+            {{ tooShortMessage() }}
+        }
+    </div>
+}

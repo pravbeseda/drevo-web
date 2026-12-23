@@ -1,0 +1,49 @@
+@use 'tokens' as *;
+
+:host {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+// The scroll host carries no padding, so the scrollbar sits at the edge rather than over the fields.
+.picture-dialog__body {
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.picture-dialog__content {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 20px 20px 16px;
+}
+
+.picture-dialog__heading {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 500;
+}
+
+.picture-dialog__actions {
+    display: flex;
+    gap: 8px;
+    padding: 12px 20px 16px;
+    border-top: 1px solid var(--themed-divider-color);
+}
+
+.picture-dialog__button {
+    flex: 1;
+}
+
+@media (min-width: $breakpoint-tablet) {
+    .picture-dialog__content {
+        gap: 16px;
+        padding: 24px 24px 20px;
+    }
+
+    .picture-dialog__actions {
+        gap: 12px;
+        padding: 16px 24px 20px;
+    }
+}

@@ -154,6 +154,7 @@ describe('PicturesHistoryComponent', () => {
             id: 42,
             folder: '001',
             title: 'Храм',
+            source: undefined,
             user: 'Иванов А.',
             date: new Date('2025-01-15T14:30:00'),
             width: 800,

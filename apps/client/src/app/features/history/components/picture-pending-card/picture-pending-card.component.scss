@@ -92,6 +92,22 @@
     }
 
     &__author {
+        flex-shrink: 0;
+        max-width: 50%;
+        color: var(--themed-text-secondary);
+    }
+
+    &__text {
+        margin-top: 2px;
+        font-size: $font-size-md;
+        color: var(--themed-text-primary);
+    }
+
+    &__text + &__item {
+        margin-top: 8px;
+    }
+
+    &__text-label {
         color: var(--themed-text-secondary);
     }
 

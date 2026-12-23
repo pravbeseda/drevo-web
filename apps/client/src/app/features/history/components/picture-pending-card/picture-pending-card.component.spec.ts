@@ -12,11 +12,14 @@ const createPending = (overrides: Partial<PicturePending> = {}): PicturePending 
     pictureId: 10,
     pendingType: 'edit_title',
     title: 'New Title',
+    source: undefined,
+    reason: undefined,
     width: undefined,
     height: undefined,
     user: 'otheruser',
     date: new Date('2026-04-25'),
     currentTitle: 'Old Title',
+    currentSource: undefined,
     currentThumbnailUrl: '/images/thumbs/folder/000010.jpg',
     currentWidth: 800,
     currentHeight: 600,
@@ -146,6 +149,30 @@ describe('PicturePendingCardComponent', () => {
         expect(spectator.query('[data-testid="pending-item-type"]')?.textContent?.trim()).toBe(
             'Изменение описания и файла',
         );
+    });
+
+    it('should show the proposed source and the reason of each request', () => {
+        spectator.setInput(
+            'group',
+            createGroup({
+                items: [
+                    createPending({ id: 1, title: 'Old Title', source: 'Архив музея', reason: 'Нашёлся оригинал' }),
+                    createPending({ id: 2, pendingType: 'delete', title: undefined, reason: 'Повтор' }),
+                ],
+            }),
+        );
+
+        expect(spectator.query('[data-testid="pending-item-type"]')).toHaveExactTrimmedText('Изменение источника');
+        expect(spectator.query('[data-testid="pending-item-new-source"]')).toHaveText('Архив музея');
+        expect(spectator.queryAll('[data-testid="pending-item-reason"]').map(el => el.textContent.trim())).toEqual([
+            'Причина: Нашёлся оригинал',
+            'Причина: Повтор',
+        ]);
+    });
+
+    it('should add no lines to a request without a source and a reason', () => {
+        expect(spectator.query('[data-testid="pending-item-new-source"]')).toBeNull();
+        expect(spectator.query('[data-testid="pending-item-reason"]')).toBeNull();
     });
 
     describe('when the picture has been deleted', () => {

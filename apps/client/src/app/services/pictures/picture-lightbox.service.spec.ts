@@ -16,6 +16,7 @@ describe('PictureLightboxService', () => {
         id: 123,
         folder: '004',
         title: 'Храм Христа Спасителя',
+        source: undefined,
         user: 'Иван',
         date: new Date('2025-03-10'),
         width: 800,

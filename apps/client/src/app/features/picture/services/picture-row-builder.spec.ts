@@ -5,6 +5,7 @@ const makePicture = (id: number, width?: number, height?: number): Picture => ({
     id,
     folder: '001',
     title: `Picture ${id}`,
+    source: undefined,
     user: 'user',
     date: new Date(),
     width,

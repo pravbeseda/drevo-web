@@ -1,0 +1,18 @@
+<app-picture-dialog
+    heading="Удаление иллюстрации"
+    confirmLabel="Отправить"
+    accent="danger"
+    [canConfirm]="reason.valid"
+    testId="picture-delete-dialog"
+    (confirmed)="confirm()"
+    (cancelled)="cancel()"
+>
+    <p class="delete-dialog__message">Иллюстрацию удалит модератор, если согласится с причиной.</p>
+    <app-picture-text-field
+        label="Причина"
+        [control]="reason"
+        [rows]="3"
+        tooShortMessage="Укажите причину удаления"
+        testId="picture-delete-dialog-reason"
+    />
+</app-picture-dialog>

@@ -110,6 +110,31 @@ test.describe('Picture detail pending banners', () => {
         await expect(detail.pendingNewTitle).toHaveText('Текст на модерации');
     });
 
+    test('shows a source changed alone and the reason', async ({ authenticatedPage: page }) => {
+        await bypassSsr(page, `**/pictures/${PICTURE_ID}`);
+        await mockPictureImages(page);
+        await mockPictureDetail(page, PICTURE_ID, PICTURE);
+        await mockPictureArticles(page, PICTURE_ID, []);
+        await mockPicturePending(page, PICTURE_ID, [
+            createPicturePendingDto({
+                pp_pic_id: PICTURE_ID,
+                pp_title: PICTURE.pic_title,
+                pic_title: PICTURE.pic_title,
+                pp_source: 'Архив музея',
+                pp_reason: 'Нашёлся оригинал',
+            }),
+        ]);
+
+        const detail = new PictureDetailPage(page);
+        await page.goto(`/pictures/${PICTURE_ID}`);
+        await detail.waitForReady();
+
+        await expect(detail.pendingTexts).toHaveText('Изменение источника');
+        await expect(detail.pendingNewTitle).toHaveCount(0);
+        await expect(detail.pendingNewSource).toHaveText('Архив музея');
+        await expect(detail.pendingReason).toHaveText('Нашёлся оригинал');
+    });
+
     test('renders multiple pending banners from backend', async ({ authenticatedPage: page }) => {
         await bypassSsr(page, `**/pictures/${PICTURE_ID}`);
         await mockPictureImages(page);

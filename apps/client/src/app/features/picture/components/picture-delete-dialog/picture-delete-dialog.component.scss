@@ -1,0 +1,9 @@
+// The frame inside is the flex child the modal bounds in height.
+:host {
+    display: contents;
+}
+
+.delete-dialog__message {
+    margin: 0;
+    color: var(--themed-text-secondary);
+}

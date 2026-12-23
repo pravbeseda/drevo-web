@@ -6,6 +6,8 @@ export interface Picture {
     readonly id: number;
     readonly folder: string;
     readonly title: string;
+    /** Absent until somebody edits a picture older than the field. */
+    readonly source: string | undefined;
     readonly highlightedTitle?: string;
     readonly user: string;
     readonly date: Date;
@@ -13,6 +15,13 @@ export interface Picture {
     readonly height: number | undefined;
     readonly imageUrl: string;
     readonly thumbnailUrl: string;
+}
+
+export interface PictureEdit {
+    readonly title: string;
+    readonly source: string;
+    /** Why a non-moderator asks for the change. */
+    readonly reason: string | undefined;
 }
 
 export interface PictureBatchResponse {
@@ -39,12 +48,15 @@ export interface PicturePending {
     readonly pictureId: number;
     readonly pendingType: PicturePendingType;
     readonly title: string | undefined;
+    readonly source: string | undefined;
+    readonly reason: string | undefined;
     readonly width: number | undefined;
     readonly height: number | undefined;
     readonly user: string;
     readonly date: Date;
     /** Absent when the picture has been deleted — see isPictureDeleted. */
     readonly currentTitle: string | undefined;
+    readonly currentSource: string | undefined;
     readonly currentThumbnailUrl: string | undefined;
     readonly currentWidth: number | undefined;
     readonly currentHeight: number | undefined;

@@ -1,6 +1,7 @@
 import { HttpContext, HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { SKIP_ERROR_FOR_STATUSES } from '@drevo-web/core';
+import { PictureEdit } from '@drevo-web/shared';
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
 import { PictureApiService } from './picture-api.service';
 
@@ -37,6 +38,7 @@ describe('PictureApiService', () => {
         pic_id: 123,
         pic_folder: '004',
         pic_title: 'Храм Христа Спасителя',
+        pic_source: 'Открытка 1912 года',
         pic_user: 'Иван Иванов',
         pic_date: '2025-03-10 14:30:00',
         pic_width: 800,
@@ -48,6 +50,8 @@ describe('PictureApiService', () => {
         pp_pic_id: 123,
         pp_type: 'edit_title',
         pp_title: 'Новая подпись',
+        pp_source: 'Архив музея',
+        pp_reason: 'Нашёлся оригинал',
         pp_width: null,
         pp_height: null,
         pp_user: 'Пётр Петров',
@@ -207,21 +211,27 @@ describe('PictureApiService', () => {
         });
     });
 
-    describe('updateTitle', () => {
+    const edit: PictureEdit = { title: 'Новая подпись', source: 'Архив музея', reason: 'Нашёлся оригинал' };
+
+    describe('updatePicture', () => {
         it('should call HTTP PATCH with correct URL and body', () => {
-            spectator.service.updateTitle(123, 'Новая подпись').subscribe(result => {
+            spectator.service.updatePicture(123, edit).subscribe(result => {
                 expect((result as { pic_title: string }).pic_title).toBe('Новая подпись');
             });
 
             const req = httpController.expectOne('/api/pictures/123');
             expect(req.request.method).toBe('PATCH');
             expect(req.request.withCredentials).toBe(true);
-            expect(req.request.body).toEqual({ pic_title: 'Новая подпись' });
+            expect(req.request.body).toEqual({
+                pic_title: 'Новая подпись',
+                pic_source: 'Архив музея',
+                pp_reason: 'Нашёлся оригинал',
+            });
             req.flush({ success: true, data: { ...mockPictureDto, pic_title: 'Новая подпись' } });
         });
 
         it('should return pending DTO when regular user', done => {
-            spectator.service.updateTitle(123, 'Новая подпись').subscribe(result => {
+            spectator.service.updatePicture(123, edit).subscribe(result => {
                 expect((result as { pending: boolean }).pending).toBe(true);
                 done();
             });
@@ -231,7 +241,7 @@ describe('PictureApiService', () => {
         });
 
         it('should throw when response.data is undefined', done => {
-            spectator.service.updateTitle(123, 'Новая подпись').subscribe({
+            spectator.service.updatePicture(123, edit).subscribe({
                 error: (err: Error) => {
                     expect(err.message).toContain('Response data is undefined');
                     done();
@@ -243,7 +253,7 @@ describe('PictureApiService', () => {
         });
 
         it('should propagate HTTP 403 errors', done => {
-            spectator.service.updateTitle(123, 'Новая подпись').subscribe({
+            spectator.service.updatePicture(123, edit).subscribe({
                 error: (err: HttpErrorResponse) => {
                     expect(err.status).toBe(403);
                     done();
@@ -255,18 +265,30 @@ describe('PictureApiService', () => {
         });
     });
 
-    describe('editPicture', () => {
-        it('should call HTTP POST to /file endpoint with FormData', () => {
-            const formData = new FormData();
-            formData.append('pic_title', 'Новая подпись');
+    describe('replaceFile', () => {
+        const file = new File(['jpeg'], 'photo.jpg', { type: 'image/jpeg' });
 
-            spectator.service.editPicture(123, formData).subscribe();
+        function sentFormData(pictureEdit: PictureEdit): FormData {
+            spectator.service.replaceFile(123, file, pictureEdit).subscribe();
 
             const req = httpController.expectOne('/api/pictures/123/file');
             expect(req.request.method).toBe('POST');
             expect(req.request.withCredentials).toBe(true);
-            expect(req.request.body).toBe(formData);
             req.flush({ success: true, data: mockPictureDto });
+            return req.request.body as FormData;
+        }
+
+        it('should POST the file and the texts to the /file endpoint', () => {
+            const formData = sentFormData(edit);
+
+            expect(formData.get('file')).toEqual(file);
+            expect(formData.get('pic_title')).toBe('Новая подпись');
+            expect(formData.get('pic_source')).toBe('Архив музея');
+            expect(formData.get('pp_reason')).toBe('Нашёлся оригинал');
+        });
+
+        it('should leave the reason out when there is none', () => {
+            expect(sentFormData({ ...edit, reason: undefined }).has('pp_reason')).toBe(false);
         });
     });
 
@@ -278,6 +300,14 @@ describe('PictureApiService', () => {
             expect(req.request.method).toBe('DELETE');
             expect(req.request.withCredentials).toBe(true);
             req.flush({ success: true, data: mockPictureDto });
+        });
+
+        it('should send the reason of a deletion request in the body', () => {
+            spectator.service.deletePicture(123, 'Повтор другой иллюстрации').subscribe();
+
+            const req = httpController.expectOne('/api/pictures/123');
+            expect(req.request.body).toEqual({ pp_reason: 'Повтор другой иллюстрации' });
+            req.flush({ success: true, data: mockPendingDto });
         });
 
         it('should set SKIP_ERROR_FOR_STATUSES context for 409', () => {

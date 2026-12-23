@@ -1,0 +1,38 @@
+<div
+    class="picture-dialog__body"
+    uiScrollbar
+    [attr.data-testid]="testId() + '-body'"
+>
+    <div class="picture-dialog__content">
+        <h2
+            class="picture-dialog__heading"
+            [attr.data-testid]="testId() + '-heading'"
+        >
+            {{ heading() }}
+        </h2>
+        <ng-content />
+    </div>
+</div>
+<div class="picture-dialog__actions">
+    <ui-button
+        class="picture-dialog__button"
+        variant="outlined"
+        accent="secondary"
+        [fullWidth]="true"
+        [testId]="testId() + '-cancel'"
+        (click)="cancelled.emit()"
+    >
+        Отмена
+    </ui-button>
+    <ui-button
+        class="picture-dialog__button"
+        variant="filled"
+        [accent]="accent()"
+        [fullWidth]="true"
+        [disabled]="!canConfirm()"
+        [testId]="testId() + '-confirm'"
+        (click)="confirmed.emit()"
+    >
+        {{ confirmLabel() }}
+    </ui-button>
+</div>
