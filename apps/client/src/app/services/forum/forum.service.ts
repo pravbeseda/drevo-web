@@ -1,3 +1,4 @@
+import { AuthService } from '../auth/auth.service';
 import { ForumApiService } from './forum-api.service';
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
@@ -6,6 +7,7 @@ import {
     ForumCreatedTopic,
     ForumMessage,
     ForumMessageDto,
+    ForumMessageV1Dto,
     ForumNewTopic,
     ForumPostedMessage,
     ForumPostedMessageDto,
@@ -16,16 +18,15 @@ import {
     ForumSection,
     ForumTopic,
     ForumTopicDto,
-    ForumTopicListItem,
-    ForumTopicListItemDto,
     ForumTopicListResponse,
     ForumTopicListResponseDto,
     ForumTopicPage,
     ForumTopicPageDto,
+    User,
     parseDate,
 } from '@drevo-web/shared';
 import { Observable, of, throwError } from 'rxjs';
-import { catchError, map } from 'rxjs/operators';
+import { catchError, map, withLatestFrom } from 'rxjs/operators';
 
 /** The status the forum answers a post its rules refuse with. */
 const REFUSED_STATUS = 400;
@@ -49,16 +50,19 @@ const FORBIDDEN_MESSAGE = 'Не удалось отправить. Обнови�
 })
 export class ForumService {
     private readonly forumApiService = inject(ForumApiService);
+    private readonly authService = inject(AuthService);
 
     /**
      * Get the forum sections.
      */
     getSections(): Observable<readonly ForumSection[]> {
-        return this.forumApiService.getSections();
+        return this.forumApiService
+            .getSections()
+            .pipe(map(dto => dto.items.map(({ code, name, description }) => ({ id: code, name, description }))));
     }
 
     /**
-     * Get a page of topics, sticky first.
+     * Get a page of topics, pinned first.
      */
     getTopics(part?: string, partId?: number, page?: number): Observable<ForumTopicListResponse> {
         return this.forumApiService
@@ -102,7 +106,8 @@ export class ForumService {
         const { partId, ...request } = topic;
 
         return this.forumApiService.createTopic(partId === undefined ? request : { ...request, partId }).pipe(
-            map(dto => this.posted({ ...this.mapPosted(dto), topicId: dto.topicId })),
+            withLatestFrom(this.authService.user$),
+            map(([dto, reader]) => this.posted({ ...this.mapPosted(dto, reader), topicId: dto.topicId })),
             catchError((error: unknown) => this.refused<ForumCreatedTopic>(error)),
         );
     }
@@ -117,7 +122,8 @@ export class ForumService {
         parentId: number | undefined,
     ): Observable<ForumPostOutcome<ForumPostedMessage>> {
         return this.forumApiService.reply(topicId, parentId === undefined ? { text } : { text, parentId }).pipe(
-            map(dto => this.posted(this.mapPosted(dto))),
+            withLatestFrom(this.authService.user$),
+            map(([dto, reader]) => this.posted(this.mapPosted(dto, reader))),
             catchError((error: unknown) => this.refused<ForumPostedMessage>(error)),
         );
     }
@@ -171,13 +177,24 @@ export class ForumService {
         );
     }
 
-    private mapPosted(dto: ForumPostedMessageDto): ForumPostedMessage {
-        return { message: this.mapMessage(dto.message), approved: dto.approved };
+    private mapPosted(dto: ForumPostedMessageDto, reader: User | undefined): ForumPostedMessage {
+        return { message: this.mapPostedMessage(dto.message, reader), approved: dto.approved };
+    }
+
+    /** v1 sends no author id, but whoever posted is the reader, whose id is known. */
+    private mapPostedMessage(dto: ForumMessageV1Dto, reader: User | undefined): ForumMessage {
+        return {
+            id: dto.id,
+            parentId: dto.parentId > 0 ? dto.parentId : undefined,
+            author: { id: reader?.id, name: dto.author.name },
+            createdAt: dto.createdAt ? parseDate(dto.createdAt) : undefined,
+            html: dto.html,
+        };
     }
 
     private mapTopicListResponse(response: ForumTopicListResponseDto): ForumTopicListResponse {
         return {
-            items: response.items.map(item => this.mapTopicListItem(item)),
+            items: response.items.map(item => this.mapTopic(item)),
             total: response.total,
             page: response.page,
             pageSize: response.pageSize,
@@ -185,19 +202,22 @@ export class ForumService {
         };
     }
 
-    private mapTopicListItem(dto: ForumTopicListItemDto): ForumTopicListItem {
+    private mapTopic(dto: ForumTopicDto): ForumTopic {
+        const { lastMessage } = dto;
+
         return {
             id: dto.id,
             title: dto.title,
-            lastPostAt: this.mapDate(dto.lastPostAt),
+            lastPostAt: lastMessage ? parseDate(lastMessage.postedAt) : undefined,
             pinned: dto.pinned,
-            author: dto.author,
-            lastAuthor: dto.lastAuthor,
-            lastExcerpt: dto.lastExcerpt === '' ? undefined : dto.lastExcerpt,
-            lastAuthorLogin: dto.lastAuthorLogin,
-            article: dto.article ?? undefined,
-            section: dto.section ?? undefined,
-            ...this.mapReadState(dto),
+            author: dto.author?.name ?? '',
+            lastAuthor: lastMessage?.author.name ?? undefined,
+            lastExcerpt: lastMessage?.excerpt || undefined,
+            lastAuthorId: lastMessage?.author.id ?? undefined,
+            article: dto.article ?? dto.news ?? undefined,
+            section: { id: dto.section.code, name: dto.section.name },
+            unreadCount: dto.unreadCount,
+            firstUnreadId: dto.firstUnreadId ?? undefined,
         };
     }
 
@@ -218,39 +238,13 @@ export class ForumService {
         };
     }
 
-    private mapTopic(dto: ForumTopicDto): ForumTopic {
-        return {
-            id: dto.id,
-            title: dto.title,
-            part: dto.part,
-            partId: this.mapId(dto.partId),
-            article: dto.article ?? undefined,
-            author: dto.author,
-            createdAt: this.mapDate(dto.createdAt),
-            repliesCount: dto.repliesCount,
-            firstUnreadId: dto.firstUnreadId,
-        };
-    }
-
     private mapMessage(dto: ForumMessageDto): ForumMessage {
         return {
             id: dto.id,
-            parentId: this.mapId(dto.parentId),
-            author: {
-                name: dto.author.name,
-                login: dto.author.login,
-            },
-            createdAt: this.mapDate(dto.createdAt),
+            parentId: dto.parentId ?? undefined,
+            author: { id: dto.author.id ?? undefined, name: dto.author.name ?? '' },
+            createdAt: parseDate(dto.postedAt),
             html: dto.html,
         };
-    }
-
-    /** The wire's columns are `NOT NULL DEFAULT 0`, so `0` is the absence of an id. */
-    private mapId(id: number): number | undefined {
-        return id > 0 ? id : undefined;
-    }
-
-    private mapDate(value: string | null): Date | undefined {
-        return value ? parseDate(value) : undefined;
     }
 }

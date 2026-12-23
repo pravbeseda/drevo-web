@@ -1,6 +1,6 @@
 import { expect, mockForumSectionsApi, mockForumTopicsApi, test } from '../../fixtures';
 import { getTooltip } from '../../helpers/tooltip';
-import { createForumTopicListItemDto, createForumTopicListResponse } from '../../mocks/forum';
+import { createForumLastMessageDto, createForumTopicDto, createForumTopicListResponse } from '../../mocks/forum';
 import { mockUsers } from '../../mocks/users';
 import { ForumTopicsPage } from '../../pages/forum-topics.page';
 import { LayoutPage } from '../../pages/layout.page';
@@ -14,7 +14,9 @@ async function openForum(page: Page): Promise<ForumTopicsPage> {
     await mockForumSectionsApi(page);
     await mockForumTopicsApi(
         page,
-        createForumTopicListResponse([createForumTopicListItemDto({ title: TOPIC_TITLE, author: TOPIC_AUTHOR })]),
+        createForumTopicListResponse([
+            createForumTopicDto({ title: TOPIC_TITLE, author: { id: 101, name: TOPIC_AUTHOR } }),
+        ]),
     );
     const topics = new ForumTopicsPage(page);
     await page.goto('/forum');
@@ -70,19 +72,21 @@ test.describe('Forum topic list', () => {
         await mockForumTopicsApi(
             page,
             createForumTopicListResponse([
-                createForumTopicListItemDto({
+                createForumTopicDto({
                     id: 1,
                     title: ownTopic,
-                    lastAuthor: 'Тестов Тест',
-                    lastExcerpt: 'Согласен, но в источнике иначе',
-                    lastAuthorLogin: mockUsers.authenticated.login,
+                    lastMessage: createForumLastMessageDto({
+                        author: { id: mockUsers.authenticated.id, name: 'Тестов Тест' },
+                        excerpt: 'Согласен, но в источнике иначе',
+                    }),
                 }),
-                createForumTopicListItemDto({
+                createForumTopicDto({
                     id: 2,
                     title: otherTopic,
-                    lastAuthor: 'Иванов Иван Иванович',
-                    lastExcerpt: 'Спасибо за ссылку',
-                    lastAuthorLogin: 'ivanov',
+                    lastMessage: createForumLastMessageDto({
+                        author: { id: 101, name: 'Иванов Иван Иванович' },
+                        excerpt: 'Спасибо за ссылку',
+                    }),
                 }),
             ]),
         );

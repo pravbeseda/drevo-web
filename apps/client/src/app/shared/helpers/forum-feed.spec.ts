@@ -5,11 +5,16 @@ const TOPIC_ID = 100;
 
 let nextId = 1;
 
+const AUTHOR_IDS = new Map([
+    ['Андрей', 11],
+    ['Мария', 12],
+]);
+
 function message(author: string, createdAt: Date | undefined, overrides: Partial<ForumMessage> = {}): ForumMessage {
     return {
         id: nextId++,
         parentId: undefined,
-        author: { name: author, login: author.toLowerCase() },
+        author: { id: AUTHOR_IDS.get(author), name: author },
         createdAt,
         html: '<p>Текст</p>',
         ...overrides,
@@ -26,14 +31,14 @@ describe('buildForumFeed', () => {
             const feed = buildForumFeed(
                 TOPIC_ID,
                 [message('Андрей', at(12, 10, 0)), message('Мария', at(12, 11, 0))],
-                'мария',
+                AUTHOR_IDS.get('Мария'),
             );
 
             expect(feed.map(item => item.own)).toEqual([false, true]);
         });
 
-        it('owns nothing while the reader is unknown, not even a guest message without a login', () => {
-            const guest = message('Гость', at(12, 10, 0), { author: { name: 'Гость', login: undefined } });
+        it('owns nothing while the reader is unknown, not even a guest message without an id', () => {
+            const guest = message('Гость', at(12, 10, 0), { author: { id: undefined, name: 'Гость' } });
 
             expect(buildForumFeed(TOPIC_ID, [guest], undefined)[0].own).toBe(false);
         });
@@ -71,8 +76,8 @@ describe('buildForumFeed', () => {
             const feed = buildForumFeed(
                 TOPIC_ID,
                 [
-                    message('Андрей', at(12, 10, 0), { author: { name: 'Андрей', login: 'andrey' } }),
-                    message('Андрей', at(12, 10, 1), { author: { name: 'Андрей', login: 'andrey2' } }),
+                    message('Андрей', at(12, 10, 0), { author: { id: 11, name: 'Андрей' } }),
+                    message('Андрей', at(12, 10, 1), { author: { id: 13, name: 'Андрей' } }),
                 ],
                 undefined,
             );
@@ -81,7 +86,7 @@ describe('buildForumFeed', () => {
         });
 
         it('never joins guests, since nothing tells one guest from another', () => {
-            const guest = { name: 'Гость', login: undefined };
+            const guest = { id: undefined, name: 'Гость' };
             const feed = buildForumFeed(
                 TOPIC_ID,
                 [

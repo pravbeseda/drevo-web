@@ -81,7 +81,7 @@ export class MessageCardComponent {
     /**
      * The id of the answered message. Its absence, not `message.parentId`,
      * decides whether the «in reply to» link exists: a reply to the topic
-     * itself carries the root's id there.
+     * itself carries the topic's id there when it was just posted.
      */
     readonly replyTo = input<number | undefined>(undefined);
 

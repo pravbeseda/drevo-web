@@ -7,7 +7,7 @@ import { TopicListLoadState } from '../../services/topic-list-pages/topic-list-p
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, containsTree, Router, RouterLink } from '@angular/router';
-import { ForumReadState, ForumTopicListItem } from '@drevo-web/shared';
+import { ForumReadState, ForumTopic } from '@drevo-web/shared';
 import { AvatarComponent } from '@drevo-web/ui/avatar';
 import { BadgeComponent } from '@drevo-web/ui/badge';
 import { ButtonComponent } from '@drevo-web/ui/button';
@@ -50,7 +50,7 @@ function shortName(fullName: string): string | undefined {
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TopicListComponent {
-    readonly items = input.required<readonly ForumTopicListItem[]>();
+    readonly items = input.required<readonly ForumTopic[]>();
 
     /** How many topics the whole list holds, loaded or not. */
     readonly total = input<number>(0);
@@ -72,7 +72,7 @@ export class TopicListComponent {
 
     protected readonly ownerPrefix = forumOwnerPrefix;
 
-    private readonly ownLogin = toSignal(inject(AuthService).user$.pipe(map(user => user?.login)));
+    private readonly ownId = toSignal(inject(AuthService).user$.pipe(map(user => user?.id)));
 
     private readonly drafts = inject(ForumDraftService).drafts;
 
@@ -87,10 +87,10 @@ export class TopicListComponent {
         () => new Map([...this.drafts()].map(([topicId, text]) => [topicId, draftExcerpt(text)])),
     );
 
-    protected readonly trackById = (_index: number, topic: ForumTopicListItem): number => topic.id;
+    protected readonly trackById = (_index: number, topic: ForumTopic): number => topic.id;
 
     /** What is unread in the topic: as the reader has read it since the list was loaded, or as the list says. */
-    protected readState(topic: ForumTopicListItem): ForumReadState {
+    protected readState(topic: ForumTopic): ForumReadState {
         return this.readStates().get(topic.id) ?? topic;
     }
 
@@ -116,12 +116,12 @@ export class TopicListComponent {
     }
 
     /** Who wrote the last message: «Вы» for the reader, otherwise the name cut short. */
-    protected lastAuthorName(topic: ForumTopicListItem): string | undefined {
+    protected lastAuthorName(topic: ForumTopic): string | undefined {
         return this.isOwnLastPost(topic) ? 'Вы' : shortName(topic.lastAuthor ?? '');
     }
 
-    private isOwnLastPost(topic: ForumTopicListItem): boolean {
-        const ownLogin = this.ownLogin();
-        return ownLogin !== undefined && topic.lastAuthorLogin === ownLogin;
+    private isOwnLastPost(topic: ForumTopic): boolean {
+        const ownId = this.ownId();
+        return ownId !== undefined && topic.lastAuthorId === ownId;
     }
 }

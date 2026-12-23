@@ -12,7 +12,6 @@ import { getNotification } from '../../helpers/notification';
 import {
     createForumMessageDto,
     createForumTopicDto,
-    createForumTopicListItemDto,
     createForumTopicListResponse,
     createForumTopicPage,
 } from '../../mocks/forum';
@@ -28,7 +27,7 @@ const MESSAGES = [TOPIC_ID, REPLY_ID].map(id => createForumMessageDto({}, id));
 test.describe('Forum legacy message address', () => {
     test.beforeEach(async ({ authenticatedPage: page }) => {
         await mockForumSectionsApi(page);
-        await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicListItemDto()]));
+        await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicDto()]));
         await mockForumTopicApi(page, TOPIC_ID, createForumTopicPage(createForumTopicDto({ id: TOPIC_ID }), MESSAGES));
     });
 

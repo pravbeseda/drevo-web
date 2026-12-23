@@ -2,7 +2,6 @@ import { expect, mockForumSectionsApi, mockForumTopicApi, mockForumTopicsApi, te
 import {
     createForumMessageDto,
     createForumTopicDto,
-    createForumTopicListItemDto,
     createForumTopicListResponse,
     createForumTopicPage,
 } from '../../mocks/forum';
@@ -25,7 +24,7 @@ test.describe('Forum deep link to a message', () => {
         await mockForumTopicApi(page, TOPIC_ID, createForumTopicPage(createForumTopicDto({ id: TOPIC_ID }), MESSAGES));
         // The topic opens beside the list now, so its address loads the shell too.
         await mockForumSectionsApi(page);
-        await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicListItemDto()]));
+        await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicDto()]));
     });
 
     test('scrolls to the message the address names and highlights it', async ({ authenticatedPage: page }) => {
@@ -35,7 +34,7 @@ test.describe('Forum deep link to a message', () => {
         page.on('request', request => {
             const url = new URL(request.url());
             const anchor = url.searchParams.get('anchor');
-            if (anchor && url.pathname.endsWith(`/api/forum/topics/${TOPIC_ID}`)) {
+            if (anchor && url.pathname.endsWith(`/api/v2/forum/topics/${TOPIC_ID}`)) {
                 requestedAnchors.push(anchor);
             }
         });

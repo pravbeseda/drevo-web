@@ -27,7 +27,7 @@ function created(approved: boolean): Observable<ForumPostOutcome<ForumCreatedTop
             message: {
                 id: 100,
                 parentId: undefined,
-                author: { name: 'Иванов И.И.', login: 'ivanov' },
+                author: { id: 7, name: 'Иванов И.И.' },
                 createdAt: undefined,
                 html: '<p>Текст</p>',
             },

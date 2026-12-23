@@ -1,76 +1,73 @@
 export interface ForumSectionDto {
-    /** Text id of a forum part, e.g. "common". */
-    readonly id: string;
+    /** Text id of a forum section, e.g. "common". */
+    readonly code: string;
     readonly name: string;
     readonly description: string;
 }
 
-export interface ForumTopicArticleDto {
+export interface ForumSectionsResponseDto {
+    readonly items: readonly ForumSectionDto[];
+}
+
+/** The article or the news item a topic is about. */
+export interface ForumPageLinkDto {
     readonly id: number;
     readonly title: string;
 }
 
 export interface ForumTopicSectionDto {
-    readonly id: string;
+    readonly code: string;
     readonly name: string;
 }
 
-export interface ForumTopicListItemDto {
+export interface ForumAuthorDto {
+    /** `users.id`; null for a guest. */
+    readonly id: number | null;
+    /** Null for an account without a name. */
+    readonly name: string | null;
+}
+
+export interface ForumLastMessageDto {
+    readonly id: number;
+    readonly author: ForumAuthorDto;
+    readonly postedAt: string;
+    /** Empty when the message has no text of its own. */
+    readonly excerpt: string;
+}
+
+/** A topic, in the list and opened alike. */
+export interface ForumTopicDto {
     readonly id: number;
     readonly title: string;
-    readonly author: string;
-    readonly createdAt: string | null;
-    readonly repliesCount: number;
-    readonly lastPostId: number;
-    readonly lastPostAt: string | null;
+    readonly section: ForumTopicSectionDto;
+    readonly article: ForumPageLinkDto | null;
+    readonly news: ForumPageLinkDto | null;
+    /** Null when no message is left in the topic, as `lastMessage` is. */
+    readonly author: ForumAuthorDto | null;
+    readonly createdAt: string;
     readonly pinned: boolean;
-    /** Absent when `lastPostId` resolves to no row, not when nobody replied. */
-    readonly lastAuthor?: string;
-    /** Absent for a guest and for a name with no account. */
-    readonly lastAuthorLogin?: string;
-    /** Present exactly when `lastAuthor` is; empty when the last post has no text of its own. */
-    readonly lastExcerpt?: string;
-    readonly article: ForumTopicArticleDto | null;
-    /** Null only for a part that names no forum section. */
-    readonly section: ForumTopicSectionDto | null;
+    readonly replyCount: number;
+    readonly lastMessage: ForumLastMessageDto | null;
     /** Approved messages past the reader's read watermark, not written by the reader. */
     readonly unreadCount: number;
-    /** The oldest of them; absent when `unreadCount` is `0`. */
-    readonly firstUnreadId?: number;
+    /** The oldest of them; null when `unreadCount` is `0`. */
+    readonly firstUnreadId: number | null;
 }
 
 export interface ForumTopicListResponseDto {
-    readonly items: readonly ForumTopicListItemDto[];
+    readonly items: readonly ForumTopicDto[];
     readonly total: number;
     readonly page: number;
     readonly pageSize: number;
     readonly totalPages: number;
 }
 
-export interface ForumTopicDto {
-    readonly id: number;
-    readonly title: string;
-    readonly part: string;
-    readonly partId: number;
-    readonly article: ForumTopicArticleDto | null;
-    readonly author: string;
-    readonly createdAt: string | null;
-    readonly repliesCount: number;
-    /** The oldest message the reader has not read; absent when there is none. */
-    readonly firstUnreadId?: number;
-}
-
-export interface ForumMessageAuthorDto {
-    readonly name: string;
-    /** Absent for guests and unknown names. */
-    readonly login?: string;
-}
-
 export interface ForumMessageDto {
     readonly id: number;
-    readonly parentId: number;
-    readonly author: ForumMessageAuthorDto;
-    readonly createdAt: string | null;
+    /** The answered message; null on the first message and on an answer to the topic itself. */
+    readonly parentId: number | null;
+    readonly author: ForumAuthorDto;
+    readonly postedAt: string;
     /** Server-rendered wiki HTML. */
     readonly html: string;
 }
@@ -102,8 +99,22 @@ export interface ForumReplyRequestDto {
     readonly parentId?: number;
 }
 
+/** A message as the writes, still on v1, answer with it. */
+export interface ForumMessageV1Dto {
+    readonly id: number;
+    /** `0` on the first message, the topic's id on an answer to the topic itself. */
+    readonly parentId: number;
+    readonly author: {
+        readonly name: string;
+        readonly login?: string;
+    };
+    readonly createdAt: string | null;
+    /** Server-rendered wiki HTML. */
+    readonly html: string;
+}
+
 export interface ForumPostedMessageDto {
-    readonly message: ForumMessageDto;
+    readonly message: ForumMessageV1Dto;
     /** False while the post waits for a moderator. */
     readonly approved: boolean;
 }

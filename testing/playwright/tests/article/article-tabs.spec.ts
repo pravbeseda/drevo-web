@@ -13,7 +13,6 @@ import { createArticleHistoryResponse, mockArticleViewData } from '../../mocks/a
 import {
     createForumMessageDto,
     createForumTopicDto,
-    createForumTopicListItemDto,
     createForumTopicListPage,
     createForumTopicListResponse,
     createForumTopicPage,
@@ -47,7 +46,7 @@ test.describe('Article tabs', () => {
 
     test.describe('Forum tab', () => {
         test('lists the discussions of this article', async ({ authenticatedPage: page }) => {
-            await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicListItemDto()]));
+            await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicDto()]));
 
             await article.tabForum.click();
 
@@ -71,12 +70,12 @@ test.describe('Article tabs', () => {
             // The root message carries the topic's id, as the forum stores it.
             const TOPIC_ID = 1;
             const ANSWERED_ID = 2;
-            const message = (id: number, parentId: number) =>
+            const message = (id: number, parentId: number | null) =>
                 createForumMessageDto({ html: `<p>${'Текст сообщения. '.repeat(20)}</p>`, parentId }, id);
             const TOPIC_TITLE = 'Обсуждение статьи';
             await mockForumTopicsApi(
                 page,
-                createForumTopicListResponse([createForumTopicListItemDto({ id: TOPIC_ID, title: TOPIC_TITLE })]),
+                createForumTopicListResponse([createForumTopicDto({ id: TOPIC_ID, title: TOPIC_TITLE })]),
             );
             await mockForumTopicApi(
                 page,
@@ -85,17 +84,16 @@ test.describe('Article tabs', () => {
                     createForumTopicDto({
                         id: TOPIC_ID,
                         title: TOPIC_TITLE,
-                        part: 'articles',
-                        partId: ARTICLE_ID,
+                        section: { code: 'articles', name: 'Обсуждение статей' },
                         article: { id: ARTICLE_ID, title: 'Статья' },
                     }),
                     // Long enough that the panel has to scroll something. Every reply
                     // but one goes to the topic itself; that one answers a message.
                     [
-                        message(TOPIC_ID, 0),
-                        message(ANSWERED_ID, TOPIC_ID),
+                        message(TOPIC_ID, null),
+                        message(ANSWERED_ID, null),
                         message(3, ANSWERED_ID),
-                        ...Array.from({ length: 17 }, (_, index) => message(index + 4, TOPIC_ID)),
+                        ...Array.from({ length: 17 }, (_, index) => message(index + 4, null)),
                     ],
                 ),
             );

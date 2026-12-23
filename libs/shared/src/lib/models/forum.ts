@@ -16,47 +16,34 @@ export interface ForumTopicSection {
     readonly name: string;
 }
 
-export interface ForumTopicListItem {
+/** A topic, in the list and opened alike. */
+export interface ForumTopic {
     readonly id: number;
     readonly title: string;
     readonly lastPostAt: Date | undefined;
     readonly pinned: boolean;
-    /** Full name of who opened the topic. */
+    /** Full name of who opened the topic; empty when it is not known. */
     readonly author: string;
     /** Full name of who wrote the last message; absent when the topic has no last message on record. */
     readonly lastAuthor: string | undefined;
     /** The start of the last message as one line of text; absent when it has no text of its own. */
     readonly lastExcerpt: string | undefined;
-    /** Absent for a guest and for a name with no account. */
-    readonly lastAuthorLogin: string | undefined;
-    /** Absent for a topic that hangs off no article or news item. */
+    /** Absent for a guest. */
+    readonly lastAuthorId: number | undefined;
+    /** The article or news item the topic hangs off, which its section tells apart; absent when there is none. */
     readonly article: ForumTopicArticle | undefined;
-    readonly section: ForumTopicSection | undefined;
+    readonly section: ForumTopicSection;
     readonly unreadCount: number;
     /** Absent when `unreadCount` is `0`. */
     readonly firstUnreadId: number | undefined;
 }
 
 export interface ForumTopicListResponse {
-    readonly items: readonly ForumTopicListItem[];
+    readonly items: readonly ForumTopic[];
     readonly total: number;
     readonly page: number;
     readonly pageSize: number;
     readonly totalPages: number;
-}
-
-export interface ForumTopic {
-    readonly id: number;
-    readonly title: string;
-    readonly part: string;
-    /** Absent for a topic that hangs off no article or news item. */
-    readonly partId: number | undefined;
-    readonly article: ForumTopicArticle | undefined;
-    readonly author: string;
-    readonly createdAt: Date | undefined;
-    readonly repliesCount: number;
-    /** The oldest message the reader has not read; absent when there is none. */
-    readonly firstUnreadId: number | undefined;
 }
 
 /** What is left unread in a topic: the messages past the reader's read watermark, not written by the reader. */
@@ -67,14 +54,17 @@ export interface ForumReadState {
 }
 
 export interface ForumMessageAuthor {
+    /** Absent for a guest. */
+    readonly id: number | undefined;
     readonly name: string;
-    /** Absent for guests and unknown names. */
-    readonly login: string | undefined;
 }
 
 export interface ForumMessage {
     readonly id: number;
-    /** Absent on a root message — the wire's `0`. */
+    /**
+     * The answered message; absent on the first one and on a reply to the topic
+     * itself, save for one just posted, which carries the topic's id.
+     */
     readonly parentId: number | undefined;
     readonly author: ForumMessageAuthor;
     readonly createdAt: Date | undefined;

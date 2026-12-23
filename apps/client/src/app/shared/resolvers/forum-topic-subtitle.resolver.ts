@@ -15,11 +15,11 @@ export const forumTopicSubtitleResolver: ResolveFn<PageSubtitle | undefined> = r
                 if (typeof result !== 'object' || !result.topic.article) {
                     return undefined;
                 }
-                const { part, article } = result.topic;
+                const { section, article } = result.topic;
                 return {
-                    prefix: forumOwnerPrefix(part),
+                    prefix: forumOwnerPrefix(section.id),
                     label: article.title,
-                    link: pageUrl(forumOwnerKind(part), article.id),
+                    link: pageUrl(forumOwnerKind(section.id), article.id),
                 };
             }),
         );

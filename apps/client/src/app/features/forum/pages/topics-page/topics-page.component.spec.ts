@@ -9,11 +9,11 @@ import { ForumFilterComponent } from '../../components/forum-filter/forum-filter
 import { ActivatedRoute, Event, NavigationEnd, Router, provideRouter } from '@angular/router';
 import { SidebarService } from '@drevo-web/core';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
-import { ForumSection, ForumTopicListItem, ForumTopicListResponse } from '@drevo-web/shared';
+import { ForumSection, ForumTopic, ForumTopicListResponse } from '@drevo-web/shared';
 import { Spectator, createComponentFactory } from '@ngneat/spectator/jest';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 
-function createItem(id: number): ForumTopicListItem {
+function createItem(id: number): ForumTopic {
     return {
         id,
         title: `Тема ${id}`,
@@ -22,9 +22,9 @@ function createItem(id: number): ForumTopicListItem {
         author: 'Иванов И.И.',
         lastAuthor: undefined,
         lastExcerpt: undefined,
-        lastAuthorLogin: undefined,
+        lastAuthorId: undefined,
         article: undefined,
-        section: undefined,
+        section: { id: 'common', name: 'Общие темы' },
         unreadCount: 0,
         firstUnreadId: undefined,
     };

@@ -1,34 +1,48 @@
+import { mockUsers } from './users';
 import {
     ForumCreatedTopicDto,
+    ForumLastMessageDto,
     ForumMessageDto,
+    ForumMessageV1Dto,
     ForumPostedMessageDto,
     ForumSectionDto,
     ForumTopicDto,
-    ForumTopicListItemDto,
     ForumTopicListResponseDto,
     ForumTopicPageDto,
 } from '@drevo-web/shared';
 
 const DEFAULT_PAGE_SIZE = 20;
 
-export function createForumTopicListItemDto(overrides: Partial<ForumTopicListItemDto> = {}): ForumTopicListItemDto {
+/** A topic as both the list and the opened topic carry it. */
+export function createForumTopicDto(overrides: Partial<ForumTopicDto> = {}): ForumTopicDto {
     return {
         id: 1,
         title: 'Тема 1',
-        author: 'Иванов И.И.',
-        createdAt: '2025-03-15T10:00:00+03:00',
-        repliesCount: 2,
-        lastPostId: 0,
-        lastPostAt: null,
-        pinned: false,
+        section: { code: 'common', name: 'Общий раздел' },
         article: null,
-        section: { id: 'common', name: 'Общий раздел' },
+        news: null,
+        author: { id: 101, name: 'Иванов И.И.' },
+        createdAt: '2025-03-15T07:00:00+00:00',
+        pinned: false,
+        replyCount: 2,
+        lastMessage: null,
         unreadCount: 0,
+        firstUnreadId: null,
         ...overrides,
     };
 }
 
-export function createForumTopicListResponse(items: readonly ForumTopicListItemDto[]): ForumTopicListResponseDto {
+export function createForumLastMessageDto(overrides: Partial<ForumLastMessageDto> = {}): ForumLastMessageDto {
+    return {
+        id: 1,
+        author: { id: 101, name: 'Иванов И.И.' },
+        postedAt: '2025-03-15T07:00:00+00:00',
+        excerpt: 'Сообщение 1',
+        ...overrides,
+    };
+}
+
+export function createForumTopicListResponse(items: readonly ForumTopicDto[]): ForumTopicListResponseDto {
     return {
         items,
         total: items.length,
@@ -49,7 +63,7 @@ export function createForumTopicListPage(
 
     return {
         items: Array.from({ length: Math.max(last - first + 1, 0) }, (_, index) =>
-            createForumTopicListItemDto({ id: first + index, title: `Тема ${first + index}` }),
+            createForumTopicDto({ id: first + index, title: `Тема ${first + index}` }),
         ),
         total,
         page,
@@ -61,43 +75,41 @@ export function createForumTopicListPage(
 /** The sections the backend serves; the text ids are the ones `/forum/:part` addresses. */
 export const mockForumSections: readonly ForumSectionDto[] = [
     {
-        id: 'common',
+        code: 'common',
         name: 'Общий раздел',
         description: 'Обсуждение всего, что не вошло в другие разделы',
     },
     {
-        id: 'articles',
+        code: 'articles',
         name: 'Обсуждение статей',
         description: 'Вопросы по статьям энциклопедии',
     },
     {
-        id: 'news',
+        code: 'news',
         name: 'Обсуждение новостей',
         description: 'Вопросы по новостям',
     },
 ];
 
-export function createForumTopicDto(overrides: Partial<ForumTopicDto> = {}): ForumTopicDto {
+export function createForumMessageDto(overrides: Partial<ForumMessageDto> = {}, index = 1): ForumMessageDto {
     return {
-        id: 7,
-        title: 'Тема о преподобном Сергии',
-        part: 'common',
-        partId: 0,
-        article: null,
-        author: 'Иванов И.И.',
-        createdAt: '2025-03-15T10:00:00+03:00',
-        repliesCount: 2,
+        id: index,
+        parentId: null,
+        author: { id: 101, name: 'Иванов И.И.' },
+        postedAt: '2025-03-15T07:00:00+00:00',
+        html: `<p>Сообщение ${index}</p>`,
         ...overrides,
     };
 }
 
-export function createForumMessageDto(overrides: Partial<ForumMessageDto> = {}, index = 1): ForumMessageDto {
+/** A message as the writes, still on v1, answer with it: the author is the reader, named by login. */
+export function createForumMessageV1Dto(overrides: Partial<ForumMessageV1Dto> = {}): ForumMessageV1Dto {
     return {
-        id: index,
+        id: 1,
         parentId: 0,
-        author: { name: 'Иванов И.И.', login: 'ivanov' },
+        author: { name: mockUsers.authenticated.name, login: mockUsers.authenticated.login },
         createdAt: '2025-03-15T10:00:00+03:00',
-        html: `<p>Сообщение ${index}</p>`,
+        html: '<p>Сообщение 1</p>',
         ...overrides,
     };
 }
@@ -136,14 +148,14 @@ export function createForumTopicPageOf(
 }
 
 /** What the server answers a reply with: the message as it was stored, approved unless said otherwise. */
-export function createForumPostedMessageDto(message: ForumMessageDto, approved = true): ForumPostedMessageDto {
+export function createForumPostedMessageDto(message: ForumMessageV1Dto, approved = true): ForumPostedMessageDto {
     return { message, approved };
 }
 
 /** What the server answers a new topic with. */
 export function createForumCreatedTopicDto(
     topicId: number,
-    message: ForumMessageDto,
+    message: ForumMessageV1Dto,
     approved = true,
 ): ForumCreatedTopicDto {
     return { topicId, message, approved };

@@ -2,11 +2,11 @@ import { TopicListPagesService } from './topic-list-pages.service';
 import { ForumReadService } from '../../../services/forum/forum-read.service';
 import { LoggerService } from '@drevo-web/core';
 import { MockLogger, MockLoggerService, mockLoggerProvider } from '@drevo-web/core/testing';
-import { ForumTopicListItem, ForumTopicListResponse } from '@drevo-web/shared';
+import { ForumTopic, ForumTopicListResponse } from '@drevo-web/shared';
 import { SpectatorService, createServiceFactory } from '@ngneat/spectator/jest';
 import { Subject, of, throwError } from 'rxjs';
 
-function createItem(id: number): ForumTopicListItem {
+function createItem(id: number): ForumTopic {
     return {
         id,
         title: `Тема ${id}`,
@@ -15,9 +15,9 @@ function createItem(id: number): ForumTopicListItem {
         author: 'Иванов И.И.',
         lastAuthor: undefined,
         lastExcerpt: undefined,
-        lastAuthorLogin: undefined,
+        lastAuthorId: undefined,
         article: undefined,
-        section: undefined,
+        section: { id: 'common', name: 'Общие темы' },
         unreadCount: 0,
         firstUnreadId: undefined,
     };
@@ -67,7 +67,7 @@ describe('TopicListPagesService', () => {
 
     /** The server orders by last activity: a reply in a topic not loaded yet pushes a loaded row onto the next page. */
     it('shows a topic the next page repeats once, in its place and with its fresher data', () => {
-        const repeated: ForumTopicListItem = { ...createItem(2), lastExcerpt: 'Новый ответ' };
+        const repeated: ForumTopic = { ...createItem(2), lastExcerpt: 'Новый ответ' };
         fetchPage.mockReturnValue(of({ ...createPage(2, [2, 3]), items: [repeated, createItem(3)] }));
         spectator.service.reset(createPage(1, [1, 2]), fetchPage);
 
@@ -176,7 +176,7 @@ describe('TopicListPagesService', () => {
 
     describe('refresh', () => {
         it('puts the first page, loaded again, on top of the rows it does not hold', () => {
-            const answered: ForumTopicListItem = { ...createItem(3), lastExcerpt: 'Новый ответ' };
+            const answered: ForumTopic = { ...createItem(3), lastExcerpt: 'Новый ответ' };
             fetchPage.mockReturnValue(of(createPage(2, [3, 4])));
             spectator.service.reset(createPage(1, [1, 2]), fetchPage);
             spectator.service.loadMore();
@@ -204,7 +204,7 @@ describe('TopicListPagesService', () => {
         it('asks again for a page still in flight, whose rows are staler, without waiting for it', () => {
             const stale = new Subject<ForumTopicListResponse>();
             const askedAgain = new Subject<ForumTopicListResponse>();
-            const answered: ForumTopicListItem = { ...createItem(2), lastExcerpt: 'Новый ответ' };
+            const answered: ForumTopic = { ...createItem(2), lastExcerpt: 'Новый ответ' };
             fetchPage.mockReturnValueOnce(stale);
             spectator.service.reset(createPage(1, [1]), fetchPage);
             spectator.service.loadMore();

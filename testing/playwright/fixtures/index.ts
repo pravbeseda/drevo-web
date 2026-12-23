@@ -59,7 +59,7 @@ export {
     holdLinkedHerePage,
     waitForLinkedHerePage,
     mockForumTopicsApi,
-    mockForumTopicsUnknownPart,
+    mockForumTopicsUnknownSection,
     mockForumSectionsApi,
     mockForumTopicApi,
     mockForumTopicPagedApi,

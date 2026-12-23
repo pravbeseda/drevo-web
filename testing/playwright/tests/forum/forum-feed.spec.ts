@@ -11,7 +11,6 @@ import { mockUsers } from '../../mocks';
 import {
     createForumMessageDto,
     createForumTopicDto,
-    createForumTopicListItemDto,
     createForumTopicListResponse,
     createForumTopicPage,
     createForumTopicPageOf,
@@ -77,7 +76,7 @@ const pageOf = (page = PAGE_COUNT) => createForumTopicPageOf(TOPIC, MESSAGES, pa
 test.describe('Forum topic feed', () => {
     test.beforeEach(async ({ authenticatedPage: page }) => {
         await mockForumSectionsApi(page);
-        await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicListItemDto()]));
+        await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicDto()]));
     });
 
     test('opens on the last message when the address names none', async ({ authenticatedPage: page }) => {
@@ -157,8 +156,8 @@ test.describe('Forum topic feed', () => {
         await mockForumTopicsApi(
             page,
             createForumTopicListResponse([
-                createForumTopicListItemDto({ id: TOPIC_ID, title: 'Длинная тема' }),
-                createForumTopicListItemDto({ id: SHORT_TOPIC_ID, title: 'Короткая тема' }),
+                createForumTopicDto({ id: TOPIC_ID, title: 'Длинная тема' }),
+                createForumTopicDto({ id: SHORT_TOPIC_ID, title: 'Короткая тема' }),
             ]),
         );
         await mockForumTopicPagedApi(page, TOPIC_ID, ({ page: requested }) => pageOf(requested));
@@ -309,7 +308,7 @@ test.describe('Forum topic feed', () => {
         await mockForumTopicApi(
             page,
             TOPIC_ID,
-            createForumTopicPage(TOPIC, [createForumMessageDto({ createdAt: POSTED_AT }, 1)]),
+            createForumTopicPage(TOPIC, [createForumMessageDto({ postedAt: POSTED_AT }, 1)]),
         );
         const topic = new ForumTopicPage(page);
 

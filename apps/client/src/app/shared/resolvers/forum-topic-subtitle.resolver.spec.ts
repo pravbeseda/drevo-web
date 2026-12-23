@@ -18,12 +18,15 @@ class ResolverTestHelper {}
 const topic: ForumTopic = {
     id: 42,
     title: 'Модератору — о переименовании иллюстрации',
-    part: 'articles',
-    partId: 7,
-    article: { id: 7, title: 'Макарий Великий' },
+    lastPostAt: undefined,
+    pinned: false,
     author: 'Николая',
-    createdAt: undefined,
-    repliesCount: 0,
+    lastAuthor: undefined,
+    lastExcerpt: undefined,
+    lastAuthorId: undefined,
+    article: { id: 7, title: 'Макарий Великий' },
+    section: { id: 'articles', name: 'О статьях' },
+    unreadCount: 0,
     firstUnreadId: undefined,
 };
 
@@ -67,7 +70,12 @@ describe('forumTopicSubtitleResolver', () => {
     });
 
     it('names a news item as one, linking its page', () => {
-        expect(resolveSubtitle(pageOf({ part: 'news', article: { id: 9, title: 'Престольный праздник' } }))).toEqual({
+        const news = pageOf({
+            section: { id: 'news', name: 'О новостях' },
+            article: { id: 9, title: 'Престольный праздник' },
+        });
+
+        expect(resolveSubtitle(news)).toEqual({
             prefix: 'к новости',
             label: 'Престольный праздник',
             link: '/news/9',
@@ -75,7 +83,7 @@ describe('forumTopicSubtitleResolver', () => {
     });
 
     it('gives a topic that hangs off nothing no subtitle', () => {
-        expect(resolveSubtitle(pageOf({ part: 'common', partId: undefined, article: undefined }))).toBeUndefined();
+        expect(resolveSubtitle(pageOf({ article: undefined }))).toBeUndefined();
     });
 
     it.each([['not-found'], ['load-error']] as const)('gives no subtitle when the topic is %s', result => {

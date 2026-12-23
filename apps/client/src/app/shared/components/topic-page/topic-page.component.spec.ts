@@ -20,12 +20,15 @@ import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 const topic: ForumTopic = {
     id: 42,
     title: 'Тема о святых',
-    part: 'common',
-    partId: undefined,
-    article: undefined,
+    lastPostAt: undefined,
+    pinned: false,
     author: 'Иванов И.И.',
-    createdAt: new Date('2025-03-15T10:00:00Z'),
-    repliesCount: 5,
+    lastAuthor: undefined,
+    lastExcerpt: undefined,
+    lastAuthorId: undefined,
+    article: undefined,
+    section: { id: 'common', name: 'Общие темы' },
+    unreadCount: 0,
     firstUnreadId: undefined,
 };
 
@@ -37,7 +40,7 @@ function createMessage(id: number, overrides: Partial<ForumMessage> = {}): Forum
     return {
         id,
         parentId: undefined,
-        author: { name: `Автор ${id}`, login: undefined },
+        author: { id: undefined, name: `Автор ${id}` },
         createdAt: new Date('2025-03-15T10:00:00Z'),
         html: `<p>Сообщение ${id}</p>`,
         ...overrides,
@@ -150,7 +153,7 @@ describe('TopicPageComponent', () => {
         });
 
         it('joins consecutive messages of one author into a series', () => {
-            const author = { name: 'Андрей Петров', login: 'andrey' };
+            const author = { id: 11, name: 'Андрей Петров' };
             render(
                 createTopicPage(
                     [
@@ -181,16 +184,10 @@ describe('TopicPageComponent', () => {
         });
 
         it("sets the reader's own messages apart once the reader is known", () => {
-            render(
-                createTopicPage(
-                    [createMessage(1, { author: { name: 'Автор 1', login: 'reader' } }), createMessage(2)],
-                    1,
-                    1,
-                ),
-            );
+            render(createTopicPage([createMessage(1, { author: { id: 5, name: 'Автор 1' } }), createMessage(2)], 1, 1));
             expect(spectator.query('[data-testid="message-1"]')).not.toHaveClass('message-card--own');
 
-            user.next(createMockUser({ login: 'reader' }));
+            user.next(createMockUser({ id: 5 }));
             spectator.detectChanges();
 
             expect(spectator.query('[data-testid="message-1"]')).toHaveClass('message-card--own');
