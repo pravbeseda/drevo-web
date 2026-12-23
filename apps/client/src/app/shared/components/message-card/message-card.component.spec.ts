@@ -95,7 +95,7 @@ describe('MessageCardComponent', () => {
 
     it('links a reply to the message it answers', () => {
         spectator = createComponent({
-            props: { message: createMessage({ id: 7, parentId: 3 }), topicPath: ['forum', 'topic', '42'], replyTo: 3 },
+            props: { message: createMessage({ id: 7, parentId: 3 }), topicPath: ['forum', 'topic', '42'] },
         });
 
         expect(spectator.query('[data-testid="message-reply-to"]')?.getAttribute('href')).toBe('/forum/topic/42/3');
@@ -111,7 +111,6 @@ describe('MessageCardComponent', () => {
             props: {
                 message: createMessage({ id: 7, parentId: 3 }),
                 topicPath: ['forum', 'topic', '42'],
-                replyTo: 3,
                 parent,
             },
         });
@@ -127,7 +126,6 @@ describe('MessageCardComponent', () => {
             props: {
                 message: createMessage({ id: 7, parentId: 3 }),
                 topicPath: ['forum', 'topic', '42'],
-                replyTo: 3,
                 parent: createMessage({ id: 3, author: { id: 11, name: 'Андрей Петров' } }),
             },
         });
@@ -141,7 +139,6 @@ describe('MessageCardComponent', () => {
             props: {
                 message: createMessage({ id: 7, parentId: 3 }),
                 topicPath: ['forum', 'topic', '42'],
-                replyTo: 3,
                 parent,
             },
         });
@@ -153,7 +150,7 @@ describe('MessageCardComponent', () => {
 
     it('falls back to a plain reply label when the answered message is on a page not loaded yet', () => {
         spectator = createComponent({
-            props: { message: createMessage({ id: 7, parentId: 3 }), topicPath: ['forum', 'topic', '42'], replyTo: 3 },
+            props: { message: createMessage({ id: 7, parentId: 3 }), topicPath: ['forum', 'topic', '42'] },
         });
 
         expect(spectator.query('[data-testid="message-reply-to"]')).toHaveExactTrimmedText('в ответ на сообщение');
@@ -165,7 +162,6 @@ describe('MessageCardComponent', () => {
             props: {
                 message: createMessage({ id: 7, parentId: 3 }),
                 topicPath: ['articles', '15', 'forum', 'topic', '42'],
-                replyTo: 3,
             },
         });
 
@@ -175,7 +171,7 @@ describe('MessageCardComponent', () => {
     });
 
     it('offers no reply link on a message that answers no other one', () => {
-        render(createMessage({ id: 7, parentId: 42 }));
+        render(createMessage({ id: 7, parentId: undefined }));
 
         expect(spectator.query('[data-testid="message-reply-to"]')).toBeNull();
     });

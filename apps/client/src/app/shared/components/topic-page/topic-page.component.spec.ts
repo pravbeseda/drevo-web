@@ -177,8 +177,8 @@ describe('TopicPageComponent', () => {
             ).toHaveExactTrimmedText('Автор 1');
         });
 
-        it('quotes nothing for a reply to the topic itself', () => {
-            render(createTopicPage([createMessage(topic.id), createMessage(2, { parentId: topic.id })], 1, 1));
+        it('quotes nothing for a message that answers no other', () => {
+            render(createTopicPage([createMessage(1), createMessage(2)], 1, 1));
 
             expect(spectator.query('[data-testid="message-2"] [data-testid="message-reply-to"]')).toBeNull();
         });

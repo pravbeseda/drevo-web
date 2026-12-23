@@ -116,7 +116,11 @@ test.describe('Forum posting', () => {
             isMobile,
         }) => {
             test.skip(isMobile, 'A phone has no Ctrl/⌘+Enter, and CodeMirror drops the modifier of Enter on Android');
-            await mockForumReplyApi(page, TOPIC_ID, createForumPostedMessageDto(POSTED_MESSAGE));
+            await mockForumReplyApi(
+                page,
+                TOPIC_ID,
+                createForumPostedMessageDto({ ...POSTED_MESSAGE, parentId: TOPIC_ID }),
+            );
             const topic = await openTopic(page);
 
             await topic.write('Мой ответ');
@@ -125,6 +129,7 @@ test.describe('Forum posting', () => {
 
             expect(await sent).toEqual({ text: 'Мой ответ' });
             await expect(topic.message(NEW_MESSAGE_ID)).toBeVisible();
+            await expect(topic.replyTo).toHaveCount(0);
         });
 
         test('shows the answer as the reader’s own, not as somebody else’s', async ({ authenticatedPage: page }) => {

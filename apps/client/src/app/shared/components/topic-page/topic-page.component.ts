@@ -85,10 +85,7 @@ export class TopicPageComponent {
     readonly topicPath = this._topicPath.asReadonly();
     readonly previousState = this._loadState.previous.asReadonly();
     readonly nextState = this._loadState.next.asReadonly();
-    readonly feed = computed(() => {
-        const topic = this.topic();
-        return topic ? buildForumFeed(topic.id, this._messages(), this.ownId()) : [];
-    });
+    readonly feed = computed(() => buildForumFeed(this._messages(), this.ownId()));
 
     readonly topic = computed(() => {
         const result = this._resolveResult();

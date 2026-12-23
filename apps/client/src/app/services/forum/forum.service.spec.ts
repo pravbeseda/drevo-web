@@ -8,29 +8,33 @@ import {
     ForumMessageDto,
     ForumMessageV1Dto,
     ForumPostedMessage,
+    ForumPostedMessageDto,
     ForumPostOutcome,
     ForumSectionsResponseDto,
     ForumTopic,
     ForumTopicDto,
     ForumTopicListResponseDto,
     ForumTopicPageDto,
+    User,
 } from '@drevo-web/shared';
 import { createMockUser } from '@drevo-web/shared/testing';
-import { of, throwError } from 'rxjs';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 
 const READER_ID = 5;
 
 describe('ForumService', () => {
     let spectator: SpectatorService<ForumService>;
     let forumApiService: jest.Mocked<ForumApiService>;
+    let user: BehaviorSubject<User | undefined>;
 
     const createService = createServiceFactory({
         service: ForumService,
         mocks: [ForumApiService],
-        providers: [{ provide: AuthService, useValue: { user$: of(createMockUser({ id: READER_ID })) } }],
+        providers: [{ provide: AuthService, useFactory: () => ({ user$: user.asObservable() }) }],
     });
 
     beforeEach(() => {
+        user = new BehaviorSubject<User | undefined>(createMockUser({ id: READER_ID, login: 'ivan' }));
         spectator = createService();
         forumApiService = spectator.inject(ForumApiService);
     });
@@ -371,6 +375,32 @@ describe('ForumService', () => {
                 id: READER_ID,
                 name: 'Иван Иванов',
             });
+        });
+
+        it('should not take what was posted for the message of an account signed in since', () => {
+            const answer = new Subject<ForumPostedMessageDto>();
+            forumApiService.reply.mockReturnValue(answer);
+            let outcome: ForumPostOutcome<ForumPostedMessage> | undefined;
+            spectator.service.reply(42, 'Ответ', 99).subscribe(result => (outcome = result));
+
+            user.next(createMockUser({ id: 6, login: 'petrov' }));
+            answer.next({ message: postedDto, approved: true });
+
+            expect(outcome?.status === 'posted' && outcome.result.message.author).toEqual({
+                id: undefined,
+                name: 'Иван Иванов',
+            });
+        });
+
+        it("should map the topic's id, v1's word for a reply to the topic itself, to undefined", () => {
+            forumApiService.reply.mockReturnValue(of({ message: { ...postedDto, parentId: 42 }, approved: true }));
+            let outcome: ForumPostOutcome<ForumPostedMessage> | undefined;
+
+            spectator.service.reply(42, 'Ответ', undefined).subscribe(result => (outcome = result));
+
+            expect(outcome?.status === 'posted' && outcome.result.message).toEqual(
+                expect.objectContaining({ id: 100, parentId: undefined }),
+            );
         });
 
         it('should map the wire zero of the first message and its missing date to undefined', () => {

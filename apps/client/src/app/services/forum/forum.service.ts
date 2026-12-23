@@ -107,7 +107,7 @@ export class ForumService {
 
         return this.forumApiService.createTopic(partId === undefined ? request : { ...request, partId }).pipe(
             withLatestFrom(this.authService.user$),
-            map(([dto, reader]) => this.posted({ ...this.mapPosted(dto, reader), topicId: dto.topicId })),
+            map(([dto, reader]) => this.posted({ ...this.mapPosted(dto, dto.topicId, reader), topicId: dto.topicId })),
             catchError((error: unknown) => this.refused<ForumCreatedTopic>(error)),
         );
     }
@@ -123,7 +123,7 @@ export class ForumService {
     ): Observable<ForumPostOutcome<ForumPostedMessage>> {
         return this.forumApiService.reply(topicId, parentId === undefined ? { text } : { text, parentId }).pipe(
             withLatestFrom(this.authService.user$),
-            map(([dto, reader]) => this.posted(this.mapPosted(dto, reader))),
+            map(([dto, reader]) => this.posted(this.mapPosted(dto, topicId, reader))),
             catchError((error: unknown) => this.refused<ForumPostedMessage>(error)),
         );
     }
@@ -177,16 +177,21 @@ export class ForumService {
         );
     }
 
-    private mapPosted(dto: ForumPostedMessageDto, reader: User | undefined): ForumPostedMessage {
-        return { message: this.mapPostedMessage(dto.message, reader), approved: dto.approved };
+    private mapPosted(dto: ForumPostedMessageDto, topicId: number, reader: User | undefined): ForumPostedMessage {
+        return { message: this.mapPostedMessage(dto.message, topicId, reader), approved: dto.approved };
     }
 
-    /** v1 sends no author id, but whoever posted is the reader, whose id is known. */
-    private mapPostedMessage(dto: ForumMessageV1Dto, reader: User | undefined): ForumMessage {
+    /**
+     * v1 names the author by login, so the reader's id goes only to a message of
+     * theirs: another tab may have changed the account while the post was on its way.
+     */
+    private mapPostedMessage(dto: ForumMessageV1Dto, topicId: number, reader: User | undefined): ForumMessage {
+        const answersNoMessage = dto.parentId === 0 || dto.parentId === topicId;
+
         return {
             id: dto.id,
-            parentId: dto.parentId > 0 ? dto.parentId : undefined,
-            author: { id: reader?.id, name: dto.author.name },
+            parentId: answersNoMessage ? undefined : dto.parentId,
+            author: { id: dto.author.login === reader?.login ? reader?.id : undefined, name: dto.author.name },
             createdAt: dto.createdAt ? parseDate(dto.createdAt) : undefined,
             html: dto.html,
         };

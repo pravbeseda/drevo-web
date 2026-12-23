@@ -27,23 +27,16 @@ function sameSeries(previous: ForumMessage | undefined, current: ForumMessage | 
  * author's series starts and ends, and which message a reply answers and can
  * quote.
  */
-export function buildForumFeed(
-    topicId: number,
-    messages: readonly ForumMessage[],
-    ownId: number | undefined,
-): readonly ForumFeedItem[] {
+export function buildForumFeed(messages: readonly ForumMessage[], ownId: number | undefined): readonly ForumFeedItem[] {
     const byId = new Map(messages.map(message => [message.id, message]));
 
     return messages.map((message, index) => {
         const previous = messages[index - 1];
         const next = messages[index + 1];
-        // A reply just posted comes from v1, which says the topic's id for a reply to the topic itself.
-        const replyTo = message.parentId === topicId ? undefined : message.parentId;
 
         return {
             message,
-            replyTo,
-            parent: replyTo === undefined ? undefined : byId.get(replyTo),
+            parent: message.parentId === undefined ? undefined : byId.get(message.parentId),
             own: ownId !== undefined && message.author.id === ownId,
             seriesStart: !sameSeries(previous, message),
             seriesEnd: !sameSeries(message, next),

@@ -78,20 +78,13 @@ export class MessageCardComponent {
     readonly seriesStart = input(true);
     readonly seriesEnd = input(true);
 
-    /**
-     * The id of the answered message. Its absence, not `message.parentId`,
-     * decides whether the «in reply to» link exists: a reply to the topic
-     * itself carries the topic's id there when it was just posted.
-     */
-    readonly replyTo = input<number | undefined>(undefined);
-
     /** The answered message, when it is among the loaded ones; the quote falls back to a label otherwise. */
     readonly parent = input<ForumMessage | undefined>(undefined);
 
     readonly replyLink = computed<MessageLink | undefined>(() => {
-        const replyTo = this.replyTo();
+        const { parentId } = this.message();
 
-        return replyTo === undefined ? undefined : ['/', ...this.topicPath(), replyTo];
+        return parentId === undefined ? undefined : ['/', ...this.topicPath(), parentId];
     });
 
     readonly reply = output();

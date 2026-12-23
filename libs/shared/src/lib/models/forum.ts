@@ -61,10 +61,7 @@ export interface ForumMessageAuthor {
 
 export interface ForumMessage {
     readonly id: number;
-    /**
-     * The answered message; absent on the first one and on a reply to the topic
-     * itself, save for one just posted, which carries the topic's id.
-     */
+    /** The answered message; absent on the first one and on a reply to the topic itself. */
     readonly parentId: number | undefined;
     readonly author: ForumMessageAuthor;
     readonly createdAt: Date | undefined;
