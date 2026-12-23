@@ -55,7 +55,6 @@ describe('PictureEditDialogComponent', () => {
         expect(spectator.query(titleInput)).toHaveValue('Вид на Кремль');
         expect(spectator.query(sourceInput)).toHaveValue('Открытка 1912 года');
         expect(spectator.query(reasonInput)).toHaveValue('');
-        expect(spectator.query(confirmButton)).not.toBeDisabled();
     });
 
     it('should give back a reason typed before', () => {
@@ -70,15 +69,32 @@ describe('PictureEditDialogComponent', () => {
         expect(spectator.query(reasonInput)).toBeNull();
     });
 
-    it('should not confirm a picture without a source', () => {
+    it('should ask for the missing source once the reader tries to confirm', () => {
         setup({ source: undefined });
+        const sourceError = '[data-testid="picture-edit-dialog-source-error"]';
+        expect(spectator.query(sourceError)).toBeNull();
 
-        expect(spectator.query(sourceInput)).toHaveValue('');
-        expect(spectator.query(confirmButton)).toBeDisabled();
+        spectator.click(confirmButton);
+
+        expect(closeFn).not.toHaveBeenCalled();
+        expect(spectator.query(sourceError)).toHaveExactTrimmedText('Укажите источник иллюстрации');
+        expect(spectator.query(sourceInput)).toBeFocused();
 
         spectator.typeInElement('Архив музея', sourceInput);
+        spectator.click(confirmButton);
 
-        expect(spectator.query(confirmButton)).not.toBeDisabled();
+        expect(spectator.query(sourceError)).toBeNull();
+        expect(closeFn).toHaveBeenCalledTimes(1);
+    });
+
+    it('should show every error at once and start from the first', () => {
+        setup({ title: 'Аб', source: undefined });
+
+        spectator.click(confirmButton);
+
+        expect(spectator.query('[data-testid="picture-edit-dialog-title-error"]')).toExist();
+        expect(spectator.query('[data-testid="picture-edit-dialog-source-error"]')).toExist();
+        expect(spectator.query(titleInput)).toBeFocused();
     });
 
     it.each([
@@ -93,7 +109,8 @@ describe('PictureEditDialogComponent', () => {
         spectator.typeInElement(text, input);
 
         expect(spectator.query(input.replace('"]', '-error"]'))).toHaveExactTrimmedText(message);
-        expect(spectator.query(confirmButton)).toBeDisabled();
+        spectator.click(confirmButton);
+        expect(closeFn).not.toHaveBeenCalled();
     });
 
     it('should close with trimmed texts', () => {

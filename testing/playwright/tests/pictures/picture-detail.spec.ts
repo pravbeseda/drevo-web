@@ -165,14 +165,29 @@ test.describe('Picture detail', () => {
         });
 
         test('a picture without a source asks for one', async ({ authenticatedPage: page }) => {
+            await mockPictureUpdatePending(page, PICTURE_ID);
             await openPicture(page, { ...PICTURE, pic_source: null });
             await expect(detail.source).toBeHidden();
 
             await detail.openEditDialog();
-            await expect(detail.editDialogConfirm).toBeDisabled();
-            await detail.editDialogSource.fill('Архив музея');
+            await detail.editDialogTitle.fill('Описание без опечатки');
+            await detail.editDialogConfirm.click();
+            await expect(detail.editDialogSourceError).toHaveText('Укажите источник иллюстрации');
+            await expect(detail.editDialogSource).toBeFocused();
 
-            await expect(detail.editDialogConfirm).toBeEnabled();
+            await detail.editDialogSource.fill('Архив музея');
+            await detail.editDialogConfirm.click();
+
+            await expect(getNotification(page, 'info')).toContainText('Изменение отправлено на модерацию');
+        });
+
+        test('selecting the source to copy it does not open the dialog', async ({ authenticatedPage: page }) => {
+            await openPicture(page);
+
+            await detail.selectSourceByMouse();
+
+            await expect(detail.dialog).toHaveCount(0);
+            expect(await detail.selectedText()).not.toBe('');
         });
 
         test('a failure gives the typed texts back', async ({ authenticatedPage: page }) => {

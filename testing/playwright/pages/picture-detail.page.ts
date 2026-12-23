@@ -1,4 +1,5 @@
 import { BasePage } from './base.page';
+import { assertIsDefined } from '@drevo-web/shared';
 
 export class PictureDetailPage extends BasePage {
     readonly image = this.page.getByTestId('detail-image');
@@ -30,11 +31,15 @@ export class PictureDetailPage extends BasePage {
     readonly fileInput = this.page.getByTestId('detail-file-input');
     readonly replaceFileAction = this.sidebarAction('sidebar-action-replace-file');
 
+    /** Any open dialog: its container is there at once, its content only after a lazy load */
+    readonly dialog = this.page.locator('mat-dialog-container');
+
     // Dialog of a text edit and of a file replacement
     readonly editDialogHeading = this.page.getByTestId('picture-edit-dialog-heading');
     readonly editDialogPreview = this.page.getByTestId('picture-edit-dialog-preview');
     readonly editDialogTitle = this.page.getByTestId('picture-edit-dialog-title');
     readonly editDialogSource = this.page.getByTestId('picture-edit-dialog-source');
+    readonly editDialogSourceError = this.page.getByTestId('picture-edit-dialog-source-error');
     readonly editDialogReason = this.page.getByTestId('picture-edit-dialog-reason');
     readonly editDialogConfirm = this.page.getByTestId('picture-edit-dialog-confirm');
     readonly editDialogCancel = this.page.getByTestId('picture-edit-dialog-cancel');
@@ -45,6 +50,7 @@ export class PictureDetailPage extends BasePage {
     // Dialog that asks a non-moderator why to delete
     readonly deleteDialogHeading = this.page.getByTestId('picture-delete-dialog-heading');
     readonly deleteDialogReason = this.page.getByTestId('picture-delete-dialog-reason');
+    readonly deleteDialogReasonError = this.page.getByTestId('picture-delete-dialog-reason-error');
     readonly deleteDialogConfirm = this.page.getByTestId('picture-delete-dialog-confirm');
     readonly deleteDialogCancel = this.page.getByTestId('picture-delete-dialog-cancel');
 
@@ -65,6 +71,20 @@ export class PictureDetailPage extends BasePage {
     async openEditDialog(): Promise<void> {
         await this.title.click();
         await this.waitForEditDialog();
+    }
+
+    /** Select the source with the mouse, the way a reader copies a link */
+    async selectSourceByMouse(): Promise<void> {
+        const box = await this.source.boundingBox();
+        assertIsDefined(box, 'The source is not on the page');
+        await this.page.mouse.move(box.x + 8, box.y + box.height / 2);
+        await this.page.mouse.down();
+        await this.page.mouse.move(box.x + 100, box.y + box.height / 2, { steps: 5 });
+        await this.page.mouse.up();
+    }
+
+    async selectedText(): Promise<string> {
+        return this.page.evaluate(() => window.getSelection()?.toString() ?? '');
     }
 
     /** An opening dialog moves the focus to its first field, so text typed before that lands in the wrong one. */

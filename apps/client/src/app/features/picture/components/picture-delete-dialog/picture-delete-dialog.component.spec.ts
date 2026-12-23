@@ -22,14 +22,13 @@ describe('PictureDeleteDialogComponent', () => {
     });
 
     it('should not send a request without a reason', () => {
-        expect(spectator.query(confirmButton)).toBeDisabled();
+        spectator.click(confirmButton);
 
-        spectator.typeInElement('   ', reasonInput);
-
+        expect(closeFn).not.toHaveBeenCalled();
+        expect(spectator.query(reasonInput)).toBeFocused();
         expect(spectator.query('[data-testid="picture-delete-dialog-reason-error"]')).toHaveExactTrimmedText(
             'Укажите причину удаления',
         );
-        expect(spectator.query(confirmButton)).toBeDisabled();
     });
 
     it('should close with the trimmed reason', () => {

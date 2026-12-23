@@ -29,9 +29,8 @@
         variant="filled"
         [accent]="accent()"
         [fullWidth]="true"
-        [disabled]="!canConfirm()"
         [testId]="testId() + '-confirm'"
-        (click)="confirmed.emit()"
+        (click)="confirm()"
     >
         {{ confirmLabel() }}
     </ui-button>

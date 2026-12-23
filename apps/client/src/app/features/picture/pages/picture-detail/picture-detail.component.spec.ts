@@ -52,8 +52,10 @@ const mockReadonlyUser = createMockUser({
 });
 
 const mockWriteText = jest.fn().mockResolvedValue(undefined);
+const mockGetSelection = jest.fn();
 const mockWindow = {
     navigator: { clipboard: { writeText: mockWriteText } },
+    getSelection: mockGetSelection,
 } as unknown as Window;
 
 function createPending(overrides: Partial<PicturePending> = {}): PicturePending {
@@ -385,6 +387,14 @@ describe('PictureDetailComponent', () => {
                         disableClose: true,
                     }),
                 );
+            });
+
+            it('should leave a text selected with the mouse alone', () => {
+                mockGetSelection.mockReturnValueOnce({ isCollapsed: false });
+
+                spectator.click('[data-testid="detail-source"]');
+
+                expect(modalService.open).not.toHaveBeenCalled();
             });
 
             it('should open the dialog from the keyboard', () => {

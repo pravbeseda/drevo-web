@@ -25,7 +25,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { LoggerService, NotificationService } from '@drevo-web/core';
+import { LoggerService, NotificationService, WINDOW } from '@drevo-web/core';
 import { Picture, PictureArticle, PictureEdit, PicturePending } from '@drevo-web/shared';
 import { ConfirmationService } from '@drevo-web/ui/confirmation';
 import { FormatDatePipe } from '@drevo-web/ui/format-date';
@@ -70,6 +70,7 @@ export class PictureDetailComponent {
     private readonly logger = inject(LoggerService).withContext('PictureDetail');
     private readonly clipboard = inject(ClipboardService);
     private readonly platformId = inject(PLATFORM_ID);
+    private readonly window = inject(WINDOW);
     private readonly destroyRef = inject(DestroyRef);
 
     private readonly fileInputRef = viewChild<ElementRef<HTMLInputElement>>('fileInput');
@@ -156,6 +157,13 @@ export class PictureDetailComponent {
         const articleList = this.articles();
         return articleList?.length === 0;
     });
+
+    /** A drag that selects a text to copy ends in a click too. */
+    onTextClick(): void {
+        const selection = this.window?.getSelection();
+        if (selection && !selection.isCollapsed) return;
+        this.editTexts();
+    }
 
     editTexts(): void {
         const pic = this.picture();

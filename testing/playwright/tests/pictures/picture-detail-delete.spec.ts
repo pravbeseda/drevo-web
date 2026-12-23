@@ -68,7 +68,8 @@ test.describe('Picture detail — deletion', () => {
             await detail.deleteAction.click();
 
             await expect(detail.deleteDialogHeading).toContainText('Удаление иллюстрации');
-            await expect(detail.deleteDialogConfirm).toBeDisabled();
+            await detail.deleteDialogConfirm.click();
+            await expect(detail.deleteDialogReasonError).toHaveText('Укажите причину удаления');
         });
 
         test('cancel does not delete', async ({ authenticatedPage: page }) => {

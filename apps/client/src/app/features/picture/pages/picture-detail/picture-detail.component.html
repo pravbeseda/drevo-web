@@ -70,7 +70,7 @@
                         [attr.tabindex]="canEdit() ? 0 : null"
                         [attr.role]="canEdit() ? 'button' : null"
                         [attr.aria-label]="canEdit() ? item.editLabel : null"
-                        (click)="editTexts()"
+                        (click)="onTextClick()"
                         (keydown.enter)="editTexts()"
                         (keydown.space)="editTexts(); $event.preventDefault()"
                         [attr.data-testid]="item.testId"
