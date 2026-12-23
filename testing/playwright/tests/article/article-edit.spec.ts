@@ -127,9 +127,10 @@ test.describe('Article edit', () => {
             await mockInworkMark(page);
             await mockInworkClear(page);
             // The name of the draft database, found only in the chunk that opens it.
-            await failChunkContaining(page, 'drevo-drafts');
+            await failChunkContaining(page, 'drevo-drafts', `/articles/${ARTICLE_ID}/version/${VERSION_ID}/edit`);
+            await expect(getReloadPrompt(page).overlay).toBeHidden();
 
-            await page.goto(`/articles/${ARTICLE_ID}/version/${VERSION_ID}/edit`);
+            await page.reload();
 
             await expect(getReloadPrompt(page).overlay).toBeVisible();
         });
