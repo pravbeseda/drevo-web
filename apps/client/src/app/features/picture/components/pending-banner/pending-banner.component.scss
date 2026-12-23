@@ -49,6 +49,7 @@
     background: var(--themed-primary-bg);
     color: var(--themed-text-primary);
     line-height: 1.4;
+    white-space: pre-line; // a new line break is a change to decide on
     overflow-wrap: anywhere;
 }
 

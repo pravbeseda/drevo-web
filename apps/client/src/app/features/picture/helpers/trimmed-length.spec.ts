@@ -18,6 +18,11 @@ describe('trimmedLength', () => {
         expect(validate(new FormControl('12345678901'))).toEqual({ tooLong: true });
     });
 
+    it('should count characters as the API does, an emoji as one', () => {
+        expect(validate(new FormControl('123456789📷'))).toBeNull();
+        expect(validate(new FormControl('123📷'))).toEqual({ tooShort: true });
+    });
+
     it('should refuse blanks when a text is required, and accept them when it is not', () => {
         expect(trimmedLength(1, 10)(new FormControl(' \n '))).toEqual({ tooShort: true });
         expect(trimmedLength(0, 10)(new FormControl(' \n '))).toBeNull();

@@ -6,6 +6,11 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { FormControl } from '@angular/forms';
 import { MODAL_DATA, ModalData } from '@drevo-web/ui/modal';
 
+export interface PictureDeleteDialogData {
+    /** Typed before a request that failed. */
+    readonly reason: string | undefined;
+}
+
 /** Asks a non-moderator why a picture should be deleted; closes with the reason. */
 @Component({
     selector: 'app-picture-delete-dialog',
@@ -15,9 +20,9 @@ import { MODAL_DATA, ModalData } from '@drevo-web/ui/modal';
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PictureDeleteDialogComponent {
-    private readonly modalData = inject<ModalData<undefined, string>>(MODAL_DATA);
+    private readonly modalData = inject<ModalData<PictureDeleteDialogData, string>>(MODAL_DATA);
 
-    protected readonly reason = new FormControl('', {
+    protected readonly reason = new FormControl(this.modalData.data.reason ?? '', {
         nonNullable: true,
         validators: trimmedLength(1, TEXT_MAX_LENGTH),
     });

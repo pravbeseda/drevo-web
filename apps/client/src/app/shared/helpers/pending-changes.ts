@@ -33,18 +33,16 @@ export function pendingTexts(pending: PicturePending): readonly PendingText[] {
 }
 
 function hasNewTitle({ pendingType, title, currentTitle }: PicturePending): boolean {
-    return (pendingType === 'edit_title' || pendingType === 'edit_both') && differs(title, currentTitle);
+    if (title === undefined || (pendingType !== 'edit_title' && pendingType !== 'edit_both')) return false;
+    // The API trims what it is sent, and an old title may still carry blanks nobody sees on the page.
+    return collapseBlanks(title) !== collapseBlanks(currentTitle ?? '');
 }
 
 function hasNewSource({ source, currentSource }: PicturePending): boolean {
-    return differs(source, currentSource);
+    // A multipart form sends a line break as two characters.
+    return source !== undefined && source.replaceAll('\r\n', '\n') !== currentSource?.replaceAll('\r\n', '\n');
 }
 
-/** The API trims what it is sent, and an old text may still carry blanks nobody sees on the page. */
-function differs(proposed: string | undefined, current: string | undefined): boolean {
-    return proposed !== undefined && collapse(proposed) !== collapse(current ?? '');
-}
-
-function collapse(text: string): string {
+function collapseBlanks(text: string): string {
     return text.replace(/\s+/g, ' ').trim();
 }

@@ -6,6 +6,7 @@ import { ErrorComponent } from '../../../../shared/components/error/error.compon
 import { SidebarActionComponent } from '../../../../shared/components/sidebar-action/sidebar-action.component';
 import { UserLinkComponent } from '../../../../shared/components/user-link/user-link.component';
 import { PendingBannerComponent } from '../../components/pending-banner/pending-banner.component';
+import { PictureDeleteDialogData } from '../../components/picture-delete-dialog/picture-delete-dialog.component';
 import { PictureEditDialogData } from '../../components/picture-edit-dialog/picture-edit-dialog.component';
 import { PendingAction } from '../../models/pending.model';
 import { PictureResolveResult } from '../../resolvers/picture.resolver';
@@ -307,35 +308,45 @@ export class PictureDetailComponent {
         const pic = this.picture();
         if (!pic || !this.canDelete()) return;
 
+        this.requestDeletion(pic).pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+    }
+
+    /** A failure gives a typed reason back in the same dialog, unless the picture cannot be deleted at all. */
+    private requestDeletion(pic: Picture, draft?: string): Observable<PictureEditResult> {
         const reason$: Observable<string | undefined> = this.canModerate()
             ? this.confirmDeletion()
-            : this.askDeletionReason();
+            : this.askDeletionReason(draft);
 
-        reason$
-            .pipe(
-                switchMap(reason => this.submitting(this.pictureService.deletePicture(pic.id, reason))),
-                takeUntilDestroyed(this.destroyRef),
-            )
-            .subscribe({
-                next: editResult => {
-                    if (editResult.picture) {
-                        this.notificationService.success('Иллюстрация удалена');
-                        void this.router.navigate(['/pictures']);
-                    } else if (editResult.pending) {
-                        this.refreshPending();
-                        this.notificationService.info('Запрос на удаление отправлен на модерацию');
-                    }
-                    this.logger.info('Delete submitted', { id: pic.id });
-                },
-                error: (err: unknown) => {
-                    if (err instanceof HttpErrorResponse && err.status === 409) {
-                        this.notificationService.error('Иллюстрация используется в статьях и не может быть удалена');
-                    } else {
-                        this.notificationService.error('Не удалось удалить иллюстрацию');
-                    }
-                    this.logger.error('Failed to delete picture', err);
-                },
-            });
+        return reason$.pipe(
+            switchMap(reason =>
+                this.submitting(this.pictureService.deletePicture(pic.id, reason)).pipe(
+                    tap(result => {
+                        this.applyDeletion(result);
+                        this.logger.info('Delete submitted', { id: pic.id });
+                    }),
+                    catchError((error: unknown) => {
+                        const isUsed = error instanceof HttpErrorResponse && error.status === 409;
+                        this.logger.error('Failed to delete picture', error);
+                        this.notificationService.error(
+                            isUsed
+                                ? 'Иллюстрация используется в статьях и не может быть удалена'
+                                : 'Не удалось удалить иллюстрацию',
+                        );
+                        return isUsed || reason === undefined ? EMPTY : this.requestDeletion(pic, reason);
+                    }),
+                ),
+            ),
+        );
+    }
+
+    private applyDeletion({ picture }: PictureEditResult): void {
+        if (picture) {
+            this.notificationService.success('Иллюстрация удалена');
+            void this.router.navigate(['/pictures']);
+        } else {
+            this.refreshPending();
+            this.notificationService.info('Запрос на удаление отправлен на модерацию');
+        }
     }
 
     /** A moderator deletes directly, so there is no reason to pass on. */
@@ -356,14 +367,14 @@ export class PictureDetailComponent {
             );
     }
 
-    private askDeletionReason(): Observable<string> {
+    private askDeletionReason(draft: string | undefined): Observable<string> {
         return this.modalService
-            .open<undefined, string>(
+            .open<PictureDeleteDialogData, string>(
                 () =>
                     import('../../components/picture-delete-dialog/picture-delete-dialog.component').then(
                         m => m.PictureDeleteDialogComponent,
                     ),
-                { disableClose: true },
+                { data: { reason: draft }, disableClose: true },
             )
             .pipe(filter(reason => reason !== undefined));
     }

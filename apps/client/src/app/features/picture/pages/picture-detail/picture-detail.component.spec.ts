@@ -789,17 +789,25 @@ describe('PictureDetailComponent', () => {
                 expect(notification.error).toHaveBeenCalledWith(
                     'Иллюстрация используется в статьях и не может быть удалена',
                 );
+                expect(modalService.open).toHaveBeenCalledTimes(1);
             });
 
-            it('should show generic error on other failures', () => {
+            it('should give the reason back when the request fails', () => {
                 pictureService.getPictureArticles.mockReturnValue(of([]));
                 spectator.detectChanges();
-                modalService.open.mockReturnValue(of('Повтор другой иллюстрации'));
+                modalService.open
+                    .mockReturnValueOnce(of('Повтор другой иллюстрации'))
+                    .mockReturnValueOnce(of(undefined));
                 pictureService.deletePicture.mockReturnValue(throwError(() => new Error('Server error')));
 
                 spectator.component.deletePicture();
 
                 expect(notification.error).toHaveBeenCalledWith('Не удалось удалить иллюстрацию');
+                expect(modalService.open).toHaveBeenCalledTimes(2);
+                expect(modalService.open).toHaveBeenLastCalledWith(
+                    expect.any(Function),
+                    expect.objectContaining({ data: { reason: 'Повтор другой иллюстрации' } }),
+                );
             });
 
             it('should reset isSubmitting after completion', () => {
@@ -817,7 +825,9 @@ describe('PictureDetailComponent', () => {
             it('should reset isSubmitting after error', () => {
                 pictureService.getPictureArticles.mockReturnValue(of([]));
                 spectator.detectChanges();
-                modalService.open.mockReturnValue(of('Повтор другой иллюстрации'));
+                modalService.open
+                    .mockReturnValueOnce(of('Повтор другой иллюстрации'))
+                    .mockReturnValueOnce(of(undefined));
                 pictureService.deletePicture.mockReturnValue(throwError(() => new Error('fail')));
 
                 spectator.component.deletePicture();
@@ -1017,6 +1027,18 @@ describe('PictureDetailComponent', () => {
                 );
                 expect(spectator.inject(ModalService).open).not.toHaveBeenCalled();
                 expect(pictureService.deletePicture).not.toHaveBeenCalled();
+            });
+
+            it('should not ask again when the deletion fails', () => {
+                confirmationService.open.mockReturnValue(of('confirm'));
+                pictureService.deletePicture.mockReturnValue(throwError(() => new Error('Server error')));
+
+                spectator.component.deletePicture();
+
+                expect(spectator.inject(NotificationService).error).toHaveBeenCalledWith(
+                    'Не удалось удалить иллюстрацию',
+                );
+                expect(confirmationService.open).toHaveBeenCalledTimes(1);
             });
 
             it('should redirect and show success', () => {
