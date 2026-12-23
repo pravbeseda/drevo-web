@@ -1,0 +1,43 @@
+@use 'tokens' as *;
+
+:host {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.text-field__label {
+    font-size: $font-size-sm;
+    color: var(--themed-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.text-field__optional {
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+.text-field__input {
+    font-size: $font-size-md;
+    font-family: inherit;
+    line-height: 1.4;
+    color: var(--themed-text-primary);
+    background: var(--themed-primary-bg);
+    border: 1px solid var(--themed-border-color);
+    border-radius: 4px;
+    padding: 8px;
+    width: 100%;
+    box-sizing: border-box;
+    outline: none;
+    resize: vertical;
+
+    &:focus {
+        border-color: var(--themed-link-color);
+    }
+}
+
+.text-field__error {
+    font-size: $font-size-sm;
+    color: var(--themed-text-error);
+}

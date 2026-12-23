@@ -2,6 +2,7 @@ export interface PictureDto {
     readonly pic_id: number;
     readonly pic_folder: string;
     readonly pic_title: string;
+    readonly pic_source: string | null;
     readonly highlightedTitle?: string;
     readonly pic_user: string;
     readonly pic_date: string;
@@ -29,6 +30,8 @@ export interface PicturePendingDto {
     readonly pp_pic_id: number;
     readonly pp_type: PicturePendingType;
     readonly pp_title: string | null;
+    readonly pp_source: string | null;
+    readonly pp_reason: string | null;
     readonly pp_width: number | null;
     readonly pp_height: number | null;
     readonly pp_user: string;
@@ -37,6 +40,7 @@ export interface PicturePendingDto {
     /** The picture is gone — every pic_* field below is absent. */
     readonly pic_deleted: boolean;
     readonly pic_title?: string;
+    readonly pic_source?: string | null;
     readonly pic_folder?: string;
     readonly pic_date?: string;
     readonly pic_width?: number | null;

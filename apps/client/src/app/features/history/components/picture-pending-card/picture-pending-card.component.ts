@@ -1,22 +1,30 @@
 import { UserLinkComponent } from '../../../../shared/components/user-link/user-link.component';
-import { PENDING_TYPE_LABELS } from '../../../../shared/constants/pending-type-labels';
+import { pendingLabel, pendingTexts } from '../../../../shared/helpers/pending-changes';
 import { PendingGroup } from '../../services/pictures-history.service';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { IconComponent } from '@drevo-web/ui/icon';
 import { IconButtonComponent } from '@drevo-web/ui/icon-button';
+import { LineClampComponent } from '@drevo-web/ui/line-clamp';
 
 const MISSING_PICTURE_TITLE = 'Иллюстрация удалена';
 
 @Component({
     selector: 'app-picture-pending-card',
-    imports: [IconButtonComponent, IconComponent, UserLinkComponent],
+    imports: [IconButtonComponent, IconComponent, LineClampComponent, UserLinkComponent],
     templateUrl: './picture-pending-card.component.html',
     styleUrl: './picture-pending-card.component.scss',
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PicturePendingCardComponent {
     readonly group = input.required<PendingGroup>();
-    protected readonly pendingLabels = PENDING_TYPE_LABELS;
+    protected readonly requests = computed(() =>
+        this.group().items.map(pending => ({
+            pending,
+            label: pendingLabel(pending),
+            // A new title is read on the picture's page, beside the current one.
+            texts: pendingTexts(pending).filter(({ key }) => key !== 'new-title'),
+        })),
+    );
 
     readonly pictureClick = output<number>();
     readonly deletePending = output<number>();

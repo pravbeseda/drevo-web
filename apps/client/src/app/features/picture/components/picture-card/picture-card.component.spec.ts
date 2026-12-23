@@ -9,6 +9,7 @@ describe('PictureCardComponent', () => {
         id: 123,
         folder: '004',
         title: 'Храм Христа Спасителя',
+        source: undefined,
         user: 'Иван Иванов',
         date: new Date('2025-03-10T14:30:00Z'),
         width: 800,

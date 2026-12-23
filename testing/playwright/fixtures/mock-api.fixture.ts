@@ -283,8 +283,8 @@ export async function mockPicturesPendingError(page: Page, status = 500): Promis
     });
 }
 
-/** Mock PATCH /api/pictures/:id — title update (direct edit, moderator response) */
-export async function mockPictureUpdateTitle(page: Page, id: number, updatedPicture: PictureDto): Promise<void> {
+/** Mock PATCH /api/pictures/:id — direct edit (moderator response) */
+export async function mockPictureUpdate(page: Page, id: number, updatedPicture: PictureDto): Promise<void> {
     await page.route(`**/api/pictures/${id}`, route => {
         const method = route.request().method();
         if (method !== 'PATCH') return route.fallback();
@@ -292,8 +292,8 @@ export async function mockPictureUpdateTitle(page: Page, id: number, updatedPict
     });
 }
 
-/** Mock PATCH /api/pictures/:id — title update returns pending (regular user) */
-export async function mockPictureUpdateTitlePending(page: Page, id: number): Promise<void> {
+/** Mock PATCH /api/pictures/:id — returns pending (regular user) */
+export async function mockPictureUpdatePending(page: Page, id: number): Promise<void> {
     await page.route(`**/api/pictures/${id}`, route => {
         const method = route.request().method();
         if (method !== 'PATCH') return route.fallback();

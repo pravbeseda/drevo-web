@@ -1,15 +1,12 @@
 import { BasePage } from './base.page';
+import { assertIsDefined } from '@drevo-web/shared';
 
 export class PictureDetailPage extends BasePage {
     readonly image = this.page.getByTestId('detail-image');
     readonly title = this.page.getByTestId('detail-title');
+    readonly source = this.page.getByTestId('detail-source');
     readonly author = this.page.getByTestId('detail-author');
     readonly dimensions = this.page.getByTestId('detail-dimensions');
-
-    // Title editing
-    readonly titleEdit = this.page.getByTestId('detail-title-edit');
-    readonly titleInput = this.page.getByTestId('detail-title-input');
-    readonly titleError = this.page.getByTestId('detail-title-error');
 
     // Articles section
     readonly articlesLoading = this.page.getByTestId('detail-articles-loading');
@@ -26,24 +23,38 @@ export class PictureDetailPage extends BasePage {
     readonly pendingReject = this.page.getByTestId('pending-banner-reject');
     readonly pendingAuthor = this.page.getByTestId('pending-banner-author');
     readonly pendingNewTitle = this.page.getByTestId('pending-banner-new-title');
+    readonly pendingNewSource = this.page.getByTestId('pending-banner-new-source');
+    readonly pendingReason = this.page.getByTestId('pending-banner-reason');
     readonly pendingNewImage = this.page.getByTestId('pending-banner-new-image');
 
     // File replacement
     readonly fileInput = this.page.getByTestId('detail-file-input');
     readonly replaceFileAction = this.sidebarAction('sidebar-action-replace-file');
 
-    // Replace file dialog
-    readonly replaceDialogTitle = this.page.getByTestId('replace-file-dialog-title');
-    readonly replaceDialogPreview = this.page.getByTestId('replace-file-dialog-preview');
-    readonly replaceDialogTitleInput = this.page.getByTestId('replace-file-dialog-title-input');
-    readonly replaceDialogTitleError = this.page.getByTestId('replace-file-dialog-title-error');
-    readonly replaceDialogConfirm = this.page.getByTestId('replace-file-dialog-confirm');
-    readonly replaceDialogCancel = this.page.getByTestId('replace-file-dialog-cancel');
+    /** Any open dialog: its container is there at once, its content only after a lazy load */
+    readonly dialog = this.page.locator('mat-dialog-container');
+
+    // Dialog of a text edit and of a file replacement
+    readonly editDialogHeading = this.page.getByTestId('picture-edit-dialog-heading');
+    readonly editDialogPreview = this.page.getByTestId('picture-edit-dialog-preview');
+    readonly editDialogTitle = this.page.getByTestId('picture-edit-dialog-title');
+    readonly editDialogSource = this.page.getByTestId('picture-edit-dialog-source');
+    readonly editDialogSourceError = this.page.getByTestId('picture-edit-dialog-source-error');
+    readonly editDialogReason = this.page.getByTestId('picture-edit-dialog-reason');
+    readonly editDialogConfirm = this.page.getByTestId('picture-edit-dialog-confirm');
+    readonly editDialogCancel = this.page.getByTestId('picture-edit-dialog-cancel');
 
     // Deletion
     readonly deleteAction = this.sidebarAction('sidebar-action-delete');
 
-    // Confirmation dialog
+    // Dialog that asks a non-moderator why to delete
+    readonly deleteDialogHeading = this.page.getByTestId('picture-delete-dialog-heading');
+    readonly deleteDialogReason = this.page.getByTestId('picture-delete-dialog-reason');
+    readonly deleteDialogReasonError = this.page.getByTestId('picture-delete-dialog-reason-error');
+    readonly deleteDialogConfirm = this.page.getByTestId('picture-delete-dialog-confirm');
+    readonly deleteDialogCancel = this.page.getByTestId('picture-delete-dialog-cancel');
+
+    // Confirmation dialog of a moderator
     readonly confirmationTitle = this.page.getByTestId('confirmation-dialog-title');
     readonly confirmationConfirm = this.page.getByTestId('confirmation-dialog-confirm');
     readonly confirmationCancel = this.page.getByTestId('confirmation-dialog-cancel');
@@ -56,15 +67,44 @@ export class PictureDetailPage extends BasePage {
         await this.image.waitFor({ state: 'visible' });
     }
 
-    /** Click on the title to start editing */
-    async startTitleEdit(): Promise<void> {
+    /** Open the edit dialog from the title */
+    async openEditDialog(): Promise<void> {
         await this.title.click();
+        await this.waitForEditDialog();
     }
 
-    /** Type a new title and press Enter to save */
-    async editTitle(newTitle: string): Promise<void> {
-        await this.startTitleEdit();
-        await this.titleInput.fill(newTitle);
-        await this.titleInput.press('Enter');
+    /** Select the source with the mouse, the way a reader copies a link */
+    async selectSourceByMouse(): Promise<void> {
+        const box = await this.source.boundingBox();
+        assertIsDefined(box, 'The source is not on the page');
+        await this.page.mouse.move(box.x + 8, box.y + box.height / 2);
+        await this.page.mouse.down();
+        await this.page.mouse.move(box.x + 100, box.y + box.height / 2, { steps: 5 });
+        await this.page.mouse.up();
+    }
+
+    async selectedText(): Promise<string> {
+        return this.page.evaluate(() => window.getSelection()?.toString() ?? '');
+    }
+
+    /** An opening dialog moves the focus to its first field, so text typed before that lands in the wrong one. */
+    async waitForEditDialog(): Promise<void> {
+        await this.editDialogHeading.waitFor({ state: 'visible' });
+        await this.page.locator('mat-dialog-container:focus-within').waitFor();
+    }
+
+    /** How far the dialog's fields scroll, in pixels */
+    async editDialogOverflow(): Promise<number> {
+        return this.page
+            .getByTestId('picture-edit-dialog-body')
+            .evaluate(body => body.scrollHeight - body.clientHeight);
+    }
+
+    /** Send a deletion request with the reason */
+    async requestDeletion(reason: string): Promise<void> {
+        await this.openMobileMenu();
+        await this.deleteAction.click();
+        await this.deleteDialogReason.fill(reason);
+        await this.deleteDialogConfirm.click();
     }
 }

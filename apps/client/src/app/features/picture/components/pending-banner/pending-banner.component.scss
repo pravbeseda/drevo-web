@@ -31,13 +31,26 @@
     color: var(--themed-text-secondary);
 }
 
-.pending-banner__preview-title {
+.pending-banner__field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.pending-banner__label {
+    font-size: $font-size-sm;
+    color: var(--themed-text-muted);
+}
+
+.pending-banner__preview-text {
     padding: 10px 12px;
     border-radius: 8px;
     font-size: $font-size-sm;
     background: var(--themed-primary-bg);
     color: var(--themed-text-primary);
     line-height: 1.4;
+    white-space: pre-wrap; // a blank or a line break may be the only change to decide on
+    overflow-wrap: anywhere;
 }
 
 .pending-banner__preview-image {

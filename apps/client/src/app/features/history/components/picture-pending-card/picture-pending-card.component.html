@@ -31,10 +31,10 @@
         >
             {{ title() }}
         </span>
-        @for (pending of group().items; track pending.id) {
+        @for (request of requests(); track request.pending.id) {
             <div
                 class="pending-card__item"
-                [class.pending-card__item--delete]="pending.pendingType === 'delete'"
+                [class.pending-card__item--delete]="request.pending.pendingType === 'delete'"
                 data-testid="pending-item"
             >
                 <ui-icon
@@ -46,14 +46,14 @@
                     class="pending-card__type"
                     data-testid="pending-item-type"
                 >
-                    {{ pendingLabels[pending.pendingType] }}
+                    {{ request.label }}
                 </span>
                 <span class="pending-card__separator">·</span>
                 <span
                     class="pending-card__author"
                     data-testid="pending-item-author"
                 >
-                    <app-user-link [name]="pending.user" />
+                    <app-user-link [name]="request.pending.user" />
                 </span>
                 @if (group().isPictureDeleted) {
                     <ui-icon-button
@@ -61,10 +61,20 @@
                         icon="delete"
                         label="Удалить заявку"
                         testId="pending-item-delete"
-                        (clicked)="emitDeletePending(pending.id)"
+                        (clicked)="emitDeletePending(request.pending.id)"
                     />
                 }
             </div>
+            @for (item of request.texts; track item.key) {
+                <ui-line-clamp
+                    class="pending-card__text"
+                    [tooltip]="item.text"
+                    [attr.data-testid]="'pending-item-' + item.key"
+                >
+                    <span class="pending-card__text-label">{{ item.label }}:</span>
+                    {{ item.text }}
+                </ui-line-clamp>
+            }
         }
     </div>
 </div>

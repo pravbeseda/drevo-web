@@ -10,6 +10,7 @@ describe('PictureRowComponent', () => {
         id,
         folder: '001',
         title: `Picture ${id}`,
+        source: undefined,
         user: 'user',
         date: new Date(),
         width: 800,

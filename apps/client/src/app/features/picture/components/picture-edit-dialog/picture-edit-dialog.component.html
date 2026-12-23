@@ -1,0 +1,36 @@
+<app-picture-dialog
+    [heading]="data.heading"
+    [confirmLabel]="data.confirmLabel"
+    testId="picture-edit-dialog"
+    (confirmed)="confirm()"
+    (cancelled)="cancel()"
+>
+    <div class="edit-dialog__preview">
+        <img
+            class="edit-dialog__image"
+            [src]="data.previewUrl"
+            alt="Превью иллюстрации"
+            data-testid="picture-edit-dialog-preview"
+        />
+    </div>
+    <app-picture-text-field
+        label="Описание"
+        [control]="form.controls.title"
+        [tooShortMessage]="titleTooShortMessage"
+        testId="picture-edit-dialog-title"
+    />
+    <app-picture-text-field
+        label="Источник"
+        [control]="form.controls.source"
+        tooShortMessage="Укажите источник иллюстрации"
+        testId="picture-edit-dialog-source"
+    />
+    @if (data.asksReason) {
+        <app-picture-text-field
+            label="Причина"
+            [control]="form.controls.reason"
+            [isOptional]="true"
+            testId="picture-edit-dialog-reason"
+        />
+    }
+</app-picture-dialog>

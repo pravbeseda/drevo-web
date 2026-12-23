@@ -10,6 +10,8 @@ export class PicturesHistoryPage extends BasePage {
     readonly pendingCards = this.page.getByTestId('pending-card');
     readonly pendingCardTitles = this.page.getByTestId('pending-card-title');
     readonly pendingItemTypes = this.page.getByTestId('pending-item-type');
+    readonly pendingItemSources = this.page.getByTestId('pending-item-new-source');
+    readonly pendingItemReasons = this.page.getByTestId('pending-item-reason');
     readonly pendingItemAuthors = this.page.getByTestId('pending-item-author');
 
     readonly recentItems = this.page.getByTestId('recent-item');

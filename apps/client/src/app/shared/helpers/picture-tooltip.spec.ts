@@ -8,6 +8,7 @@ const MOCK_PICTURE: Picture = {
     id: 123,
     folder: 'folder1',
     title: 'Test picture',
+    source: undefined,
     user: 'user1',
     date: new Date(),
     width: 800,

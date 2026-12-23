@@ -1,0 +1,32 @@
+@use 'tokens' as *;
+
+// The frame inside is the flex child the modal bounds in height.
+:host {
+    display: contents;
+}
+
+.edit-dialog__preview {
+    display: flex;
+    flex-shrink: 0;
+    justify-content: center;
+    background: var(--themed-secondary-bg);
+    border-radius: 8px;
+    padding: 8px;
+}
+
+.edit-dialog__image {
+    max-width: 100%;
+    max-height: 96px;
+    object-fit: contain;
+    border-radius: 4px;
+}
+
+@media (min-width: $breakpoint-tablet) {
+    .edit-dialog__preview {
+        padding: 12px;
+    }
+
+    .edit-dialog__image {
+        max-height: 200px;
+    }
+}

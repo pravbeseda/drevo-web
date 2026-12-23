@@ -1,16 +1,13 @@
 import { AuthService } from '../../../../services/auth/auth.service';
 import { ClipboardService } from '../../../../services/clipboard/clipboard.service';
 import { PictureLightboxService } from '../../../../services/pictures/picture-lightbox.service';
-import { PictureService } from '../../../../services/pictures/picture.service';
+import { PictureEditResult, PictureService } from '../../../../services/pictures/picture.service';
 import { ErrorComponent } from '../../../../shared/components/error/error.component';
 import { SidebarActionComponent } from '../../../../shared/components/sidebar-action/sidebar-action.component';
 import { UserLinkComponent } from '../../../../shared/components/user-link/user-link.component';
 import { PendingBannerComponent } from '../../components/pending-banner/pending-banner.component';
-import {
-    ReplaceFileDialogData,
-    ReplaceFileDialogResult,
-} from '../../components/replace-file-dialog/replace-file-dialog.component';
-import { TITLE_MAX_LENGTH, TITLE_MIN_LENGTH } from '../../constants/picture.constants';
+import { PictureDeleteDialogData } from '../../components/picture-delete-dialog/picture-delete-dialog.component';
+import { PictureEditDialogData } from '../../components/picture-edit-dialog/picture-edit-dialog.component';
 import { PendingAction } from '../../models/pending.model';
 import { PictureResolveResult } from '../../resolvers/picture.resolver';
 import { isPlatformBrowser } from '@angular/common';
@@ -20,33 +17,41 @@ import {
     Component,
     computed,
     DestroyRef,
-    effect,
     ElementRef,
     inject,
+    linkedSignal,
     PLATFORM_ID,
     signal,
     viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { LoggerService, NotificationService } from '@drevo-web/core';
-import { Picture, PictureArticle, PicturePending } from '@drevo-web/shared';
+import { LoggerService, NotificationService, WINDOW } from '@drevo-web/core';
+import { Picture, PictureArticle, PictureEdit, PicturePending } from '@drevo-web/shared';
 import { ConfirmationService } from '@drevo-web/ui/confirmation';
 import { FormatDatePipe } from '@drevo-web/ui/format-date';
 import { ModalService } from '@drevo-web/ui/modal';
 import { SpinnerComponent } from '@drevo-web/ui/spinner';
-import { merge, Observable, of, startWith, Subject, switchMap } from 'rxjs';
+import { defer, EMPTY, merge, Observable, of, startWith, Subject, switchMap } from 'rxjs';
 import { catchError, filter, finalize, map, tap } from 'rxjs/operators';
 
 const MAX_FILE_SIZE_BYTES = 500 * 1024;
 const ALLOWED_FILE_TYPE = 'image/jpeg';
 
+interface EditAction extends Pick<PictureEditDialogData, 'heading' | 'confirmLabel' | 'previewUrl'> {
+    readonly send: (edit: PictureEdit) => Observable<PictureEditResult>;
+    readonly successMessage: string;
+    readonly errorMessage: string;
+}
+
+function isNotFound(error: unknown): boolean {
+    return error instanceof HttpErrorResponse && error.status === 404;
+}
+
 @Component({
     selector: 'app-picture-detail',
     imports: [
         ErrorComponent,
-        ReactiveFormsModule,
         SidebarActionComponent,
         PendingBannerComponent,
         FormatDatePipe,
@@ -70,9 +75,9 @@ export class PictureDetailComponent {
     private readonly logger = inject(LoggerService).withContext('PictureDetail');
     private readonly clipboard = inject(ClipboardService);
     private readonly platformId = inject(PLATFORM_ID);
+    private readonly window = inject(WINDOW);
     private readonly destroyRef = inject(DestroyRef);
 
-    private readonly titleInputRef = viewChild<ElementRef<HTMLTextAreaElement>>('titleInput');
     private readonly fileInputRef = viewChild<ElementRef<HTMLInputElement>>('fileInput');
 
     private readonly resolveResult = toSignal(
@@ -81,9 +86,31 @@ export class PictureDetailComponent {
 
     private readonly user = toSignal(this.authService.user$);
 
-    readonly picture = computed(() => {
+    /** A direct edit replaces the resolved picture with what the API answered. */
+    private readonly _picture = linkedSignal(() => {
         const result = this.resolveResult();
         return typeof result === 'object' ? result : undefined;
+    });
+    readonly picture = this._picture.asReadonly();
+
+    protected readonly texts = computed(() => {
+        const { title, source } = this.picture() ?? {};
+        return [
+            {
+                label: 'Описание',
+                text: title,
+                testId: 'detail-title',
+                editLabel: 'Редактировать описание',
+                isVerbatim: false,
+            },
+            {
+                label: 'Источник',
+                text: source,
+                testId: 'detail-source',
+                editLabel: 'Редактировать источник',
+                isVerbatim: true,
+            },
+        ].filter(({ text }) => text !== undefined);
     });
 
     readonly isLoadError = computed(() => this.resolveResult() === 'load-error');
@@ -92,34 +119,8 @@ export class PictureDetailComponent {
     readonly canModerate = computed(() => this.user()?.permissions.canModerate ?? false);
     readonly currentUserName = computed(() => this.user()?.name ?? '');
 
-    // Title inline editing
-    readonly titleControl = new FormControl('', {
-        nonNullable: true,
-        validators: [
-            Validators.required,
-            Validators.minLength(TITLE_MIN_LENGTH),
-            Validators.maxLength(TITLE_MAX_LENGTH),
-        ],
-    });
-
-    private readonly _isEditingTitle = signal(false);
-    private readonly _isSavingTitle = signal(false);
-    private readonly _titleOverride = signal<string | undefined>(undefined);
-    private blurHandledByKeyboard = false;
-
-    readonly isEditingTitle = this._isEditingTitle.asReadonly();
-    readonly isSavingTitle = this._isSavingTitle.asReadonly();
-    readonly displayTitle = computed(() => this._titleOverride() ?? this.picture()?.title ?? '');
-
-    // File replacement
-    private readonly _isUploading = signal(false);
-    private readonly _imageOverride = signal<string | undefined>(undefined);
-    readonly isUploading = this._isUploading.asReadonly();
-    readonly displayImageUrl = computed(() => this._imageOverride() ?? this.picture()?.imageUrl ?? '');
-
-    // Deletion
-    private readonly _isDeleting = signal(false);
-    readonly isDeleting = this._isDeleting.asReadonly();
+    private readonly _isSubmitting = signal(false);
+    readonly isSubmitting = this._isSubmitting.asReadonly();
 
     // Articles
     private readonly pictureId = computed(() => this.picture()?.id);
@@ -169,106 +170,35 @@ export class PictureDetailComponent {
     readonly articles = computed(() => this.articlesResult()?.articles);
     readonly articlesLoading = computed(() => this.articlesResult()?.loading ?? false);
     readonly canDelete = computed(() => {
-        if (this._isDeleting() || this._isUploading() || this.articlesLoading()) return false;
+        if (this._isSubmitting() || this.articlesLoading()) return false;
         const articleList = this.articles();
         return articleList?.length === 0;
     });
 
-    constructor() {
-        effect(() => {
-            this.picture(); // track picture changes
-            this._titleOverride.set(undefined);
-            this._imageOverride.set(undefined);
-            this._isEditingTitle.set(false);
-        });
-
-        effect(() => {
-            const el = this.titleInputRef()?.nativeElement;
-            if (el) {
-                // Auto-size: shrink to 0, then expand to scrollHeight (min 4 rows via CSS)
-                el.style.height = '0';
-                el.style.height = `${el.scrollHeight}px`;
-                el.focus();
-                el.select();
-            }
-        });
+    /** A drag that selects a text to copy ends in a click too. */
+    onTextClick(): void {
+        const selection = this.window?.getSelection();
+        if (selection && !selection.isCollapsed) return;
+        this.editTexts();
     }
 
-    startTitleEdit(): void {
-        if (!this.canEdit() || this._isEditingTitle()) return;
-        this.blurHandledByKeyboard = false;
-        this.titleControl.setValue(this.displayTitle());
-        this.titleControl.markAsPristine();
-        this._isEditingTitle.set(true);
-    }
-
-    cancelTitleEdit(): void {
-        if (this._isSavingTitle()) return;
-        this.blurHandledByKeyboard = true;
-        this._isEditingTitle.set(false);
-    }
-
-    onTitleBlur(): void {
-        if (this.blurHandledByKeyboard) {
-            this.blurHandledByKeyboard = false;
-            return;
-        }
-        if (this.titleControl.invalid) {
-            this._isEditingTitle.set(false);
-            return;
-        }
-        this.saveTitleEdit();
-    }
-
-    saveTitleEdit(): void {
-        if (this.titleControl.invalid || this._isSavingTitle()) return;
-
-        const value = this.titleControl.value.trim();
+    editTexts(): void {
         const pic = this.picture();
-        if (!pic) return;
+        if (!pic || !this.canEdit() || this._isSubmitting()) return;
 
-        if (value === this.displayTitle()) {
-            this.cancelTitleEdit();
-            return;
-        }
-
-        this._isSavingTitle.set(true);
-        this.pictureService
-            .updateTitle(pic.id, value)
+        this.requestEdit(pic, {
+            heading: 'Изменение описания',
+            confirmLabel: 'Сохранить',
+            previewUrl: pic.imageUrl,
+            send: edit =>
+                edit.title === pic.title && edit.source === pic.source
+                    ? EMPTY
+                    : this.pictureService.updatePicture(pic.id, edit),
+            successMessage: 'Изменения сохранены',
+            errorMessage: 'Не удалось сохранить изменения',
+        })
             .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe({
-                next: result => {
-                    this._isSavingTitle.set(false);
-                    this._isEditingTitle.set(false);
-                    if (result.picture) {
-                        this._titleOverride.set(result.picture.title);
-                        this.notificationService.success('Описание обновлено');
-                    } else if (result.pending) {
-                        this.refreshPending();
-                        this.notificationService.info('Изменение отправлено на модерацию');
-                    }
-                    this.logger.info('Title update submitted', { id: pic.id, title: value });
-                },
-                error: (err: unknown) => {
-                    this._isSavingTitle.set(false);
-                    this.logger.error('Failed to update title', err);
-                    this.notificationService.error('Не удалось обновить описание');
-                },
-            });
-    }
-
-    onTitleEnter(event: Event): void {
-        event.preventDefault();
-        this.blurHandledByKeyboard = true;
-        this.saveTitleEdit();
-    }
-
-    autoResizeTextarea(): void {
-        const el = this.titleInputRef()?.nativeElement;
-        if (el) {
-            el.style.height = '0';
-            el.style.height = `${el.scrollHeight}px`;
-        }
+            .subscribe();
     }
 
     onImageClick(): void {
@@ -277,20 +207,11 @@ export class PictureDetailComponent {
 
         this.logger.info('Opening lightbox from detail', { id: pic.id });
 
-        const imageOverride = this._imageOverride();
-        if (imageOverride) {
-            this.lightboxService.openWithPicture({
-                ...pic,
-                title: this.displayTitle(),
-                imageUrl: imageOverride,
-            });
-        } else {
-            this.lightboxService.open(pic.id);
-        }
+        this.lightboxService.openWithPicture(pic);
     }
 
-    editPicture(): void {
-        if (this._isUploading()) return;
+    selectFile(): void {
+        if (this._isSubmitting()) return;
         this.fileInputRef()?.nativeElement.click();
     }
 
@@ -312,75 +233,143 @@ export class PictureDetailComponent {
             return;
         }
 
-        const previewUrl = URL.createObjectURL(file);
-
-        this.modalService
-            .open<ReplaceFileDialogData, ReplaceFileDialogResult>(
-                () =>
-                    import('../../components/replace-file-dialog/replace-file-dialog.component').then(
-                        m => m.ReplaceFileDialogComponent,
-                    ),
-                {
-                    data: { currentTitle: this.displayTitle(), previewUrl },
-                    width: '500px',
-                },
-            )
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe(result => {
-                if (result) {
-                    this.uploadFile(file, result.title, previewUrl);
-                } else {
-                    URL.revokeObjectURL(previewUrl);
-                }
-            });
+        this.replaceFile(file);
     }
 
-    private uploadFile(file: File, title: string, previewUrl: string): void {
+    private replaceFile(file: File): void {
         const pic = this.picture();
-        if (!pic) {
-            URL.revokeObjectURL(previewUrl);
-            return;
-        }
+        if (!pic) return;
 
-        const formData = new FormData();
-        formData.append('file', file);
-        formData.append('pic_title', title);
+        const previewUrl = URL.createObjectURL(file);
 
-        this._isUploading.set(true);
-
-        this.pictureService
-            .editPicture(pic.id, formData)
+        this.requestEdit(pic, {
+            heading: 'Замена файла',
+            confirmLabel: 'Заменить',
+            previewUrl,
+            send: edit => this.pictureService.replaceFile(pic.id, file, edit),
+            successMessage: 'Файл заменён',
+            errorMessage: 'Не удалось заменить файл',
+        })
             .pipe(
+                finalize(() => URL.revokeObjectURL(previewUrl)),
                 takeUntilDestroyed(this.destroyRef),
-                finalize(() => {
-                    this._isUploading.set(false);
-                    URL.revokeObjectURL(previewUrl);
-                }),
             )
-            .subscribe({
-                next: result => {
-                    if (result.picture) {
-                        this._titleOverride.set(result.picture.title);
-                        this._imageOverride.set(result.picture.imageUrl);
-                        this.notificationService.success('Файл заменён');
-                    } else if (result.pending) {
-                        this.refreshPending();
-                        this.notificationService.info('Изменение отправлено на модерацию');
-                    }
-                    this.logger.info('File replacement submitted', { id: pic.id });
+            .subscribe();
+    }
+
+    /** Asks for the texts and sends them; a failure gives them back in the same dialog, unless the picture is gone. */
+    private requestEdit(
+        pic: Picture,
+        action: EditAction,
+        draft: Pick<Picture, 'title' | 'source'> & Partial<PictureEdit> = pic,
+    ): Observable<PictureEditResult> {
+        const { heading, confirmLabel, previewUrl } = action;
+        const { title, source, reason } = draft;
+
+        return this.modalService
+            .open<PictureEditDialogData, PictureEdit>(
+                () =>
+                    import('../../components/picture-edit-dialog/picture-edit-dialog.component').then(
+                        m => m.PictureEditDialogComponent,
+                    ),
+                {
+                    data: {
+                        heading,
+                        confirmLabel,
+                        previewUrl,
+                        title,
+                        source,
+                        reason,
+                        asksReason: !this.canModerate(),
+                    },
+                    disableClose: true,
                 },
-                error: (err: unknown) => {
-                    this.logger.error('Failed to replace file', err);
-                    this.notificationService.error('Не удалось заменить файл');
-                },
-            });
+            )
+            .pipe(
+                filter(edit => edit !== undefined),
+                switchMap(edit =>
+                    this.submitting(action.send(edit)).pipe(
+                        tap(result => {
+                            this.applyEdit(result, action.successMessage);
+                            this.logger.info('Picture edit submitted', { id: pic.id, action: heading });
+                        }),
+                        catchError((error: unknown) => {
+                            this.logger.error('Failed to edit picture', error);
+                            this.notificationService.error(action.errorMessage);
+                            return isNotFound(error) ? EMPTY : this.requestEdit(pic, action, edit);
+                        }),
+                    ),
+                ),
+            );
+    }
+
+    private applyEdit({ picture }: PictureEditResult, successMessage: string): void {
+        if (picture) {
+            this._picture.update(current => (current?.id === picture.id ? picture : current));
+            this.notificationService.success(successMessage);
+        } else {
+            this.refreshPending();
+            this.notificationService.info('Изменение отправлено на модерацию');
+        }
+    }
+
+    private submitting<T>(request$: Observable<T>): Observable<T> {
+        return defer(() => {
+            this._isSubmitting.set(true);
+            return request$.pipe(finalize(() => this._isSubmitting.set(false)));
+        });
     }
 
     deletePicture(): void {
         const pic = this.picture();
         if (!pic || !this.canDelete()) return;
 
-        this.confirmationService
+        this.requestDeletion(pic).pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+    }
+
+    /** A failure gives a typed reason back in the same dialog, unless the picture cannot be deleted at all. */
+    private requestDeletion(pic: Picture, draft?: string): Observable<PictureEditResult> {
+        const reason$: Observable<string | undefined> = this.canModerate()
+            ? this.confirmDeletion()
+            : this.askDeletionReason(draft);
+
+        return reason$.pipe(
+            switchMap(reason =>
+                this.submitting(this.pictureService.deletePicture(pic.id, reason)).pipe(
+                    tap(result => {
+                        this.applyDeletion(result);
+                        this.logger.info('Delete submitted', { id: pic.id });
+                    }),
+                    catchError((error: unknown) => {
+                        const isUsed = error instanceof HttpErrorResponse && error.status === 409;
+                        this.logger.error('Failed to delete picture', error);
+                        this.notificationService.error(
+                            isUsed
+                                ? 'Иллюстрация используется в статьях и не может быть удалена'
+                                : 'Не удалось удалить иллюстрацию',
+                        );
+                        return isUsed || isNotFound(error) || reason === undefined
+                            ? EMPTY
+                            : this.requestDeletion(pic, reason);
+                    }),
+                ),
+            ),
+        );
+    }
+
+    private applyDeletion({ picture }: PictureEditResult): void {
+        if (picture) {
+            this.notificationService.success('Иллюстрация удалена');
+            void this.router.navigate(['/pictures']);
+        } else {
+            this.refreshPending();
+            this.notificationService.info('Запрос на удаление отправлен на модерацию');
+        }
+    }
+
+    /** A moderator deletes directly, so there is no reason to pass on. */
+    private confirmDeletion(): Observable<undefined> {
+        return this.confirmationService
             .open({
                 title: 'Удаление иллюстрации',
                 message: 'Вы уверены, что хотите удалить эту иллюстрацию?',
@@ -392,32 +381,20 @@ export class PictureDetailComponent {
             })
             .pipe(
                 filter(result => result === 'confirm'),
-                tap(() => this._isDeleting.set(true)),
-                switchMap(() =>
-                    this.pictureService.deletePicture(pic.id).pipe(finalize(() => this._isDeleting.set(false))),
-                ),
-                takeUntilDestroyed(this.destroyRef),
+                map(() => undefined),
+            );
+    }
+
+    private askDeletionReason(draft: string | undefined): Observable<string> {
+        return this.modalService
+            .open<PictureDeleteDialogData, string>(
+                () =>
+                    import('../../components/picture-delete-dialog/picture-delete-dialog.component').then(
+                        m => m.PictureDeleteDialogComponent,
+                    ),
+                { data: { reason: draft }, disableClose: true },
             )
-            .subscribe({
-                next: editResult => {
-                    if (editResult.picture) {
-                        this.notificationService.success('Иллюстрация удалена');
-                        void this.router.navigate(['/pictures']);
-                    } else if (editResult.pending) {
-                        this.refreshPending();
-                        this.notificationService.info('Запрос на удаление отправлен на модерацию');
-                    }
-                    this.logger.info('Delete submitted', { id: pic.id });
-                },
-                error: (err: unknown) => {
-                    if (err instanceof HttpErrorResponse && err.status === 409) {
-                        this.notificationService.error('Иллюстрация используется в статьях и не может быть удалена');
-                    } else {
-                        this.notificationService.error('Не удалось удалить иллюстрацию');
-                    }
-                    this.logger.error('Failed to delete picture', err);
-                },
-            });
+            .pipe(filter(reason => reason !== undefined));
     }
 
     openPendingImage(pending: PicturePending): void {
@@ -530,7 +507,7 @@ export class PictureDetailComponent {
                     this.afterPendingResolved(pending, pendingAction);
                 },
                 error: (error: unknown) => {
-                    if (error instanceof HttpErrorResponse && error.status === 404) {
+                    if (isNotFound(error)) {
                         const notFoundMessage =
                             pendingAction === 'cancel'
                                 ? 'Решение по этому предложению уже принято'

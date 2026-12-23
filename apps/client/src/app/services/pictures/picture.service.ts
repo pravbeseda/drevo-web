@@ -9,6 +9,7 @@ import {
     PictureArticleDto,
     PictureBatchResponse,
     PictureDto,
+    PictureEdit,
     PictureListParams,
     PictureListResponse,
     PicturePending,
@@ -67,27 +68,27 @@ export class PictureService {
     }
 
     /**
-     * Update picture title (PATCH).
+     * Update picture title and source.
      * Returns picture for moderators, pending for regular users.
      */
-    updateTitle(id: number, title: string): Observable<PictureEditResult> {
-        return this.pictureApiService.updateTitle(id, title).pipe(map(dto => this.mapEditResponse(dto)));
+    updatePicture(id: number, edit: PictureEdit): Observable<PictureEditResult> {
+        return this.pictureApiService.updatePicture(id, edit).pipe(map(dto => this.mapEditResponse(dto)));
     }
 
     /**
-     * Replace picture file (and optionally title).
+     * Replace picture file, title and source.
      * Returns picture for moderators, pending for regular users.
      */
-    editPicture(id: number, formData: FormData): Observable<PictureEditResult> {
-        return this.pictureApiService.editPicture(id, formData).pipe(map(dto => this.mapEditResponse(dto)));
+    replaceFile(id: number, file: File, edit: PictureEdit): Observable<PictureEditResult> {
+        return this.pictureApiService.replaceFile(id, file, edit).pipe(map(dto => this.mapEditResponse(dto)));
     }
 
     /**
      * Delete picture.
      * Returns picture for moderators, pending for regular users.
      */
-    deletePicture(id: number): Observable<PictureEditResult> {
-        return this.pictureApiService.deletePicture(id).pipe(map(dto => this.mapEditResponse(dto)));
+    deletePicture(id: number, reason?: string): Observable<PictureEditResult> {
+        return this.pictureApiService.deletePicture(id, reason).pipe(map(dto => this.mapEditResponse(dto)));
     }
 
     /**
@@ -162,6 +163,7 @@ export class PictureService {
             id: dto.pic_id,
             folder: dto.pic_folder,
             title: dto.pic_title,
+            source: dto.pic_source ?? undefined,
             highlightedTitle: dto.highlightedTitle,
             user: dto.pic_user,
             date: parseDate(dto.pic_date),
@@ -196,11 +198,14 @@ export class PictureService {
             pictureId: dto.pp_pic_id,
             pendingType: dto.pp_type,
             title: dto.pp_title ?? undefined,
+            source: dto.pp_source ?? undefined,
+            reason: dto.pp_reason ?? undefined,
             width: dto.pp_width ?? undefined,
             height: dto.pp_height ?? undefined,
             user: dto.pp_user,
             date: parseDate(dto.pp_date),
             currentTitle: dto.pic_title,
+            currentSource: dto.pic_source ?? undefined,
             currentThumbnailUrl: current?.thumbnailUrl,
             currentWidth: dto.pic_width ?? undefined,
             currentHeight: dto.pic_height ?? undefined,

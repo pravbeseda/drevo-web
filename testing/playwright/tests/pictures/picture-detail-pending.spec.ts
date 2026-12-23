@@ -110,6 +110,51 @@ test.describe('Picture detail pending banners', () => {
         await expect(detail.pendingNewTitle).toHaveText('Текст на модерации');
     });
 
+    test('shows a source changed alone and the reason', async ({ authenticatedPage: page }) => {
+        await bypassSsr(page, `**/pictures/${PICTURE_ID}`);
+        await mockPictureImages(page);
+        await mockPictureDetail(page, PICTURE_ID, PICTURE);
+        await mockPictureArticles(page, PICTURE_ID, []);
+        await mockPicturePending(page, PICTURE_ID, [
+            createPicturePendingDto({
+                pp_pic_id: PICTURE_ID,
+                pp_title: PICTURE.pic_title,
+                pic_title: PICTURE.pic_title,
+                pp_source: 'Архив музея',
+                pp_reason: 'Нашёлся оригинал',
+            }),
+        ]);
+
+        const detail = new PictureDetailPage(page);
+        await page.goto(`/pictures/${PICTURE_ID}`);
+        await detail.waitForReady();
+
+        await expect(detail.pendingTexts).toHaveText('Изменение источника');
+        await expect(detail.pendingNewTitle).toHaveCount(0);
+        await expect(detail.pendingNewSource).toHaveText('Архив музея');
+        await expect(detail.pendingReason).toHaveText('Нашёлся оригинал');
+    });
+
+    test('shows a source that changes only its blanks as it is written', async ({ authenticatedPage: page }) => {
+        const currentSource = 'Архив музея\nФонд 7';
+        const proposedSource = 'Архив  музея Фонд 7';
+        await bypassSsr(page, `**/pictures/${PICTURE_ID}`);
+        await mockPictureImages(page);
+        await mockPictureDetail(page, PICTURE_ID, { ...PICTURE, pic_source: currentSource });
+        await mockPictureArticles(page, PICTURE_ID, []);
+        await mockPicturePending(page, PICTURE_ID, [
+            createPicturePendingDto({ pp_pic_id: PICTURE_ID, pic_source: currentSource, pp_source: proposedSource }),
+        ]);
+
+        const detail = new PictureDetailPage(page);
+        await page.goto(`/pictures/${PICTURE_ID}`);
+        await detail.waitForReady();
+
+        // `toHaveText` collapses blanks, `innerText` returns the ones on the screen.
+        await expect.poll(() => detail.source.innerText()).toBe(currentSource);
+        await expect.poll(() => detail.pendingNewSource.innerText()).toBe(proposedSource);
+    });
+
     test('renders multiple pending banners from backend', async ({ authenticatedPage: page }) => {
         await bypassSsr(page, `**/pictures/${PICTURE_ID}`);
         await mockPictureImages(page);

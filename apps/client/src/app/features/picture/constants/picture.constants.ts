@@ -1,2 +1,3 @@
 export const TITLE_MIN_LENGTH = 5;
-export const TITLE_MAX_LENGTH = 500;
+/** The API's limit for a title, a source and a reason alike. */
+export const TEXT_MAX_LENGTH = 500;

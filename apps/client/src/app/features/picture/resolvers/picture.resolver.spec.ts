@@ -12,6 +12,7 @@ const mockPicture: Picture = {
     id: 42,
     folder: '0000',
     title: 'Test picture',
+    source: undefined,
     user: 'TestUser',
     date: new Date('2025-01-15'),
     width: 800,

@@ -18,6 +18,7 @@ const PICTURE_ID = 42;
 const PICTURE = createPictureDto({
     pic_id: PICTURE_ID,
     pic_title: 'Тестовая иллюстрация',
+    pic_source: 'Открытка 1912 года',
     pic_user: 'testuser',
     pic_width: 1024,
     pic_height: 768,
@@ -85,21 +86,22 @@ test.describe('Picture detail — file replacement', () => {
                 buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47]),
             });
 
-            await expect(detail.replaceDialogTitle).toBeHidden();
+            await expect(detail.editDialogHeading).toBeHidden();
         });
     });
 
     test.describe('Dialog', () => {
-        test('opens dialog with preview and pre-filled title', async () => {
+        test('opens dialog with preview and pre-filled texts', async () => {
             await selectFile(detail, {
                 name: 'new-photo.jpg',
                 mimeType: 'image/jpeg',
                 buffer: JPEG_BUFFER,
             });
 
-            await expect(detail.replaceDialogTitle).toBeVisible();
-            await expect(detail.replaceDialogPreview).toBeVisible();
-            await expect(detail.replaceDialogTitleInput).toHaveValue('Тестовая иллюстрация');
+            await expect(detail.editDialogHeading).toBeVisible();
+            await expect(detail.editDialogPreview).toBeVisible();
+            await expect(detail.editDialogTitle).toHaveValue('Тестовая иллюстрация');
+            await expect(detail.editDialogSource).toHaveValue('Открытка 1912 года');
         });
 
         test('closes dialog on cancel without uploading', async ({ authenticatedPage: page }) => {
@@ -109,9 +111,9 @@ test.describe('Picture detail — file replacement', () => {
                 buffer: JPEG_BUFFER,
             });
 
-            await detail.replaceDialogCancel.click();
+            await detail.editDialogCancel.click();
 
-            await expect(detail.replaceDialogTitle).toBeHidden();
+            await expect(detail.editDialogHeading).toBeHidden();
             const notification = getNotification(page);
             await expect(notification).toBeHidden();
         });
@@ -132,9 +134,10 @@ test.describe('Picture detail — file replacement', () => {
                 buffer: JPEG_BUFFER,
             });
 
-            await detail.replaceDialogTitleInput.clear();
-            await detail.replaceDialogTitleInput.fill('Новое описание');
-            await detail.replaceDialogConfirm.click();
+            await detail.waitForEditDialog();
+            await detail.editDialogTitle.clear();
+            await detail.editDialogTitle.fill('Новое описание');
+            await detail.editDialogConfirm.click();
 
             const notification = getNotification(page, 'success');
             await expect(notification).toContainText('Файл заменён');
@@ -149,7 +152,7 @@ test.describe('Picture detail — file replacement', () => {
                 buffer: JPEG_BUFFER,
             });
 
-            await detail.replaceDialogConfirm.click();
+            await detail.editDialogConfirm.click();
 
             const notification = getNotification(page, 'info');
             await expect(notification).toContainText('Изменение отправлено на модерацию');
@@ -164,7 +167,7 @@ test.describe('Picture detail — file replacement', () => {
                 buffer: JPEG_BUFFER,
             });
 
-            await detail.replaceDialogConfirm.click();
+            await detail.editDialogConfirm.click();
 
             const notification = getNotification(page, 'error').filter({
                 hasText: 'Не удалось заменить файл',
@@ -172,41 +175,30 @@ test.describe('Picture detail — file replacement', () => {
             await expect(notification).toBeVisible();
         });
 
-        test('sends file and pic_title in FormData', async ({ authenticatedPage: page }) => {
-            const capturedFormFields: Record<string, string> = {};
-
-            await page.route(`**/api/pictures/${PICTURE_ID}/file`, async route => {
-                if (route.request().method() !== 'POST') return route.fallback();
-
-                const postData = route.request().postData();
-                if (postData) {
-                    const titleMatch = /name="pic_title"\r?\n\r?\n([^\r\n-]+)/.exec(postData);
-                    if (titleMatch) capturedFormFields['pic_title'] = titleMatch[1];
-                    if (postData.includes('name="file"')) capturedFormFields['file'] = 'present';
-                }
-
-                const updatedPicture = createPictureDto({
-                    pic_id: PICTURE_ID,
-                    pic_title: 'Новое описание',
-                });
-                return route.fulfill({ json: { success: true, data: updatedPicture } });
-            });
+        test('sends the file and the texts in FormData', async ({ authenticatedPage: page }) => {
+            await mockPictureReplaceFilePending(page, PICTURE_ID);
 
             await selectFile(detail, {
                 name: 'new-photo.jpg',
                 mimeType: 'image/jpeg',
                 buffer: JPEG_BUFFER,
             });
+            await detail.waitForEditDialog();
+            await detail.editDialogTitle.fill('Новое описание');
+            await detail.editDialogSource.fill('Архив музея');
+            await detail.editDialogReason.fill('Нашёлся оригинал');
+            const [request] = await Promise.all([
+                page.waitForRequest(`**/api/pictures/${PICTURE_ID}/file`),
+                detail.editDialogConfirm.click(),
+            ]);
 
-            await detail.replaceDialogTitleInput.clear();
-            await detail.replaceDialogTitleInput.fill('Новое описание');
-            await detail.replaceDialogConfirm.click();
-
-            const notification = getNotification(page, 'success');
-            await expect(notification).toContainText('Файл заменён');
-
-            expect(capturedFormFields['pic_title']).toBe('Новое описание');
-            expect(capturedFormFields['file']).toBe('present');
+            const body = request.postDataBuffer()?.toString('utf8') ?? '';
+            const field = (name: string): string | undefined =>
+                new RegExp(`name="${name}"\\r\\n\\r\\n(.*)\\r\\n`).exec(body)?.[1];
+            expect(body).toContain('name="file"; filename="new-photo.jpg"');
+            expect(field('pic_title')).toBe('Новое описание');
+            expect(field('pic_source')).toBe('Архив музея');
+            expect(field('pp_reason')).toBe('Нашёлся оригинал');
         });
     });
 });

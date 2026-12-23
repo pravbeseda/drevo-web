@@ -1,5 +1,5 @@
 import { UserLinkComponent } from '../../../../shared/components/user-link/user-link.component';
-import { PENDING_TYPE_LABELS } from '../../../../shared/constants/pending-type-labels';
+import { pendingLabel, pendingTexts } from '../../../../shared/helpers/pending-changes';
 import { PendingAction } from '../../models/pending.model';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { PicturePending } from '@drevo-web/shared';
@@ -23,13 +23,8 @@ export class PendingBannerComponent {
     readonly imageClick = output<PicturePending>();
 
     readonly isOwn = computed(() => this.pending().user === this.currentUserName());
-    readonly pendingLabel = computed(() => PENDING_TYPE_LABELS[this.pending().pendingType]);
-    readonly hasNewTitle = computed(() => {
-        const pending = this.pending();
-        return (
-            pending.title !== undefined && (pending.pendingType === 'edit_title' || pending.pendingType === 'edit_both')
-        );
-    });
+    readonly pendingLabel = computed(() => pendingLabel(this.pending()));
+    protected readonly texts = computed(() => pendingTexts(this.pending()));
     readonly hasNewImage = computed(() => this.pending().pendingImageUrl !== undefined);
 
     emitAction(action: PendingAction): void {

@@ -25,12 +25,14 @@
         </div>
     }
 
-    @if (hasNewTitle()) {
-        <div
-            class="pending-banner__preview-title"
-            data-testid="pending-banner-new-title"
-        >
-            {{ pending().title }}
+    @for (item of texts(); track item.key) {
+        <div class="pending-banner__field">
+            <span class="pending-banner__label">{{ item.label }}</span>
+            <div
+                class="pending-banner__preview-text"
+                [attr.data-testid]="'pending-banner-' + item.key"
+                [textContent]="item.text"
+            ></div>
         </div>
     }
 
