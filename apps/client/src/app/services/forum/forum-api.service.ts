@@ -1,4 +1,5 @@
 import { environment } from '../../../environments/environment';
+import { NEWS_SECTION_ID } from './forum-section-ids';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { SKIP_ERROR_FOR_STATUSES, SKIP_ERROR_NOTIFICATION } from '@drevo-web/core';
@@ -10,7 +11,7 @@ import {
     ForumPostedMessageDto,
     ForumReadStateDto,
     ForumReplyRequestDto,
-    ForumSectionDto,
+    ForumSectionsResponseDto,
     ForumTopicListResponseDto,
     ForumTopicPageDto,
     ForumUnreadCountDto,
@@ -19,6 +20,7 @@ import {
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 
+const UNKNOWN_SECTION_STATUS = 400;
 const VALIDATION_FAILURE_STATUS = 400;
 const FORBIDDEN_STATUS = 403;
 const NOT_FOUND_STATUS = 404;
@@ -26,10 +28,12 @@ const NOT_FOUND_STATUS = 404;
 /**
  * Low-level API service for forum-related HTTP requests.
  *
- * A parameter the caller leaves out is not sent at all: the backend reads an
- * empty `part` and a `partId` of 0 as "every section", so an empty value on
- * the query would say something the caller did not mean. `size` is never
- * sent — the server's own page size decides, and the response carries it.
+ * The reads go to the v2 API, which answers with the DTO itself; the writes are
+ * still on v1 and unwrap its `ApiResponse` envelope.
+ *
+ * A parameter the caller leaves out is not sent at all: the backend refuses an
+ * empty value. `size` is never sent — the server's own page size decides, and
+ * the response carries it.
  *
  * A post the forum's rules refuse (400) or a restricted account may not make
  * (403) is explained under the form, so the writes keep both statuses away
@@ -47,56 +51,45 @@ export class ForumApiService {
     /**
      * Get the forum sections.
      */
-    getSections(): Observable<readonly ForumSectionDto[]> {
-        return this.http
-            .get<ApiResponse<readonly ForumSectionDto[]>>(`${this.apiUrl}/api/forum/sections`, {
-                withCredentials: true,
-            })
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+    getSections(): Observable<ForumSectionsResponseDto> {
+        return this.http.get<ForumSectionsResponseDto>(`${this.apiUrl}/api/v2/forum/sections`, {
+            withCredentials: true,
+        });
     }
 
     /**
-     * Get a page of topics, sticky first.
+     * Get a page of topics, pinned first. An unknown section is a stale link
+     * the caller answers itself, so its 400 stays away from the error toast.
      *
      * @param part - Section text id; omitted means every section
-     * @param partId - Id the section is bound to (an article, say); omitted means every one
+     * @param partId - Id of the article the topics are about, or of the news item in the news section; omitted means
+     * every one
      * @param page - Page number (1-based); omitted means the first
      */
     getTopics(part?: string, partId?: number, page?: number): Observable<ForumTopicListResponseDto> {
         let params = new HttpParams();
         if (part) {
-            params = params.set('part', part);
+            params = params.set('section', part);
         }
         if (partId) {
-            params = params.set('partId', partId);
+            params = params.set(part === NEWS_SECTION_ID ? 'newsId' : 'articleId', partId);
         }
         if (page) {
             params = params.set('page', page);
         }
 
-        return this.http
-            .get<ApiResponse<ForumTopicListResponseDto>>(`${this.apiUrl}/api/forum/topics`, {
-                params,
-                withCredentials: true,
-            })
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+        return this.http.get<ForumTopicListResponseDto>(`${this.apiUrl}/api/v2/forum/topics`, {
+            params,
+            withCredentials: true,
+            context: new HttpContext().set(SKIP_ERROR_FOR_STATUSES, [UNKNOWN_SECTION_STATUS]),
+        });
     }
 
     /**
      * Get a topic and a page of its messages.
      *
      * @param id - Topic id
-     * @param page - Page number (1-based); omitted means the first
+     * @param page - Page number (1-based); omitted means the last
      * @param anchor - Message id to land on; overrides `page` on the server
      */
     getTopic(id: number, page?: number, anchor?: number, context?: HttpContext): Observable<ForumTopicPageDto> {
@@ -108,18 +101,11 @@ export class ForumApiService {
             params = params.set('anchor', anchor);
         }
 
-        return this.http
-            .get<ApiResponse<ForumTopicPageDto>>(`${this.apiUrl}/api/forum/topics/${id}`, {
-                params,
-                withCredentials: true,
-                context,
-            })
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+        return this.http.get<ForumTopicPageDto>(`${this.apiUrl}/api/v2/forum/topics/${id}`, {
+            params,
+            withCredentials: true,
+            context,
+        });
     }
 
     /**
@@ -127,17 +113,10 @@ export class ForumApiService {
      * link the caller answers itself, so a 404 stays away from the error toast.
      */
     getMessageTopic(id: number): Observable<ForumMessageTopicDto> {
-        return this.http
-            .get<ApiResponse<ForumMessageTopicDto>>(`${this.apiUrl}/api/forum/messages/${id}`, {
-                withCredentials: true,
-                context: new HttpContext().set(SKIP_ERROR_FOR_STATUSES, [NOT_FOUND_STATUS]),
-            })
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+        return this.http.get<ForumMessageTopicDto>(`${this.apiUrl}/api/v2/forum/messages/${id}`, {
+            withCredentials: true,
+            context: new HttpContext().set(SKIP_ERROR_FOR_STATUSES, [NOT_FOUND_STATUS]),
+        });
     }
 
     /**
@@ -200,7 +179,6 @@ export class ForumApiService {
     /**
      * How many messages the reader has not read across the forum. A background
      * request of the sidebar, so a failure stays away from the error toast.
-     * The v2 API answers with the DTO itself, no `ApiResponse` envelope.
      */
     getUnreadCount(): Observable<ForumUnreadCountDto> {
         return this.http.get<ForumUnreadCountDto>(`${this.apiUrl}/api/v2/forum/unread-count`, {

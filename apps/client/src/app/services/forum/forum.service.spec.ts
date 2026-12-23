@@ -1,82 +1,103 @@
 import { ForumApiService } from './forum-api.service';
 import { ForumService } from './forum.service';
+import { AuthService } from '../auth/auth.service';
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { SpectatorService, createServiceFactory } from '@ngneat/spectator/jest';
 import {
     ForumCreatedTopic,
+    ForumMessageDto,
+    ForumMessageV1Dto,
     ForumPostedMessage,
+    ForumPostedMessageDto,
     ForumPostOutcome,
-    ForumSectionDto,
-    ForumTopicListItemDto,
+    ForumSectionsResponseDto,
+    ForumTopic,
+    ForumTopicDto,
     ForumTopicListResponseDto,
     ForumTopicPageDto,
+    User,
 } from '@drevo-web/shared';
-import { of, throwError } from 'rxjs';
+import { createMockUser } from '@drevo-web/shared/testing';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
+
+const READER_ID = 5;
 
 describe('ForumService', () => {
     let spectator: SpectatorService<ForumService>;
     let forumApiService: jest.Mocked<ForumApiService>;
+    let user: BehaviorSubject<User | undefined>;
 
     const createService = createServiceFactory({
         service: ForumService,
         mocks: [ForumApiService],
+        providers: [{ provide: AuthService, useFactory: () => ({ user$: user.asObservable() }) }],
     });
 
     beforeEach(() => {
+        user = new BehaviorSubject<User | undefined>(createMockUser({ id: READER_ID, login: 'ivan' }));
         spectator = createService();
         forumApiService = spectator.inject(ForumApiService);
     });
 
-    const sections: readonly ForumSectionDto[] = [{ id: 'common', name: 'Общий', description: 'Общие вопросы' }];
+    const sections: ForumSectionsResponseDto = {
+        items: [{ code: 'common', name: 'Общий', description: 'Общие вопросы' }],
+    };
+
+    const topicDto: ForumTopicDto = {
+        id: 42,
+        title: 'Тема',
+        section: { code: 'articles', name: 'О статьях' },
+        article: { id: 15, title: 'Статья' },
+        news: null,
+        author: { id: 5, name: 'Иван Иванов' },
+        createdAt: '2026-01-02T00:04:05+00:00',
+        pinned: true,
+        replyCount: 3,
+        lastMessage: {
+            id: 99,
+            author: { id: 6, name: 'Пётр Петров' },
+            postedAt: '2026-01-03T00:04:05+00:00',
+            excerpt: 'Согласен, но в источнике иначе',
+        },
+        unreadCount: 3,
+        firstUnreadId: 97,
+    };
+
+    const topic: ForumTopic = {
+        id: 42,
+        title: 'Тема',
+        lastPostAt: new Date('2026-01-03T00:04:05Z'),
+        pinned: true,
+        author: 'Иван Иванов',
+        lastAuthor: 'Пётр Петров',
+        lastExcerpt: 'Согласен, но в источнике иначе',
+        lastAuthorId: 6,
+        article: { id: 15, title: 'Статья' },
+        section: { id: 'articles', name: 'О статьях' },
+        unreadCount: 3,
+        firstUnreadId: 97,
+    };
 
     const topicList: ForumTopicListResponseDto = {
-        items: [
-            {
-                id: 42,
-                title: 'Тема',
-                author: 'Иван Иванов',
-                createdAt: '2026-01-02T03:04:05+03:00',
-                repliesCount: 3,
-                lastPostId: 99,
-                lastPostAt: '2026-01-03T03:04:05+03:00',
-                pinned: true,
-                lastAuthor: 'Пётр Петров',
-                lastAuthorLogin: 'petrov',
-                lastExcerpt: 'Согласен, но в источнике иначе',
-                article: { id: 15, title: 'Статья' },
-                section: { id: 'articles', name: 'О статьях' },
-                unreadCount: 3,
-                firstUnreadId: 97,
-            },
-        ],
+        items: [topicDto],
         total: 7,
         page: 2,
         pageSize: 20,
         totalPages: 4,
     };
 
+    const messageDto: ForumMessageDto = {
+        id: 99,
+        parentId: 98,
+        author: { id: 5, name: 'Иван Иванов' },
+        postedAt: '2026-01-03T00:04:05+00:00',
+        html: '<p>Текст</p>',
+    };
+
     const topicPage: ForumTopicPageDto = {
-        topic: {
-            id: 42,
-            title: 'Тема',
-            part: 'articles',
-            partId: 15,
-            article: { id: 15, title: 'Статья' },
-            author: 'Иван Иванов',
-            createdAt: '2026-01-02T03:04:05+03:00',
-            repliesCount: 1,
-            firstUnreadId: 99,
-        },
+        topic: topicDto,
         messages: {
-            items: [
-                {
-                    id: 99,
-                    parentId: 98,
-                    author: { name: 'Иван Иванов', login: 'ivan' },
-                    createdAt: '2026-01-03T03:04:05+03:00',
-                    html: '<p>Текст</p>',
-                },
-            ],
+            items: [messageDto],
             total: 5,
             page: 3,
             pageSize: 10,
@@ -85,7 +106,7 @@ describe('ForumService', () => {
     };
 
     describe('getSections', () => {
-        it('should return the sections of the API layer', done => {
+        it('should name a section by its code', done => {
             forumApiService.getSections.mockReturnValue(of(sections));
 
             spectator.service.getSections().subscribe(result => {
@@ -96,6 +117,13 @@ describe('ForumService', () => {
     });
 
     describe('getTopics', () => {
+        const firstTopicOf = (overrides: Partial<ForumTopicDto>): ForumTopic | undefined => {
+            forumApiService.getTopics.mockReturnValue(of({ ...topicList, items: [{ ...topicDto, ...overrides }] }));
+            let first: ForumTopic | undefined;
+            spectator.service.getTopics().subscribe(result => (first = result.items[0]));
+            return first;
+        };
+
         it('should pass the params to the API layer', () => {
             forumApiService.getTopics.mockReturnValue(of(topicList));
 
@@ -104,79 +132,69 @@ describe('ForumService', () => {
             expect(forumApiService.getTopics).toHaveBeenCalledWith('articles', 15, 2);
         });
 
-        it('should map dates and carry the pagination through unchanged', done => {
+        it('should map the topics and carry the pagination through unchanged', done => {
             forumApiService.getTopics.mockReturnValue(of(topicList));
 
             spectator.service.getTopics().subscribe(result => {
-                expect(result).toStrictEqual({
-                    items: [
-                        {
-                            id: 42,
-                            title: 'Тема',
-                            lastPostAt: new Date('2026-01-03T03:04:05+03:00'),
-                            pinned: true,
-                            author: 'Иван Иванов',
-                            lastAuthor: 'Пётр Петров',
-                            lastExcerpt: 'Согласен, но в источнике иначе',
-                            lastAuthorLogin: 'petrov',
-                            article: { id: 15, title: 'Статья' },
-                            section: { id: 'articles', name: 'О статьях' },
-                            unreadCount: 3,
-                            firstUnreadId: 97,
-                        },
-                    ],
-                    total: 7,
-                    page: 2,
-                    pageSize: 20,
-                    totalPages: 4,
-                });
+                expect(result).toStrictEqual({ items: [topic], total: 7, page: 2, pageSize: 20, totalPages: 4 });
                 done();
             });
         });
 
-        it('should map a missing date, last post, article and section to undefined', done => {
-            const bareItem: ForumTopicListItemDto = {
-                id: 42,
-                title: 'Тема',
-                author: 'Иван Иванов',
-                createdAt: null,
-                repliesCount: 3,
-                lastPostId: 0,
-                lastPostAt: null,
-                pinned: false,
+        it('should take the news item for the page a topic of the news hangs off', () => {
+            const news = firstTopicOf({
+                section: { code: 'news', name: 'О новостях' },
                 article: null,
-                section: null,
-                unreadCount: 0,
-            };
-            forumApiService.getTopics.mockReturnValue(of({ ...topicList, items: [bareItem] }));
+                news: { id: 9, title: 'Престольный праздник' },
+            });
 
-            spectator.service.getTopics().subscribe(result => {
-                expect(result.items[0]).toStrictEqual({
-                    id: 42,
-                    title: 'Тема',
-                    lastPostAt: undefined,
-                    pinned: false,
-                    author: 'Иван Иванов',
-                    lastAuthor: undefined,
-                    lastExcerpt: undefined,
-                    lastAuthorLogin: undefined,
-                    article: undefined,
-                    section: undefined,
-                    unreadCount: 0,
-                    firstUnreadId: undefined,
-                });
-                done();
+            expect(news?.article).toEqual({ id: 9, title: 'Престольный праздник' });
+            expect(news?.section).toEqual({ id: 'news', name: 'О новостях' });
+        });
+
+        it('should map a topic about no page, with no message and nothing unread', () => {
+            expect(
+                firstTopicOf({ article: null, author: null, lastMessage: null, unreadCount: 0, firstUnreadId: null }),
+            ).toStrictEqual({
+                ...topic,
+                author: '',
+                lastPostAt: undefined,
+                lastAuthor: undefined,
+                lastExcerpt: undefined,
+                lastAuthorId: undefined,
+                article: undefined,
+                unreadCount: 0,
+                firstUnreadId: undefined,
             });
         });
 
-        it('should map an excerpt with no text of its own to undefined', done => {
-            const [item] = topicList.items;
-            forumApiService.getTopics.mockReturnValue(of({ ...topicList, items: [{ ...item, lastExcerpt: '' }] }));
+        it('should map a last message of a guest, with no text of its own', () => {
+            expect(
+                firstTopicOf({
+                    lastMessage: {
+                        id: 99,
+                        author: { id: null, name: 'Гость' },
+                        postedAt: '2026-01-03T00:04:05+00:00',
+                        excerpt: '',
+                    },
+                }),
+            ).toStrictEqual({ ...topic, lastAuthor: 'Гость', lastAuthorId: undefined, lastExcerpt: undefined });
+        });
 
-            spectator.service.getTopics().subscribe(result => {
-                expect(result.items[0].lastExcerpt).toBeUndefined();
-                done();
+        it('should map an account without a name to an empty one', () => {
+            const nameless = firstTopicOf({
+                author: { id: 5, name: null },
+                lastMessage: {
+                    id: 99,
+                    author: { id: 6, name: null },
+                    postedAt: '2026-01-03T00:04:05+00:00',
+                    excerpt: 'Согласен',
+                },
             });
+
+            expect(nameless?.author).toBe('');
+            expect(nameless?.lastAuthor).toBeUndefined();
+            expect(nameless?.lastAuthorId).toBe(6);
         });
     });
 
@@ -215,24 +233,14 @@ describe('ForumService', () => {
 
             spectator.service.getTopic(42).subscribe(result => {
                 expect(result).toStrictEqual({
-                    topic: {
-                        id: 42,
-                        title: 'Тема',
-                        part: 'articles',
-                        partId: 15,
-                        article: { id: 15, title: 'Статья' },
-                        author: 'Иван Иванов',
-                        createdAt: new Date('2026-01-02T03:04:05+03:00'),
-                        repliesCount: 1,
-                        firstUnreadId: 99,
-                    },
+                    topic,
                     messages: {
                         items: [
                             {
                                 id: 99,
                                 parentId: 98,
-                                author: { name: 'Иван Иванов', login: 'ivan' },
-                                createdAt: new Date('2026-01-03T03:04:05+03:00'),
+                                author: { id: 5, name: 'Иван Иванов' },
+                                createdAt: new Date('2026-01-03T00:04:05Z'),
                                 html: '<p>Текст</p>',
                             },
                         ],
@@ -246,56 +254,16 @@ describe('ForumService', () => {
             });
         });
 
-        it('should map the partId sentinel, a missing article, date and unread message to undefined', done => {
-            const { firstUnreadId: _unread, ...readTopic } = topicPage.topic;
-            forumApiService.getTopic.mockReturnValue(
-                of({
-                    ...topicPage,
-                    topic: { ...readTopic, partId: 0, article: null, createdAt: null },
-                }),
-            );
-
-            spectator.service.getTopic(42).subscribe(result => {
-                expect(result.topic).toStrictEqual({
-                    id: 42,
-                    title: 'Тема',
-                    part: 'articles',
-                    partId: undefined,
-                    article: undefined,
-                    author: 'Иван Иванов',
-                    createdAt: undefined,
-                    repliesCount: 1,
-                    firstUnreadId: undefined,
-                });
-                done();
-            });
-        });
-
-        it('should map the parentId sentinel, a missing login and a missing date to undefined', done => {
-            forumApiService.getTopic.mockReturnValue(
-                of({
-                    ...topicPage,
-                    messages: {
-                        ...topicPage.messages,
-                        items: [
-                            {
-                                id: 99,
-                                parentId: 0,
-                                author: { name: 'Гость' },
-                                createdAt: null,
-                                html: '<p>Текст</p>',
-                            },
-                        ],
-                    },
-                }),
-            );
+        it('should map a message that answers no other, and a guest with no name', done => {
+            const items = [{ ...messageDto, parentId: null, author: { id: null, name: null } }];
+            forumApiService.getTopic.mockReturnValue(of({ ...topicPage, messages: { ...topicPage.messages, items } }));
 
             spectator.service.getTopic(42).subscribe(result => {
                 expect(result.messages.items[0]).toStrictEqual({
                     id: 99,
                     parentId: undefined,
-                    author: { name: 'Гость', login: undefined },
-                    createdAt: undefined,
+                    author: { id: undefined, name: '' },
+                    createdAt: new Date('2026-01-03T00:04:05Z'),
                     html: '<p>Текст</p>',
                 });
                 done();
@@ -336,7 +304,7 @@ describe('ForumService', () => {
     });
 
     describe('posting', () => {
-        const messageDto = {
+        const postedDto: ForumMessageV1Dto = {
             id: 100,
             parentId: 99,
             author: { name: 'Иван Иванов', login: 'ivan' },
@@ -349,7 +317,7 @@ describe('ForumService', () => {
         }
 
         it('should start a topic, leaving out a partId there is none of, and map what was posted', () => {
-            forumApiService.createTopic.mockReturnValue(of({ topicId: 43, message: messageDto, approved: true }));
+            forumApiService.createTopic.mockReturnValue(of({ topicId: 43, message: postedDto, approved: true }));
             let outcome: ForumPostOutcome<ForumCreatedTopic> | undefined;
 
             spectator.service
@@ -365,7 +333,7 @@ describe('ForumService', () => {
                     message: {
                         id: 100,
                         parentId: 99,
-                        author: { name: 'Иван Иванов', login: 'ivan' },
+                        author: { id: READER_ID, name: 'Иван Иванов' },
                         createdAt: new Date('2026-01-03T03:04:05+03:00'),
                         html: '<p>Ответ</p>',
                     },
@@ -374,7 +342,7 @@ describe('ForumService', () => {
         });
 
         it('should send the partId of a topic bound to an article', () => {
-            forumApiService.createTopic.mockReturnValue(of({ topicId: 43, message: messageDto, approved: false }));
+            forumApiService.createTopic.mockReturnValue(of({ topicId: 43, message: postedDto, approved: false }));
 
             spectator.service.createTopic({ part: 'articles', partId: 15, title: 'Тема', text: 'Текст' }).subscribe();
 
@@ -387,7 +355,7 @@ describe('ForumService', () => {
         });
 
         it('should reply to a message and map what was posted', () => {
-            forumApiService.reply.mockReturnValue(of({ message: messageDto, approved: false }));
+            forumApiService.reply.mockReturnValue(of({ message: postedDto, approved: false }));
             let outcome: ForumPostOutcome<ForumPostedMessage> | undefined;
 
             spectator.service.reply(42, 'Ответ', 99).subscribe(result => (outcome = result));
@@ -397,8 +365,64 @@ describe('ForumService', () => {
             expect(outcome?.status === 'posted' && outcome.result.approved).toBe(false);
         });
 
+        it('should give what was posted the id of the reader, whom the answer names by login alone', () => {
+            forumApiService.reply.mockReturnValue(of({ message: postedDto, approved: true }));
+            let outcome: ForumPostOutcome<ForumPostedMessage> | undefined;
+
+            spectator.service.reply(42, 'Ответ', 99).subscribe(result => (outcome = result));
+
+            expect(outcome?.status === 'posted' && outcome.result.message.author).toEqual({
+                id: READER_ID,
+                name: 'Иван Иванов',
+            });
+        });
+
+        it('should not take what was posted for the message of an account signed in since', () => {
+            const answer = new Subject<ForumPostedMessageDto>();
+            forumApiService.reply.mockReturnValue(answer);
+            let outcome: ForumPostOutcome<ForumPostedMessage> | undefined;
+            spectator.service.reply(42, 'Ответ', 99).subscribe(result => (outcome = result));
+
+            user.next(createMockUser({ id: 6, login: 'petrov' }));
+            answer.next({ message: postedDto, approved: true });
+
+            expect(outcome?.status === 'posted' && outcome.result.message.author).toEqual({
+                id: undefined,
+                name: 'Иван Иванов',
+            });
+        });
+
+        it("should map the topic's id, v1's word for a reply to the topic itself, to undefined", () => {
+            forumApiService.reply.mockReturnValue(of({ message: { ...postedDto, parentId: 42 }, approved: true }));
+            let outcome: ForumPostOutcome<ForumPostedMessage> | undefined;
+
+            spectator.service.reply(42, 'Ответ', undefined).subscribe(result => (outcome = result));
+
+            expect(outcome?.status === 'posted' && outcome.result.message).toEqual(
+                expect.objectContaining({ id: 100, parentId: undefined }),
+            );
+        });
+
+        it('should map the wire zero of the first message and its missing date to undefined', () => {
+            const message = { ...postedDto, parentId: 0, createdAt: null };
+            forumApiService.createTopic.mockReturnValue(of({ topicId: 43, message, approved: true }));
+            let outcome: ForumPostOutcome<ForumCreatedTopic> | undefined;
+
+            spectator.service
+                .createTopic({ part: 'common', partId: undefined, title: 'Тема', text: 'Текст' })
+                .subscribe(result => (outcome = result));
+
+            expect(outcome?.status === 'posted' && outcome.result.message).toEqual({
+                id: 100,
+                parentId: undefined,
+                author: { id: READER_ID, name: 'Иван Иванов' },
+                createdAt: undefined,
+                html: '<p>Ответ</p>',
+            });
+        });
+
         it('should reply to the topic itself when no message is answered', () => {
-            forumApiService.reply.mockReturnValue(of({ message: messageDto, approved: true }));
+            forumApiService.reply.mockReturnValue(of({ message: postedDto, approved: true }));
 
             spectator.service.reply(42, 'Ответ', undefined).subscribe();
 

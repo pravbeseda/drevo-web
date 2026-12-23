@@ -9,7 +9,7 @@ import { Observable, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 
 const NOT_FOUND_STATUS = 404;
-/** The backend answers 400 INVALID_PART for a section that is not in the table. */
+/** The backend answers 400 for a section that is not in the table. */
 const UNKNOWN_PART_STATUS = 400;
 
 export type ForumTopicsResolveResult = ForumTopicListResponse | 'not-found' | 'load-error';

@@ -1,5 +1,5 @@
 import { expect, mockForumSectionsApi, mockForumTopicsApi, test } from '../../fixtures';
-import { createForumTopicListItemDto, createForumTopicListResponse } from '../../mocks/forum';
+import { createForumTopicDto, createForumTopicListResponse } from '../../mocks/forum';
 import { ForumTopicsPage } from '../../pages/forum-topics.page';
 import { Locator, Page } from '@playwright/test';
 
@@ -12,7 +12,7 @@ const OVERSHOOT_PX = 2000;
 
 async function openForum(page: Page): Promise<ForumTopicsPage> {
     await mockForumSectionsApi(page);
-    await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicListItemDto()]));
+    await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicDto()]));
     const topics = new ForumTopicsPage(page);
     await page.goto('/forum');
     await topics.waitForReady();

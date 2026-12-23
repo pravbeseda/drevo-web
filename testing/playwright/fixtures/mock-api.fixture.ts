@@ -596,27 +596,36 @@ export function waitForLinkedHerePage(page: Page, query: string, pageNumber: num
     return page.waitForRequest(request => isLinkedHerePage(request.url(), query, pageNumber));
 }
 
-/** Matches GET /api/forum/topics (with or without query params), but NOT /api/forum/topics/:id */
-const FORUM_TOPICS_LIST_RE = /\/api\/forum\/topics(\?.*)?$/;
+/** Answers with the RFC 9457 problem a `/api/v2/` failure carries. */
+function fulfillProblem(route: Route, status: number, title: string): Promise<void> {
+    return route.fulfill({
+        status,
+        contentType: 'application/problem+json',
+        body: JSON.stringify({ type: 'about:blank', title, status }),
+    });
+}
+
+/** Matches GET /api/v2/forum/topics (with or without query params), but NOT /api/v2/forum/topics/:id */
+const FORUM_TOPICS_LIST_RE = /\/api\/v2\/forum\/topics(\?.*)?$/;
 
 /**
- * Mock GET /api/forum/topics — the topic list of a forum section.
+ * Mock GET /api/v2/forum/topics — the topic list of a forum section.
  *
- * The article's discussion tab asks for its own section (`part=articles`,
- * `partId=<article id>`), and the forum pages ask for theirs; both are served
+ * The article's discussion tab asks for its own section (`section=articles`,
+ * `articleId=<article id>`), and the forum pages ask for theirs; both are served
  * from here.
  */
 export async function mockForumTopicsApi(
     page: Page,
     response: ForumTopicListResponseDto = createForumTopicListResponse([]),
 ): Promise<void> {
-    await page.route(FORUM_TOPICS_LIST_RE, route => route.fulfill({ json: apiSuccess(response) }));
+    await page.route(FORUM_TOPICS_LIST_RE, route => route.fulfill({ json: response }));
 }
 
 /** What the paged mock answers: a page of the list, or the server failing that request. */
 export type ForumTopicListReply = ForumTopicListResponseDto | 'server-error';
 
-/** Mock GET /api/forum/topics — answers each request with the page it asks for */
+/** Mock GET /api/v2/forum/topics — answers each request with the page it asks for */
 export async function mockForumTopicsPagedApi(
     page: Page,
     respond: (requestedPage: number) => ForumTopicListReply | Promise<ForumTopicListReply>,
@@ -625,40 +634,38 @@ export async function mockForumTopicsPagedApi(
         const requestedPage = Number(new URL(route.request().url()).searchParams.get('page') ?? 1);
         const reply = await respond(requestedPage);
         await (reply === 'server-error'
-            ? route.fulfill({ status: 500, json: apiError('Internal server error') })
-            : route.fulfill({ json: apiSuccess(reply) }));
+            ? fulfillProblem(route, 500, 'Internal Server Error')
+            : route.fulfill({ json: reply }));
     });
 }
 
-/** Mock GET /api/forum/topics — the 400 the backend answers for a section that is not in its table */
-export async function mockForumTopicsUnknownPart(page: Page): Promise<void> {
-    await page.route(FORUM_TOPICS_LIST_RE, route =>
-        route.fulfill({ status: 400, json: apiError('Unknown forum part', 'INVALID_PART') }),
-    );
+/** Mock GET /api/v2/forum/topics — the 400 the backend answers for a section that is not in its table */
+export async function mockForumTopicsUnknownSection(page: Page): Promise<void> {
+    await page.route(FORUM_TOPICS_LIST_RE, route => fulfillProblem(route, 400, 'Bad Request'));
 }
 
-/** Matches GET /api/forum/sections (with or without query params) */
-const FORUM_SECTIONS_RE = /\/api\/forum\/sections(\?.*)?$/;
+/** Matches GET /api/v2/forum/sections (with or without query params) */
+const FORUM_SECTIONS_RE = /\/api\/v2\/forum\/sections(\?.*)?$/;
 
-/** Mock GET /api/forum/sections — the sections the forum's front page lists */
+/** Mock GET /api/v2/forum/sections — the sections the forum's front page lists */
 export async function mockForumSectionsApi(
     page: Page,
     sections: readonly ForumSectionDto[] = mockForumSections,
 ): Promise<void> {
-    await page.route(FORUM_SECTIONS_RE, route => route.fulfill({ json: apiSuccess(sections) }));
+    await page.route(FORUM_SECTIONS_RE, route => route.fulfill({ json: { items: sections } }));
 }
 
 /**
- * Matches GET /api/forum/topics/:id for one id — anchored, so that the list
+ * Matches GET /api/v2/forum/topics/:id for one id — anchored, so that the list
  * endpoint one path segment up is never swallowed by it.
  */
 function forumTopicRe(id: number): RegExp {
-    return new RegExp(`/api/forum/topics/${id}(\\?.*)?$`);
+    return new RegExp(`/api/v2/forum/topics/${id}(\\?.*)?$`);
 }
 
-/** Mock GET /api/forum/topics/:id — a topic and a page of its messages */
+/** Mock GET /api/v2/forum/topics/:id — a topic and a page of its messages */
 export async function mockForumTopicApi(page: Page, id: number, response: ForumTopicPageDto): Promise<void> {
-    await page.route(forumTopicRe(id), route => route.fulfill({ json: apiSuccess(response) }));
+    await page.route(forumTopicRe(id), route => route.fulfill({ json: response }));
 }
 
 /** The page a topic request asks for — `anchor` overrides `page` on the backend. */
@@ -667,7 +674,7 @@ interface ForumTopicPageRequest {
     readonly anchor: number | undefined;
 }
 
-/** Mock GET /api/forum/topics/:id — answers each request with the page it asks for */
+/** Mock GET /api/v2/forum/topics/:id — answers each request with the page it asks for */
 export async function mockForumTopicPagedApi(
     page: Page,
     id: number,
@@ -679,7 +686,7 @@ export async function mockForumTopicPagedApi(
             const value = params.get(name);
             return value === null ? undefined : Number(value);
         };
-        await route.fulfill({ json: apiSuccess(await respond({ page: number('page'), anchor: number('anchor') })) });
+        await route.fulfill({ json: await respond({ page: number('page'), anchor: number('anchor') }) });
     });
 }
 
@@ -692,12 +699,12 @@ function forumPostRefusal(errors: ForumFieldErrors): object {
     return { success: false, error: first, errorCode: 'VALIDATION_ERROR', data: { errors } };
 }
 
-/** Mock POST /api/forum/topics — the list endpoint's GET falls through to the list mock. */
+/** Mock POST /api/forum/topics */
 export async function mockForumCreateTopicApi(
     page: Page,
     reply: ForumCreatedTopicDto | { readonly refused: ForumFieldErrors },
 ): Promise<void> {
-    await page.route(FORUM_TOPICS_LIST_RE, route => {
+    await page.route(/\/api\/forum\/topics$/, route => {
         if (route.request().method() !== 'POST') return route.fallback();
         return 'refused' in reply
             ? route.fulfill({ status: 400, json: forumPostRefusal(reply.refused) })
@@ -737,33 +744,29 @@ export async function mockForumMarkReadApi(
     return reported;
 }
 
-/** Mock GET /api/forum/topics/:id — 404 */
+/** Mock GET /api/v2/forum/topics/:id — 404 */
 export async function mockForumTopicNotFound(page: Page, id: number): Promise<void> {
-    await page.route(forumTopicRe(id), route => route.fulfill({ status: 404, json: apiError('Topic not found') }));
+    await page.route(forumTopicRe(id), route => fulfillProblem(route, 404, 'Not Found'));
 }
 
-/** Matches GET /api/forum/messages/:id for one id */
+/** Matches GET /api/v2/forum/messages/:id for one id */
 function forumMessageRe(id: number): RegExp {
-    return new RegExp(`/api/forum/messages/${id}(\\?.*)?$`);
+    return new RegExp(`/api/v2/forum/messages/${id}(\\?.*)?$`);
 }
 
-/** Mock GET /api/forum/messages/:id — the topic the message belongs to */
+/** Mock GET /api/v2/forum/messages/:id — the topic the message belongs to */
 export async function mockForumMessageTopicApi(page: Page, messageId: number, topicId: number): Promise<void> {
-    await page.route(forumMessageRe(messageId), route => route.fulfill({ json: apiSuccess({ topicId }) }));
+    await page.route(forumMessageRe(messageId), route => route.fulfill({ json: { topicId } }));
 }
 
-/** Mock GET /api/forum/messages/:id — 404 */
+/** Mock GET /api/v2/forum/messages/:id — 404 */
 export async function mockForumMessageNotFound(page: Page, messageId: number): Promise<void> {
-    await page.route(forumMessageRe(messageId), route =>
-        route.fulfill({ status: 404, json: apiError('Message not found') }),
-    );
+    await page.route(forumMessageRe(messageId), route => fulfillProblem(route, 404, 'Not Found'));
 }
 
-/** Mock GET /api/forum/messages/:id — 500 */
+/** Mock GET /api/v2/forum/messages/:id — 500 */
 export async function mockForumMessageServerError(page: Page, messageId: number): Promise<void> {
-    await page.route(forumMessageRe(messageId), route =>
-        route.fulfill({ status: 500, json: apiError('Server error') }),
-    );
+    await page.route(forumMessageRe(messageId), route => fulfillProblem(route, 500, 'Internal Server Error'));
 }
 
 // ---------------------------------------------------------------------------
@@ -1195,13 +1198,7 @@ export async function mockUserProfile(page: Page, profile: UserProfileDto = crea
 
 /** Mock GET /api/v2/users/** — no such user, as an RFC 9457 problem */
 export async function mockUserProfileNotFound(page: Page): Promise<void> {
-    await page.route('**/api/v2/users/**', route =>
-        route.fulfill({
-            status: 404,
-            contentType: 'application/problem+json',
-            body: JSON.stringify({ type: 'about:blank', title: 'Not Found', status: 404 }),
-        }),
-    );
+    await page.route('**/api/v2/users/**', route => fulfillProblem(route, 404, 'Not Found'));
 }
 
 /**

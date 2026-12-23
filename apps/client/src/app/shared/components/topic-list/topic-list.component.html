@@ -107,9 +107,9 @@
                                 data-testid="topic-context"
                             >
                                 @if (topic.article; as article) {
-                                    {{ ownerPrefix(topic.section?.id) }} {{ article.title }}
+                                    {{ ownerPrefix(topic.section.id) }} {{ article.title }}
                                 } @else {
-                                    {{ topic.section?.name }}
+                                    {{ topic.section.name }}
                                 }
                             </span>
                         }

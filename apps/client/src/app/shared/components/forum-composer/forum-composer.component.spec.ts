@@ -14,7 +14,7 @@ function createMessage(overrides: Partial<ForumMessage> = {}): ForumMessage {
     return {
         id: 7,
         parentId: undefined,
-        author: { name: 'Иванов И.И.', login: 'ivanov' },
+        author: { id: 7, name: 'Иванов И.И.' },
         createdAt: new Date('2025-03-15T10:00:00Z'),
         html: '<p>Первая строка</p><p>Вторая</p>',
         ...overrides,

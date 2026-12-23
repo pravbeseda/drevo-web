@@ -5,7 +5,7 @@ describe('forumOwnerPrefix', () => {
         expect(forumOwnerPrefix('news')).toBe('к новости');
     });
 
-    it.each([['articles'], ['common'], [undefined]])('names anything else an article (%s)', sectionId => {
+    it.each([['articles'], ['common']])('names anything else an article (%s)', sectionId => {
         expect(forumOwnerPrefix(sectionId)).toBe('к статье');
     });
 });
@@ -15,7 +15,7 @@ describe('forumOwnerKind', () => {
         expect(forumOwnerKind('news')).toBe('news');
     });
 
-    it.each([['articles'], ['common'], [undefined]])('reads anything else as one about an article (%s)', sectionId => {
+    it.each([['articles'], ['common']])('reads anything else as one about an article (%s)', sectionId => {
         expect(forumOwnerKind(sectionId)).toBe('articles');
     });
 });

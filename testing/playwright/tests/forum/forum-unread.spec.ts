@@ -10,7 +10,6 @@ import {
 import {
     createForumMessageDto,
     createForumTopicDto,
-    createForumTopicListItemDto,
     createForumTopicListResponse,
     createForumTopicPage,
     createForumTopicPageOf,
@@ -39,7 +38,7 @@ test.describe('Forum unread messages', () => {
         await mockForumTopicsApi(
             page,
             createForumTopicListResponse([
-                createForumTopicListItemDto({
+                createForumTopicDto({
                     id: TOPIC_ID,
                     title: TOPIC_TITLE,
                     unreadCount: UNREAD_COUNT,

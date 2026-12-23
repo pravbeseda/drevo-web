@@ -9,13 +9,13 @@ import { computed, signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { LoggerService, SidebarService } from '@drevo-web/core';
 import { MockLoggerService, mockLoggerProvider } from '@drevo-web/core/testing';
-import { ArticleVersion, ForumTopicListItem, ForumTopicListResponse, PageKind } from '@drevo-web/shared';
+import { ArticleVersion, ForumTopic, ForumTopicListResponse, PageKind } from '@drevo-web/shared';
 import { Spectator, createComponentFactory } from '@ngneat/spectator/jest';
 import { NEVER, of, throwError } from 'rxjs';
 
 const ARTICLE_ID = 123;
 
-function createItem(id: number): ForumTopicListItem {
+function createItem(id: number): ForumTopic {
     return {
         id,
         title: `Тема ${id}`,
@@ -24,16 +24,16 @@ function createItem(id: number): ForumTopicListItem {
         author: 'Иванов И.И.',
         lastAuthor: undefined,
         lastExcerpt: undefined,
-        lastAuthorLogin: undefined,
+        lastAuthorId: undefined,
         article: undefined,
-        section: undefined,
+        section: { id: 'common', name: 'Общие темы' },
         unreadCount: 0,
         firstUnreadId: undefined,
     };
 }
 
 function createPage(
-    items: readonly ForumTopicListItem[],
+    items: readonly ForumTopic[],
     overrides: Partial<ForumTopicListResponse> = {},
 ): ForumTopicListResponse {
     return { items, total: items.length, page: 1, pageSize: 20, totalPages: 1, ...overrides };

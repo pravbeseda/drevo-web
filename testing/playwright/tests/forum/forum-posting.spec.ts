@@ -12,13 +12,15 @@ import { getNotification } from '../../helpers/notification';
 import { mockArticleViewData } from '../../mocks/articles';
 import {
     createForumCreatedTopicDto,
+    createForumLastMessageDto,
     createForumMessageDto,
+    createForumMessageV1Dto,
     createForumPostedMessageDto,
     createForumTopicDto,
-    createForumTopicListItemDto,
     createForumTopicListResponse,
     createForumTopicPage,
 } from '../../mocks/forum';
+import { mockUsers } from '../../mocks/users';
 import { ArticlePage } from '../../pages/article.page';
 import { ForumNewTopicPage } from '../../pages/forum-new-topic.page';
 import { ForumTopicPage } from '../../pages/forum-topic.page';
@@ -37,10 +39,12 @@ const EDGE_TOLERANCE_PX = 1;
 const EXPANDED_SHARE = 0.4;
 const TOPIC = createForumTopicDto({ id: TOPIC_ID });
 const MESSAGES = [
-    createForumMessageDto({ author: { name: 'Петров П.П.', login: 'petrov' } }, 1),
-    createForumMessageDto({ author: { name: 'Сидоров С.С.', login: 'sidorov' } }, 2),
+    createForumMessageDto({ author: { id: 102, name: 'Петров П.П.' } }, 1),
+    createForumMessageDto({ author: { id: 103, name: 'Сидоров С.С.' } }, 2),
 ];
 const NEW_MESSAGE = createForumMessageDto({ html: '<p>Мой ответ</p>' }, NEW_MESSAGE_ID);
+/** The same message as the write that posted it answers, still in v1's shape. */
+const POSTED_MESSAGE = createForumMessageV1Dto({ id: NEW_MESSAGE_ID, html: '<p>Мой ответ</p>' });
 
 const TWO_PANES_ONLY = 'Only at desktop width does the list stay beside the topic';
 /** Antialiasing at the edge of the cut-out, per colour channel. */
@@ -55,7 +59,7 @@ function nextPost(page: Page, url: RegExp): Promise<unknown> {
 
 async function openTopic(page: Page): Promise<ForumTopicPage> {
     await mockForumSectionsApi(page);
-    await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicListItemDto({ id: TOPIC_ID })]));
+    await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicDto({ id: TOPIC_ID })]));
     await mockForumTopicApi(page, TOPIC_ID, createForumTopicPage(TOPIC, MESSAGES));
     const topic = new ForumTopicPage(page);
     await page.goto(`/forum/topic/${TOPIC_ID}`);
@@ -71,8 +75,8 @@ async function openTwoTopics(
     await mockForumTopicsApi(
         page,
         createForumTopicListResponse([
-            createForumTopicListItemDto({ id: TOPIC_ID, title: 'Первая тема' }),
-            createForumTopicListItemDto({ id: OTHER_TOPIC_ID, title: 'Вторая тема' }),
+            createForumTopicDto({ id: TOPIC_ID, title: 'Первая тема' }),
+            createForumTopicDto({ id: OTHER_TOPIC_ID, title: 'Вторая тема' }),
         ]),
     );
     await mockForumTopicApi(page, TOPIC_ID, createForumTopicPage(TOPIC, MESSAGES));
@@ -92,7 +96,7 @@ test.describe('Forum posting', () => {
         test('answers a message with the ↩ of its card and shows the answer at the end', async ({
             authenticatedPage: page,
         }) => {
-            await mockForumReplyApi(page, TOPIC_ID, createForumPostedMessageDto({ ...NEW_MESSAGE, parentId: 2 }));
+            await mockForumReplyApi(page, TOPIC_ID, createForumPostedMessageDto({ ...POSTED_MESSAGE, parentId: 2 }));
             const topic = await openTopic(page);
 
             await topic.answer(2);
@@ -112,7 +116,11 @@ test.describe('Forum posting', () => {
             isMobile,
         }) => {
             test.skip(isMobile, 'A phone has no Ctrl/⌘+Enter, and CodeMirror drops the modifier of Enter on Android');
-            await mockForumReplyApi(page, TOPIC_ID, createForumPostedMessageDto(NEW_MESSAGE));
+            await mockForumReplyApi(
+                page,
+                TOPIC_ID,
+                createForumPostedMessageDto({ ...POSTED_MESSAGE, parentId: TOPIC_ID }),
+            );
             const topic = await openTopic(page);
 
             await topic.write('Мой ответ');
@@ -121,10 +129,23 @@ test.describe('Forum posting', () => {
 
             expect(await sent).toEqual({ text: 'Мой ответ' });
             await expect(topic.message(NEW_MESSAGE_ID)).toBeVisible();
+            await expect(topic.replyTo).toHaveCount(0);
+        });
+
+        test('shows the answer as the reader’s own, not as somebody else’s', async ({ authenticatedPage: page }) => {
+            await mockForumReplyApi(page, TOPIC_ID, createForumPostedMessageDto(POSTED_MESSAGE));
+            const topic = await openTopic(page);
+
+            await topic.write('Мой ответ');
+            await topic.send.click();
+
+            await expect(topic.message(NEW_MESSAGE_ID)).toBeVisible();
+            await expect(topic.messageAuthor(2)).toHaveText('Сидоров С.С.');
+            await expect(topic.messageAuthor(NEW_MESSAGE_ID)).toHaveCount(0);
         });
 
         test('keeps what the reader wrote while the reply was on its way', async ({ authenticatedPage: page }) => {
-            await mockForumReplyApi(page, TOPIC_ID, createForumPostedMessageDto(NEW_MESSAGE));
+            await mockForumReplyApi(page, TOPIC_ID, createForumPostedMessageDto(POSTED_MESSAGE));
             let answer: () => void = () => undefined;
             const answered = new Promise<void>(resolve => (answer = resolve));
             await page.route(/\/api\/forum\/topics\/7\/messages$/, async route => {
@@ -149,7 +170,7 @@ test.describe('Forum posting', () => {
             isMobile,
         }) => {
             test.skip(isMobile, TWO_PANES_ONLY);
-            await mockForumReplyApi(page, OTHER_TOPIC_ID, createForumPostedMessageDto(NEW_MESSAGE));
+            await mockForumReplyApi(page, OTHER_TOPIC_ID, createForumPostedMessageDto(POSTED_MESSAGE));
             const { topic, topics } = await openTwoTopics(page);
             await topics.link('Вторая тема').click();
             await expect(page).toHaveURL(new RegExp(`/forum/topic/${OTHER_TOPIC_ID}$`));
@@ -157,12 +178,15 @@ test.describe('Forum posting', () => {
             await mockForumTopicsApi(
                 page,
                 createForumTopicListResponse([
-                    createForumTopicListItemDto({
+                    createForumTopicDto({
                         id: OTHER_TOPIC_ID,
                         title: 'Вторая тема',
-                        lastExcerpt: 'Мой ответ',
+                        lastMessage: createForumLastMessageDto({
+                            author: { id: mockUsers.authenticated.id, name: mockUsers.authenticated.name },
+                            excerpt: 'Мой ответ',
+                        }),
                     }),
-                    createForumTopicListItemDto({ id: TOPIC_ID, title: 'Первая тема' }),
+                    createForumTopicDto({ id: TOPIC_ID, title: 'Первая тема' }),
                 ]),
             );
 
@@ -170,7 +194,7 @@ test.describe('Forum posting', () => {
             await topic.send.click();
 
             await expect(topics.items.first()).toContainText('Вторая тема');
-            await expect(topics.excerpt('Вторая тема')).toHaveText('Мой ответ');
+            await expect(topics.excerpt('Вторая тема')).toHaveText('Вы: Мой ответ');
             await expect(topics.items).toHaveCount(2);
         });
 
@@ -260,7 +284,7 @@ test.describe('Forum posting', () => {
         test('announces a reply held for a moderator in a toast instead of showing it', async ({
             authenticatedPage: page,
         }) => {
-            await mockForumReplyApi(page, TOPIC_ID, createForumPostedMessageDto(NEW_MESSAGE, false));
+            await mockForumReplyApi(page, TOPIC_ID, createForumPostedMessageDto(POSTED_MESSAGE, false));
             const topic = await openTopic(page);
 
             await topic.write('Мой ответ');
@@ -377,8 +401,8 @@ test.describe('Forum posting', () => {
             authenticatedPage: page,
         }) => {
             await mockForumSectionsApi(page);
-            await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicListItemDto()]));
-            await mockForumCreateTopicApi(page, createForumCreatedTopicDto(NEW_TOPIC_ID, NEW_MESSAGE));
+            await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicDto()]));
+            await mockForumCreateTopicApi(page, createForumCreatedTopicDto(NEW_TOPIC_ID, POSTED_MESSAGE));
             await mockForumTopicApi(
                 page,
                 NEW_TOPIC_ID,
@@ -403,8 +427,8 @@ test.describe('Forum posting', () => {
 
         test('opens a topic moved to another section in that section’s list', async ({ authenticatedPage: page }) => {
             await mockForumSectionsApi(page);
-            await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicListItemDto()]));
-            await mockForumCreateTopicApi(page, createForumCreatedTopicDto(NEW_TOPIC_ID, NEW_MESSAGE));
+            await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicDto()]));
+            await mockForumCreateTopicApi(page, createForumCreatedTopicDto(NEW_TOPIC_ID, POSTED_MESSAGE));
             await mockForumTopicApi(
                 page,
                 NEW_TOPIC_ID,
@@ -426,7 +450,7 @@ test.describe('Forum posting', () => {
         test('fills the panel down to the bottom on a phone', async ({ authenticatedPage: page }) => {
             await page.setViewportSize({ width: 390, height: 844 });
             await mockForumSectionsApi(page);
-            await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicListItemDto()]));
+            await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicDto()]));
             const form = new ForumNewTopicPage(page);
             await page.goto('/forum/common/new');
             await form.waitForReady();
@@ -436,7 +460,7 @@ test.describe('Forum posting', () => {
 
         test('writes the text with no frame or lint column', async ({ authenticatedPage: page }) => {
             await mockForumSectionsApi(page);
-            await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicListItemDto()]));
+            await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicDto()]));
             const form = new ForumNewTopicPage(page);
             await page.goto('/forum/common/new');
             await form.waitForReady();
@@ -450,7 +474,7 @@ test.describe('Forum posting', () => {
         test('keeps the section picker inside its row on a narrow phone', async ({ authenticatedPage: page }) => {
             await page.setViewportSize({ width: 360, height: 780 });
             await mockForumSectionsApi(page);
-            await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicListItemDto()]));
+            await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicDto()]));
             const form = new ForumNewTopicPage(page);
             await page.goto('/forum/common/new');
             await form.waitForReady();
@@ -460,8 +484,8 @@ test.describe('Forum posting', () => {
 
         test('asks for the section among every section', async ({ authenticatedPage: page }) => {
             await mockForumSectionsApi(page);
-            await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicListItemDto()]));
-            await mockForumCreateTopicApi(page, createForumCreatedTopicDto(NEW_TOPIC_ID, NEW_MESSAGE, false));
+            await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicDto()]));
+            await mockForumCreateTopicApi(page, createForumCreatedTopicDto(NEW_TOPIC_ID, POSTED_MESSAGE, false));
             const form = new ForumNewTopicPage(page);
             await page.goto('/forum/new');
             await form.waitForReady();
@@ -477,7 +501,7 @@ test.describe('Forum posting', () => {
 
         test('shows a refusal under its field', async ({ authenticatedPage: page }) => {
             await mockForumSectionsApi(page);
-            await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicListItemDto()]));
+            await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicDto()]));
             await mockForumCreateTopicApi(page, { refused: { title: ['Заголовок слишком короткий'] } });
             const form = new ForumNewTopicPage(page);
             await page.goto('/forum/common/new');
@@ -491,8 +515,8 @@ test.describe('Forum posting', () => {
 
         test('binds a topic started from an article to that article', async ({ authenticatedPage: page }) => {
             await mockArticleShow(page, ARTICLE_ID, mockArticleViewData.single);
-            await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicListItemDto()]));
-            await mockForumCreateTopicApi(page, createForumCreatedTopicDto(NEW_TOPIC_ID, NEW_MESSAGE));
+            await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicDto()]));
+            await mockForumCreateTopicApi(page, createForumCreatedTopicDto(NEW_TOPIC_ID, POSTED_MESSAGE));
             await mockForumTopicApi(
                 page,
                 NEW_TOPIC_ID,

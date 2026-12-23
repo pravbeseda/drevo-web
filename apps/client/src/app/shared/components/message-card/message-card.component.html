@@ -16,7 +16,7 @@
             data-testid="message-author"
             [style.color]="authorColor()"
         >
-            @if (message().author.login) {
+            @if (message().author.id !== undefined) {
                 <app-user-link [name]="message().author.name" />
             } @else {
                 {{ message().author.name }}

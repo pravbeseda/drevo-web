@@ -2,7 +2,7 @@ import { messageExcerpt } from './message-excerpt';
 import { ForumMessage } from '@drevo-web/shared';
 
 function createMessage(html: string): ForumMessage {
-    return { id: 1, parentId: undefined, author: { name: 'А', login: undefined }, createdAt: undefined, html };
+    return { id: 1, parentId: undefined, author: { id: undefined, name: 'А' }, createdAt: undefined, html };
 }
 
 describe('messageExcerpt', () => {

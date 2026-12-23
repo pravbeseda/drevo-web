@@ -1,5 +1,5 @@
 import { expect, mockForumSectionsApi, mockForumTopicsApi, test } from '../../fixtures';
-import { createForumTopicListItemDto, createForumTopicListResponse } from '../../mocks/forum';
+import { createForumTopicDto, createForumTopicListResponse } from '../../mocks/forum';
 import { ForumTopicsPage } from '../../pages/forum-topics.page';
 import { Locator, Page } from '@playwright/test';
 
@@ -15,7 +15,7 @@ async function openLongList(page: Page): Promise<ForumTopicsPage> {
         page,
         createForumTopicListResponse(
             Array.from({ length: TOPIC_COUNT }, (_, index) =>
-                createForumTopicListItemDto({ id: index + 1, title: `Тема ${index + 1}` }),
+                createForumTopicDto({ id: index + 1, title: `Тема ${index + 1}` }),
             ),
         ),
     );

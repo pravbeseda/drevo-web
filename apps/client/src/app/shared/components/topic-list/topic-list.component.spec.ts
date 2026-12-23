@@ -6,7 +6,7 @@ import { TopicListLoadState } from '../../services/topic-list-pages/topic-list-p
 import { Component, signal } from '@angular/core';
 import { provideRouter, Router } from '@angular/router';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
-import { ForumReadState, ForumTopicListItem, User } from '@drevo-web/shared';
+import { ForumReadState, ForumTopic, User } from '@drevo-web/shared';
 import { createMockUser } from '@drevo-web/shared/testing';
 import { VirtualScrollerComponent } from '@drevo-web/ui/virtual-scroller';
 import { Spectator, createComponentFactory } from '@ngneat/spectator/jest';
@@ -14,7 +14,7 @@ import { of } from 'rxjs';
 
 jest.mock('overlayscrollbars', () => ({ OverlayScrollbars: jest.fn(() => ({ destroy: jest.fn() })) }));
 
-function createItem(overrides: Partial<ForumTopicListItem> = {}): ForumTopicListItem {
+function createItem(overrides: Partial<ForumTopic> = {}): ForumTopic {
     return {
         id: 7,
         title: 'Первая тема',
@@ -23,7 +23,7 @@ function createItem(overrides: Partial<ForumTopicListItem> = {}): ForumTopicList
         author: 'Петров Пётр Петрович',
         lastAuthor: undefined,
         lastExcerpt: undefined,
-        lastAuthorLogin: undefined,
+        lastAuthorId: undefined,
         article: { id: 15, title: 'Статья' },
         section: { id: 'articles', name: 'О статьях' },
         unreadCount: 0,
@@ -54,7 +54,7 @@ describe('TopicListComponent', () => {
 
     /** The viewport measures itself in one render and draws its first rows in the next. */
     const render = async (
-        items: readonly ForumTopicListItem[],
+        items: readonly ForumTopic[],
         props: {
             readonly relativeLinks?: boolean;
             readonly total?: number;
@@ -78,8 +78,8 @@ describe('TopicListComponent', () => {
         await settle();
     };
 
-    const scroller = (): VirtualScrollerComponent<ForumTopicListItem> | null =>
-        spectator.query<VirtualScrollerComponent<ForumTopicListItem>>(VirtualScrollerComponent);
+    const scroller = (): VirtualScrollerComponent<ForumTopic> | null =>
+        spectator.query<VirtualScrollerComponent<ForumTopic>>(VirtualScrollerComponent);
 
     it('renders one row per topic', async () => {
         await render([createItem(), createItem({ id: 8, title: 'Вторая тема' })]);
@@ -146,7 +146,7 @@ describe('TopicListComponent', () => {
     });
 
     describe('last message excerpt', () => {
-        const reader = createMockUser({ login: 'petrov' });
+        const reader = createMockUser({ id: 6 });
 
         it('shows the start of the last message in place of the context', async () => {
             await render([createItem({ lastExcerpt: 'Согласен, но в источнике иначе' })]);
@@ -163,7 +163,7 @@ describe('TopicListComponent', () => {
                     createItem({
                         lastExcerpt: 'Согласен',
                         lastAuthor: 'Иванов Иван Иванович',
-                        lastAuthorLogin: 'ivanov',
+                        lastAuthorId: 7,
                     }),
                 ],
                 {},
@@ -176,7 +176,7 @@ describe('TopicListComponent', () => {
 
         it('names the reader’s own last message «Вы»', async () => {
             await render(
-                [createItem({ lastExcerpt: 'Согласен', lastAuthor: 'Петров Пётр', lastAuthorLogin: 'petrov' })],
+                [createItem({ lastExcerpt: 'Согласен', lastAuthor: 'Петров Пётр', lastAuthorId: 6 })],
                 {},
                 reader,
             );
@@ -186,7 +186,7 @@ describe('TopicListComponent', () => {
         });
 
         it('names a guest by the name they signed with', async () => {
-            await render([createItem({ lastExcerpt: 'Согласен', lastAuthor: ' Гость ', lastAuthorLogin: undefined })]);
+            await render([createItem({ lastExcerpt: 'Согласен', lastAuthor: ' Гость ', lastAuthorId: undefined })]);
 
             expect(shownText('topic-excerpt')).toBe('Гость: Согласен');
         });
@@ -283,12 +283,6 @@ describe('TopicListComponent', () => {
             ]);
             expect(spectator.query('[data-testid="topic-link"]')?.getAttribute('href')).toBe('/forum/topic/42/52');
         });
-    });
-
-    it('keeps the context line when the row has nothing to put on it', async () => {
-        await render([createItem({ article: undefined, section: undefined, lastPostAt: undefined })]);
-
-        expect(spectator.query('[data-testid="topic-context"]')).toExist();
     });
 
     it('shows the last-post time short, with the full date for assistive technology', async () => {

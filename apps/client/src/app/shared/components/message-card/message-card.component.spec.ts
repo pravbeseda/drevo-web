@@ -13,7 +13,7 @@ function createMessage(overrides: Partial<ForumMessage> = {}): ForumMessage {
     return {
         id: 7,
         parentId: undefined,
-        author: { name: 'Иванов И.И.', login: 'ivanov' },
+        author: { id: 7, name: 'Иванов И.И.' },
         createdAt: new Date('2025-03-15T10:00:00Z'),
         html: '<p>Текст сообщения</p>',
         ...overrides,
@@ -49,7 +49,7 @@ describe('MessageCardComponent', () => {
     });
 
     it('offers the profile of an author with an account from the name', () => {
-        render(createMessage({ author: { name: 'Петров П.П.', login: 'petrov' } }));
+        render(createMessage({ author: { id: 6, name: 'Петров П.П.' } }));
 
         expect(spectator.query(UserLinkComponent, { parentSelector: '[data-testid="message-author"]' })?.name()).toBe(
             'Петров П.П.',
@@ -57,7 +57,7 @@ describe('MessageCardComponent', () => {
     });
 
     it('shows a guest author as plain text, since a guest has no profile', () => {
-        render(createMessage({ author: { name: 'Гость', login: undefined } }));
+        render(createMessage({ author: { id: undefined, name: 'Гость' } }));
 
         expect(spectator.query('[data-testid="message-author"]')).toHaveExactTrimmedText('Гость');
         expect(spectator.query(UserLinkComponent)).toBeNull();
@@ -95,7 +95,7 @@ describe('MessageCardComponent', () => {
 
     it('links a reply to the message it answers', () => {
         spectator = createComponent({
-            props: { message: createMessage({ id: 7, parentId: 3 }), topicPath: ['forum', 'topic', '42'], replyTo: 3 },
+            props: { message: createMessage({ id: 7, parentId: 3 }), topicPath: ['forum', 'topic', '42'] },
         });
 
         expect(spectator.query('[data-testid="message-reply-to"]')?.getAttribute('href')).toBe('/forum/topic/42/3');
@@ -104,14 +104,13 @@ describe('MessageCardComponent', () => {
     it('quotes the author and the text of the answered message when it is loaded', () => {
         const parent = createMessage({
             id: 3,
-            author: { name: 'Андрей Петров', login: 'andrey' },
+            author: { id: 11, name: 'Андрей Петров' },
             html: '<p>Есть и <a href="#">другая</a> датировка.</p><p>Упомянуть обе?</p>',
         });
         spectator = createComponent({
             props: {
                 message: createMessage({ id: 7, parentId: 3 }),
                 topicPath: ['forum', 'topic', '42'],
-                replyTo: 3,
                 parent,
             },
         });
@@ -127,8 +126,7 @@ describe('MessageCardComponent', () => {
             props: {
                 message: createMessage({ id: 7, parentId: 3 }),
                 topicPath: ['forum', 'topic', '42'],
-                replyTo: 3,
-                parent: createMessage({ id: 3, author: { name: 'Андрей Петров', login: 'andrey' } }),
+                parent: createMessage({ id: 3, author: { id: 11, name: 'Андрей Петров' } }),
             },
         });
 
@@ -136,12 +134,11 @@ describe('MessageCardComponent', () => {
     });
 
     it('draws the quote in the tone of the answered author', () => {
-        const parent = createMessage({ id: 3, author: { name: 'Андрей Петров', login: 'andrey' } });
+        const parent = createMessage({ id: 3, author: { id: 11, name: 'Андрей Петров' } });
         spectator = createComponent({
             props: {
                 message: createMessage({ id: 7, parentId: 3 }),
                 topicPath: ['forum', 'topic', '42'],
-                replyTo: 3,
                 parent,
             },
         });
@@ -153,7 +150,7 @@ describe('MessageCardComponent', () => {
 
     it('falls back to a plain reply label when the answered message is on a page not loaded yet', () => {
         spectator = createComponent({
-            props: { message: createMessage({ id: 7, parentId: 3 }), topicPath: ['forum', 'topic', '42'], replyTo: 3 },
+            props: { message: createMessage({ id: 7, parentId: 3 }), topicPath: ['forum', 'topic', '42'] },
         });
 
         expect(spectator.query('[data-testid="message-reply-to"]')).toHaveExactTrimmedText('в ответ на сообщение');
@@ -165,7 +162,6 @@ describe('MessageCardComponent', () => {
             props: {
                 message: createMessage({ id: 7, parentId: 3 }),
                 topicPath: ['articles', '15', 'forum', 'topic', '42'],
-                replyTo: 3,
             },
         });
 
@@ -175,7 +171,7 @@ describe('MessageCardComponent', () => {
     });
 
     it('offers no reply link on a message that answers no other one', () => {
-        render(createMessage({ id: 7, parentId: 42 }));
+        render(createMessage({ id: 7, parentId: undefined }));
 
         expect(spectator.query('[data-testid="message-reply-to"]')).toBeNull();
     });
@@ -199,7 +195,7 @@ describe('MessageCardComponent', () => {
     });
 
     it('colours the author in the tone of their avatar', () => {
-        render(createMessage({ author: { name: 'Петров П.П.', login: 'petrov' } }));
+        render(createMessage({ author: { id: 6, name: 'Петров П.П.' } }));
 
         expect(spectator.query<HTMLElement>('[data-testid="message-author"]')?.style.color).toBe(
             avatarNameColor('Петров П.П.'),

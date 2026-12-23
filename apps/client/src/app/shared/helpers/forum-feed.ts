@@ -5,11 +5,11 @@ import { ForumMessage, isSameDay } from '@drevo-web/shared';
 const SERIES_GAP_MS = 5 * 60 * 1000;
 
 /**
- * The login is the only thing that tells one person from another: display
- * names repeat, and a guest has none, so guests never share a series.
+ * The id is the only thing that tells one person from another: display names
+ * repeat, and a guest has no id, so guests never share a series.
  */
 function sameAuthor(a: ForumMessage, b: ForumMessage): boolean {
-    return a.author.login !== undefined && a.author.login === b.author.login;
+    return a.author.id !== undefined && a.author.id === b.author.id;
 }
 
 function sameSeries(previous: ForumMessage | undefined, current: ForumMessage | undefined): boolean {
@@ -27,23 +27,17 @@ function sameSeries(previous: ForumMessage | undefined, current: ForumMessage | 
  * author's series starts and ends, and which message a reply answers and can
  * quote.
  */
-export function buildForumFeed(
-    topicId: number,
-    messages: readonly ForumMessage[],
-    ownLogin: string | undefined,
-): readonly ForumFeedItem[] {
+export function buildForumFeed(messages: readonly ForumMessage[], ownId: number | undefined): readonly ForumFeedItem[] {
     const byId = new Map(messages.map(message => [message.id, message]));
 
     return messages.map((message, index) => {
         const previous = messages[index - 1];
         const next = messages[index + 1];
-        const replyTo = message.parentId === topicId ? undefined : message.parentId;
 
         return {
             message,
-            replyTo,
-            parent: replyTo === undefined ? undefined : byId.get(replyTo),
-            own: ownLogin !== undefined && message.author.login === ownLogin,
+            parent: message.parentId === undefined ? undefined : byId.get(message.parentId),
+            own: ownId !== undefined && message.author.id === ownId,
             seriesStart: !sameSeries(previous, message),
             seriesEnd: !sameSeries(message, next),
         };

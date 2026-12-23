@@ -4,7 +4,7 @@ import {
     mockForumTopicApi,
     mockForumTopicNotFound,
     mockForumTopicsApi,
-    mockForumTopicsUnknownPart,
+    mockForumTopicsUnknownSection,
     test,
 } from '../../fixtures';
 import { getNotification } from '../../helpers/notification';
@@ -12,7 +12,6 @@ import { getTooltip } from '../../helpers/tooltip';
 import {
     createForumMessageDto,
     createForumTopicDto,
-    createForumTopicListItemDto,
     createForumTopicListResponse,
     createForumTopicPage,
     mockForumSections,
@@ -44,7 +43,7 @@ async function openArticleTopic(page: Page, articleTitle: string): Promise<Forum
     await mockForumSectionsApi(page);
     await mockForumTopicsApi(
         page,
-        createForumTopicListResponse([createForumTopicListItemDto({ id: TOPIC_ID, title: TOPIC_TITLE })]),
+        createForumTopicListResponse([createForumTopicDto({ id: TOPIC_ID, title: TOPIC_TITLE })]),
     );
     await mockForumTopicApi(
         page,
@@ -53,8 +52,7 @@ async function openArticleTopic(page: Page, articleTitle: string): Promise<Forum
             createForumTopicDto({
                 id: TOPIC_ID,
                 title: TOPIC_TITLE,
-                part: 'articles',
-                partId: ARTICLE_ID,
+                section: { code: 'articles', name: 'Обсуждение статей' },
                 article: { id: ARTICLE_ID, title: articleTitle },
             }),
             [createForumMessageDto({ id: MESSAGE_ID })],
@@ -74,13 +72,13 @@ test.describe('Forum navigation', () => {
         await mockForumSectionsApi(page);
         await mockForumTopicsApi(
             page,
-            createForumTopicListResponse([createForumTopicListItemDto({ id: TOPIC_ID, title: TOPIC_TITLE })]),
+            createForumTopicListResponse([createForumTopicDto({ id: TOPIC_ID, title: TOPIC_TITLE })]),
         );
         await mockForumTopicApi(
             page,
             TOPIC_ID,
             createForumTopicPage(createForumTopicDto({ id: TOPIC_ID, title: TOPIC_TITLE }), [
-                createForumMessageDto({ id: MESSAGE_ID, author: { name: MESSAGE_AUTHOR } }),
+                createForumMessageDto({ id: MESSAGE_ID, author: { id: null, name: MESSAGE_AUTHOR } }),
             ]),
         );
 
@@ -95,10 +93,10 @@ test.describe('Forum navigation', () => {
         await expect(filter.current).toBeHidden();
         await expect(topics.title(TOPIC_TITLE)).toBeVisible();
 
-        await filter.pick(SECTION.id);
+        await filter.pick(SECTION.code);
         await topics.waitForReady();
 
-        await expect(page).toHaveURL(new RegExp(`/forum/${SECTION.id}$`));
+        await expect(page).toHaveURL(new RegExp(`/forum/${SECTION.code}$`));
         await expect(filter.current).toHaveText(SECTION.name);
 
         await topics.open(TOPIC_TITLE);
@@ -183,8 +181,8 @@ test.describe('Forum navigation', () => {
         await mockForumTopicsApi(
             page,
             createForumTopicListResponse([
-                createForumTopicListItemDto({ id: TOPIC_ID, title: TOPIC_TITLE }),
-                createForumTopicListItemDto({ id: newsTopicId, title: 'Трансляция' }),
+                createForumTopicDto({ id: TOPIC_ID, title: TOPIC_TITLE }),
+                createForumTopicDto({ id: newsTopicId, title: 'Трансляция' }),
             ]),
         );
         await mockForumTopicApi(
@@ -201,9 +199,8 @@ test.describe('Forum navigation', () => {
                 createForumTopicDto({
                     id: newsTopicId,
                     title: 'Трансляция',
-                    part: 'news',
-                    partId: 9,
-                    article: { id: 9, title: 'Престольный праздник' },
+                    section: { code: 'news', name: 'Обсуждение новостей' },
+                    news: { id: 9, title: 'Престольный праздник' },
                 }),
                 [createForumMessageDto({ id: MESSAGE_ID + 1 })],
             ),
@@ -229,12 +226,12 @@ test.describe('Forum navigation', () => {
         await mockForumTopicsApi(
             page,
             createForumTopicListResponse([
-                createForumTopicListItemDto({ id: 3, title: otherTitle }),
-                createForumTopicListItemDto({
+                createForumTopicDto({ id: 3, title: otherTitle }),
+                createForumTopicDto({
                     id: TOPIC_ID,
                     title: TOPIC_TITLE,
                     article: { id: 15, title: 'Сергий Радонежский' },
-                    section: { id: 'articles', name: 'Обсуждение статей' },
+                    section: { code: 'articles', name: 'Обсуждение статей' },
                 }),
             ]),
         );
@@ -265,7 +262,7 @@ test.describe('Forum navigation', () => {
         await mockForumSectionsApi(page);
         await mockForumTopicsApi(
             page,
-            createForumTopicListResponse([createForumTopicListItemDto({ id: TOPIC_ID, title: TOPIC_TITLE })]),
+            createForumTopicListResponse([createForumTopicDto({ id: TOPIC_ID, title: TOPIC_TITLE })]),
         );
         await mockForumTopicApi(
             page,
@@ -309,7 +306,7 @@ test.describe('Forum navigation', () => {
         await mockForumSectionsApi(page);
         await mockForumTopicsApi(
             page,
-            createForumTopicListResponse([createForumTopicListItemDto({ id: TOPIC_ID, title: TOPIC_TITLE })]),
+            createForumTopicListResponse([createForumTopicDto({ id: TOPIC_ID, title: TOPIC_TITLE })]),
         );
         await mockForumTopicApi(
             page,
@@ -321,7 +318,7 @@ test.describe('Forum navigation', () => {
         const layout = new LayoutPage(page);
         const topics = new ForumTopicsPage(page);
 
-        await page.goto(`/forum/${SECTION.id}/topic/${TOPIC_ID}`);
+        await page.goto(`/forum/${SECTION.code}/topic/${TOPIC_ID}`);
         await new ForumTopicPage(page).waitForReady();
 
         await expect(topics.items.first()).toBeHidden();
@@ -329,7 +326,7 @@ test.describe('Forum navigation', () => {
         await expect(layout.hamburgerButton).toBeVisible();
         await layout.backButton.click();
 
-        await expect(page).toHaveURL(new RegExp(`/forum/${SECTION.id}$`));
+        await expect(page).toHaveURL(new RegExp(`/forum/${SECTION.code}$`));
         await expect(topics.items.first()).toBeVisible();
         await expect(layout.backButton).toBeHidden();
     });
@@ -342,7 +339,7 @@ test.describe('Forum navigation', () => {
         await mockForumSectionsApi(page);
         await mockForumTopicsApi(
             page,
-            createForumTopicListResponse([createForumTopicListItemDto({ id: TOPIC_ID, title: TOPIC_TITLE })]),
+            createForumTopicListResponse([createForumTopicDto({ id: TOPIC_ID, title: TOPIC_TITLE })]),
         );
         await mockForumTopicApi(
             page,
@@ -364,7 +361,7 @@ test.describe('Forum navigation', () => {
         await mockForumSectionsApi(page);
         await mockForumTopicsApi(
             page,
-            createForumTopicListResponse([createForumTopicListItemDto({ id: TOPIC_ID, title: TOPIC_TITLE })]),
+            createForumTopicListResponse([createForumTopicDto({ id: TOPIC_ID, title: TOPIC_TITLE })]),
         );
         await mockForumTopicApi(
             page,
@@ -379,7 +376,7 @@ test.describe('Forum navigation', () => {
         // navigation from one bound to the address alone.
         let topicRequests = 0;
         page.on('request', request => {
-            if (new URL(request.url()).pathname.endsWith(`/api/forum/topics/${TOPIC_ID}`)) {
+            if (new URL(request.url()).pathname.endsWith(`/api/v2/forum/topics/${TOPIC_ID}`)) {
                 topicRequests += 1;
             }
         });
@@ -387,7 +384,7 @@ test.describe('Forum navigation', () => {
         const topics = new ForumTopicsPage(page);
         const topic = new ForumTopicPage(page);
 
-        await page.goto(`/forum/${SECTION.id}`);
+        await page.goto(`/forum/${SECTION.code}`);
         await topics.waitForReady();
         await topics.open(TOPIC_TITLE);
         await topic.waitForReady();
@@ -404,7 +401,7 @@ test.describe('Forum navigation', () => {
         await mockForumSectionsApi(page);
         await mockForumTopicNotFound(page, TOPIC_ID);
         // A route table that let `:part` match first would serve this list here instead.
-        await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicListItemDto()]));
+        await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicDto()]));
 
         await page.goto(`/forum/topic/${TOPIC_ID}`);
 
@@ -418,12 +415,13 @@ test.describe('Forum navigation', () => {
 
     test('answers an unknown section with the section not-found page', async ({ authenticatedPage: page }) => {
         await mockForumSectionsApi(page);
-        await mockForumTopicsUnknownPart(page);
+        await mockForumTopicsUnknownSection(page);
 
         await page.goto('/forum/nonexistent');
 
         const topics = new ForumTopicsPage(page);
         await expect(topics.notFound).toBeVisible();
+        await expect(getNotification(page, 'error')).toHaveCount(0);
         await expect(new ForumTopicPage(page).notFound).toBeHidden();
     });
 });

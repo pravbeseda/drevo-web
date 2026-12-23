@@ -91,6 +91,11 @@ export class ForumTopicPage extends BasePage {
         });
     }
 
+    /** The name over a message; the reader's own messages carry none. */
+    messageAuthor(id: number): Locator {
+        return this.message(id).getByTestId('message-author');
+    }
+
     /** When a message was posted, as the card words it. */
     messageDate(id: number): Locator {
         return this.message(id).getByTestId('message-date');

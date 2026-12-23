@@ -3,7 +3,7 @@ import { mergePage } from '../../helpers/merge-page';
 import { Injectable, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LoggerService } from '@drevo-web/core';
-import { ForumTopicListItem, ForumTopicListResponse } from '@drevo-web/shared';
+import { ForumTopic, ForumTopicListResponse } from '@drevo-web/shared';
 import { EMPTY, Observable, Subject, merge } from 'rxjs';
 import { catchError, switchMap, tap } from 'rxjs/operators';
 
@@ -30,7 +30,7 @@ export class TopicListPagesService {
     private readonly nextPageSubject = new Subject<void>();
     private readonly refreshSubject = new Subject<void>();
 
-    private readonly _items = signal<readonly ForumTopicListItem[]>([]);
+    private readonly _items = signal<readonly ForumTopic[]>([]);
     private readonly _total = signal(0);
     private readonly _loadState = signal<TopicListLoadState>('idle');
     private lastPage = 0;
@@ -95,7 +95,7 @@ export class TopicListPagesService {
     }
 
     /** The rows just loaded count every read reported before them. */
-    private forgetReadStates(items: readonly ForumTopicListItem[]): void {
+    private forgetReadStates(items: readonly ForumTopic[]): void {
         this.forumReadService.forget(items.map(item => item.id));
     }
 

@@ -68,7 +68,7 @@ export class TopicPageComponent {
         previous: signal<TopicFeedEdgeState>('idle'),
         next: signal<TopicFeedEdgeState>('idle'),
     };
-    private readonly ownLogin = toSignal(inject(AuthService).user$.pipe(map(user => user?.login)));
+    private readonly ownId = toSignal(inject(AuthService).user$.pipe(map(user => user?.id)));
     private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
     private readonly messagesElement = viewChild<ElementRef<HTMLElement>>('messages');
     private readonly unreadDivider = viewChild<ElementRef<HTMLElement>>('unreadDivider');
@@ -85,10 +85,7 @@ export class TopicPageComponent {
     readonly topicPath = this._topicPath.asReadonly();
     readonly previousState = this._loadState.previous.asReadonly();
     readonly nextState = this._loadState.next.asReadonly();
-    readonly feed = computed(() => {
-        const topic = this.topic();
-        return topic ? buildForumFeed(topic.id, this._messages(), this.ownLogin()) : [];
-    });
+    readonly feed = computed(() => buildForumFeed(this._messages(), this.ownId()));
 
     readonly topic = computed(() => {
         const result = this._resolveResult();

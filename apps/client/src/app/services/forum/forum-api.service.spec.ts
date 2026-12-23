@@ -6,9 +6,11 @@ import { SKIP_ERROR_FOR_STATUSES, SKIP_ERROR_NOTIFICATION } from '@drevo-web/cor
 import {
     ForumCreatedTopicDto,
     ForumMessageTopicDto,
+    ForumMessageV1Dto,
     ForumPostedMessageDto,
     ForumReadStateDto,
-    ForumSectionDto,
+    ForumSectionsResponseDto,
+    ForumTopicDto,
     ForumTopicListResponseDto,
     ForumTopicPageDto,
     ForumUnreadCountDto,
@@ -23,59 +25,61 @@ describe('ForumApiService', () => {
         providers: [provideHttpClient(), provideHttpClientTesting()],
     });
 
-    const sections: readonly ForumSectionDto[] = [
-        { id: 'common', name: 'Общий', description: 'Общие вопросы' },
-        { id: 'articles', name: 'Статьи', description: 'Обсуждение статей' },
-    ];
+    const sections: ForumSectionsResponseDto = {
+        items: [
+            { code: 'common', name: 'Общий', description: 'Общие вопросы' },
+            { code: 'articles', name: 'Статьи', description: 'Обсуждение статей' },
+        ],
+    };
+
+    const topic: ForumTopicDto = {
+        id: 42,
+        title: 'Тема',
+        section: { code: 'common', name: 'Общий' },
+        article: null,
+        news: null,
+        author: { id: 5, name: 'Иван Иванов' },
+        createdAt: '2026-01-02T00:04:05+00:00',
+        pinned: false,
+        replyCount: 3,
+        lastMessage: null,
+        unreadCount: 0,
+        firstUnreadId: null,
+    };
 
     const topicList: ForumTopicListResponseDto = {
-        items: [
-            {
-                id: 42,
-                title: 'Тема',
-                author: 'Иван Иванов',
-                createdAt: '2026-01-02T03:04:05+03:00',
-                repliesCount: 3,
-                lastPostId: 99,
-                lastPostAt: '2026-01-03T03:04:05+03:00',
-                pinned: false,
-                article: null,
-                section: { id: 'common', name: 'Общий' },
-                unreadCount: 0,
-            },
-        ],
+        items: [topic],
         total: 1,
         page: 1,
-        pageSize: 20,
+        pageSize: 30,
         totalPages: 1,
     };
 
     const topicPage: ForumTopicPageDto = {
-        topic: {
-            id: 42,
-            title: 'Тема',
-            part: 'common',
-            partId: 0,
-            article: null,
-            author: 'Иван Иванов',
-            createdAt: '2026-01-02T03:04:05+03:00',
-            repliesCount: 1,
-        },
+        topic,
         messages: {
             items: [
                 {
                     id: 99,
-                    parentId: 42,
-                    author: { name: 'Иван Иванов', login: 'ivan' },
-                    createdAt: '2026-01-03T03:04:05+03:00',
+                    parentId: null,
+                    author: { id: 5, name: 'Иван Иванов' },
+                    postedAt: '2026-01-03T00:04:05+00:00',
                     html: '<p>Текст</p>',
                 },
             ],
             total: 1,
             page: 1,
-            pageSize: 20,
+            pageSize: 30,
             totalPages: 1,
         },
+    };
+
+    const postedMessage: ForumMessageV1Dto = {
+        id: 100,
+        parentId: 42,
+        author: { name: 'Иван Иванов', login: 'ivan' },
+        createdAt: '2026-01-03T03:04:05+03:00',
+        html: '<p>Ответ</p>',
     };
 
     beforeEach(() => {
@@ -88,65 +92,68 @@ describe('ForumApiService', () => {
     });
 
     describe('getSections', () => {
-        it('should call GET /api/forum/sections and unwrap data', () => {
-            let result: readonly ForumSectionDto[] | undefined;
+        it('should GET /api/v2/forum/sections and return the body as is', () => {
+            let result: ForumSectionsResponseDto | undefined;
             spectator.service.getSections().subscribe(dto => (result = dto));
 
-            const req = httpController.expectOne('/api/forum/sections');
+            const req = httpController.expectOne('/api/v2/forum/sections');
             expect(req.request.method).toBe('GET');
             expect(req.request.withCredentials).toBe(true);
-            req.flush({ success: true, data: sections });
+            req.flush(sections);
 
             expect(result).toEqual(sections);
-        });
-
-        it('should fail when the envelope carries no data', () => {
-            let error: Error | undefined;
-            spectator.service.getSections().subscribe({ error: (err: unknown) => (error = err as Error) });
-
-            httpController.expectOne('/api/forum/sections').flush({ success: true });
-
-            expect(error?.message).toContain('Response data is undefined');
         });
     });
 
     describe('getTopics', () => {
-        it('should send part, partId and page when given', () => {
+        it('should send the section, the article and the page when given, and return the body as is', () => {
             let result: ForumTopicListResponseDto | undefined;
             spectator.service.getTopics('articles', 1234, 2).subscribe(dto => (result = dto));
 
-            const req = httpController.expectOne('/api/forum/topics?part=articles&partId=1234&page=2');
+            const req = httpController.expectOne('/api/v2/forum/topics?section=articles&articleId=1234&page=2');
             expect(req.request.method).toBe('GET');
             expect(req.request.withCredentials).toBe(true);
-            req.flush({ success: true, data: topicList });
+            req.flush(topicList);
 
             expect(result).toEqual(topicList);
+        });
+
+        it('should name the page of the news section a news item', () => {
+            spectator.service.getTopics('news', 9).subscribe();
+
+            httpController.expectOne('/api/v2/forum/topics?section=news&newsId=9').flush(topicList);
+        });
+
+        it('should keep the id of a section whose topics are about no page, rather than widen to the whole section', () => {
+            spectator.service.getTopics('common', 5).subscribe();
+
+            httpController.expectOne('/api/v2/forum/topics?section=common&articleId=5').flush(topicList);
         });
 
         it('should send no query at all when nothing is given', () => {
             spectator.service.getTopics().subscribe();
 
-            const req = httpController.expectOne('/api/forum/topics');
-            req.flush({ success: true, data: topicList });
+            httpController.expectOne('/api/v2/forum/topics').flush(topicList);
         });
 
-        it('should omit an empty part and a partId of zero rather than send them empty', () => {
-            spectator.service.getTopics('', 0, 3).subscribe();
+        it('should keep the 400 of an unknown section away from the error toast', () => {
+            spectator.service.getTopics('nope').subscribe({ error: () => undefined });
 
-            const req = httpController.expectOne('/api/forum/topics?page=3');
-            req.flush({ success: true, data: topicList });
+            const req = httpController.expectOne('/api/v2/forum/topics?section=nope');
+            expect(req.request.context.get(SKIP_ERROR_FOR_STATUSES)).toEqual([400]);
+            req.flush({ title: 'Bad Request', status: 400 }, { status: 400, statusText: 'Bad Request' });
         });
     });
 
     describe('getTopic', () => {
-        it('should call GET /api/forum/topics/<id> with page and anchor and unwrap data', () => {
+        it('should GET /api/v2/forum/topics/<id> with page and anchor and return the body as is', () => {
             let result: ForumTopicPageDto | undefined;
             spectator.service.getTopic(42, 2, 99).subscribe(dto => (result = dto));
 
-            const req = httpController.expectOne('/api/forum/topics/42?page=2&anchor=99');
+            const req = httpController.expectOne('/api/v2/forum/topics/42?page=2&anchor=99');
             expect(req.request.method).toBe('GET');
             expect(req.request.withCredentials).toBe(true);
-            req.flush({ success: true, data: topicPage });
+            req.flush(topicPage);
 
             expect(result).toEqual(topicPage);
         });
@@ -154,16 +161,15 @@ describe('ForumApiService', () => {
         it('should send no query at all when neither page nor anchor is given', () => {
             spectator.service.getTopic(42).subscribe();
 
-            const req = httpController.expectOne('/api/forum/topics/42');
-            req.flush({ success: true, data: topicPage });
+            httpController.expectOne('/api/v2/forum/topics/42').flush(topicPage);
         });
 
         it('should leave the error toast on unless the caller answers the failure itself', () => {
             spectator.service.getTopic(42).subscribe();
 
-            const req = httpController.expectOne('/api/forum/topics/42');
+            const req = httpController.expectOne('/api/v2/forum/topics/42');
             expect(req.request.context.get(SKIP_ERROR_FOR_STATUSES)).toEqual([]);
-            req.flush({ success: true, data: topicPage });
+            req.flush(topicPage);
         });
 
         it("should send the caller's context", () => {
@@ -171,28 +177,27 @@ describe('ForumApiService', () => {
 
             spectator.service.getTopic(42, undefined, undefined, context).subscribe();
 
-            const req = httpController.expectOne('/api/forum/topics/42');
+            const req = httpController.expectOne('/api/v2/forum/topics/42');
             expect(req.request.context).toBe(context);
-            req.flush({ success: true, data: topicPage });
+            req.flush(topicPage);
         });
 
         it('should send the anchor alone when there is no page', () => {
             spectator.service.getTopic(42, undefined, 99).subscribe();
 
-            const req = httpController.expectOne('/api/forum/topics/42?anchor=99');
-            req.flush({ success: true, data: topicPage });
+            httpController.expectOne('/api/v2/forum/topics/42?anchor=99').flush(topicPage);
         });
     });
 
     describe('getMessageTopic', () => {
-        it('should call GET /api/forum/messages/<id> and unwrap data', () => {
+        it('should GET /api/v2/forum/messages/<id> and return the body as is', () => {
             let result: ForumMessageTopicDto | undefined;
             spectator.service.getMessageTopic(99).subscribe(dto => (result = dto));
 
-            const req = httpController.expectOne('/api/forum/messages/99');
+            const req = httpController.expectOne('/api/v2/forum/messages/99');
             expect(req.request.method).toBe('GET');
             expect(req.request.withCredentials).toBe(true);
-            req.flush({ success: true, data: { topicId: 42 } });
+            req.flush({ topicId: 42 });
 
             expect(result).toEqual({ topicId: 42 });
         });
@@ -200,16 +205,16 @@ describe('ForumApiService', () => {
         it('should keep a 404 away from the error toast', () => {
             spectator.service.getMessageTopic(99).subscribe({ error: () => undefined });
 
-            const req = httpController.expectOne('/api/forum/messages/99');
+            const req = httpController.expectOne('/api/v2/forum/messages/99');
             expect(req.request.context.get(SKIP_ERROR_FOR_STATUSES)).toEqual([404]);
-            req.flush({ success: false }, { status: 404, statusText: 'Not Found' });
+            req.flush({ title: 'Not Found', status: 404 }, { status: 404, statusText: 'Not Found' });
         });
     });
 
     describe('createTopic', () => {
         const created: ForumCreatedTopicDto = {
             topicId: 43,
-            message: topicPage.messages.items[0],
+            message: postedMessage,
             approved: true,
         };
 
@@ -238,7 +243,7 @@ describe('ForumApiService', () => {
     });
 
     describe('reply', () => {
-        const posted: ForumPostedMessageDto = { message: topicPage.messages.items[0], approved: false };
+        const posted: ForumPostedMessageDto = { message: postedMessage, approved: false };
 
         it('should POST the text and the parent to /api/forum/topics/<id>/messages and unwrap data', () => {
             let result: ForumPostedMessageDto | undefined;
