@@ -39,8 +39,7 @@ function hasNewTitle({ pendingType, title, currentTitle }: PicturePending): bool
 }
 
 function hasNewSource({ source, currentSource }: PicturePending): boolean {
-    // A multipart form sends a line break as two characters.
-    return source !== undefined && source.replaceAll('\r\n', '\n') !== currentSource?.replaceAll('\r\n', '\n');
+    return source !== undefined && source !== currentSource;
 }
 
 function collapseBlanks(text: string): string {

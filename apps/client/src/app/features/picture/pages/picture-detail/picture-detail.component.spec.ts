@@ -474,6 +474,16 @@ describe('PictureDetailComponent', () => {
                 expect(spectator.component.isSubmitting()).toBe(false);
             });
 
+            it('should not ask again when the picture is gone', () => {
+                modalService.open.mockReturnValueOnce(of(mockEdit)).mockReturnValueOnce(of(undefined));
+                pictureService.updatePicture.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+
+                spectator.click('[data-testid="detail-title"]');
+
+                expect(notification.error).toHaveBeenCalledWith('Не удалось сохранить изменения');
+                expect(modalService.open).toHaveBeenCalledTimes(1);
+            });
+
             it('should not open a second dialog while a change is being saved', () => {
                 modalService.open.mockReturnValue(of(mockEdit));
                 pictureService.updatePicture.mockReturnValue(NEVER);
@@ -789,6 +799,20 @@ describe('PictureDetailComponent', () => {
                 expect(notification.error).toHaveBeenCalledWith(
                     'Иллюстрация используется в статьях и не может быть удалена',
                 );
+                expect(modalService.open).toHaveBeenCalledTimes(1);
+            });
+
+            it('should not ask again when the picture is gone', () => {
+                pictureService.getPictureArticles.mockReturnValue(of([]));
+                spectator.detectChanges();
+                modalService.open
+                    .mockReturnValueOnce(of('Повтор другой иллюстрации'))
+                    .mockReturnValueOnce(of(undefined));
+                pictureService.deletePicture.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+
+                spectator.component.deletePicture();
+
+                expect(notification.error).toHaveBeenCalledWith('Не удалось удалить иллюстрацию');
                 expect(modalService.open).toHaveBeenCalledTimes(1);
             });
 

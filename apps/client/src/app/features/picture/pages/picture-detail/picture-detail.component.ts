@@ -44,6 +44,10 @@ interface EditAction extends Pick<PictureEditDialogData, 'heading' | 'confirmLab
     readonly errorMessage: string;
 }
 
+function isNotFound(error: unknown): boolean {
+    return error instanceof HttpErrorResponse && error.status === 404;
+}
+
 @Component({
     selector: 'app-picture-detail',
     imports: [
@@ -92,8 +96,20 @@ export class PictureDetailComponent {
     protected readonly texts = computed(() => {
         const { title, source } = this.picture() ?? {};
         return [
-            { label: 'Описание', text: title, testId: 'detail-title', editLabel: 'Редактировать описание' },
-            { label: 'Источник', text: source, testId: 'detail-source', editLabel: 'Редактировать источник' },
+            {
+                label: 'Описание',
+                text: title,
+                testId: 'detail-title',
+                editLabel: 'Редактировать описание',
+                isVerbatim: false,
+            },
+            {
+                label: 'Источник',
+                text: source,
+                testId: 'detail-source',
+                editLabel: 'Редактировать источник',
+                isVerbatim: true,
+            },
         ].filter(({ text }) => text !== undefined);
     });
 
@@ -241,7 +257,7 @@ export class PictureDetailComponent {
             .subscribe();
     }
 
-    /** Asks for the texts and sends them; a failure gives the typed texts back in the same dialog. */
+    /** Asks for the texts and sends them; a failure gives them back in the same dialog, unless the picture is gone. */
     private requestEdit(
         pic: Picture,
         action: EditAction,
@@ -280,7 +296,7 @@ export class PictureDetailComponent {
                         catchError((error: unknown) => {
                             this.logger.error('Failed to edit picture', error);
                             this.notificationService.error(action.errorMessage);
-                            return this.requestEdit(pic, action, edit);
+                            return isNotFound(error) ? EMPTY : this.requestEdit(pic, action, edit);
                         }),
                     ),
                 ),
@@ -332,7 +348,9 @@ export class PictureDetailComponent {
                                 ? 'Иллюстрация используется в статьях и не может быть удалена'
                                 : 'Не удалось удалить иллюстрацию',
                         );
-                        return isUsed || reason === undefined ? EMPTY : this.requestDeletion(pic, reason);
+                        return isUsed || isNotFound(error) || reason === undefined
+                            ? EMPTY
+                            : this.requestDeletion(pic, reason);
                     }),
                 ),
             ),
@@ -489,7 +507,7 @@ export class PictureDetailComponent {
                     this.afterPendingResolved(pending, pendingAction);
                 },
                 error: (error: unknown) => {
-                    if (error instanceof HttpErrorResponse && error.status === 404) {
+                    if (isNotFound(error)) {
                         const notFoundMessage =
                             pendingAction === 'cancel'
                                 ? 'Решение по этому предложению уже принято'

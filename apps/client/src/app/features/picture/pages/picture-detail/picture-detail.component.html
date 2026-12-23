@@ -67,6 +67,8 @@
                     <div
                         class="detail__value"
                         [class.detail__value--editable]="canEdit()"
+                        [class.detail__value--verbatim]="item.isVerbatim"
+                        [textContent]="item.text"
                         [attr.tabindex]="canEdit() ? 0 : null"
                         [attr.role]="canEdit() ? 'button' : null"
                         [attr.aria-label]="canEdit() ? item.editLabel : null"
@@ -74,9 +76,7 @@
                         (keydown.enter)="editTexts()"
                         (keydown.space)="editTexts(); $event.preventDefault()"
                         [attr.data-testid]="item.testId"
-                    >
-                        {{ item.text }}
-                    </div>
+                    ></div>
                 </div>
             }
             <div class="detail__section">

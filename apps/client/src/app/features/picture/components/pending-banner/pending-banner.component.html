@@ -31,9 +31,8 @@
             <div
                 class="pending-banner__preview-text"
                 [attr.data-testid]="'pending-banner-' + item.key"
-            >
-                {{ item.text }}
-            </div>
+                [textContent]="item.text"
+            ></div>
         </div>
     }
 

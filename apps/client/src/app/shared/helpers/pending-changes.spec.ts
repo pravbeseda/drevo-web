@@ -54,16 +54,6 @@ describe('pendingLabel', () => {
         expect(pendingTexts(pending)).toEqual([{ key: 'new-source', label: 'Источник', text: 'Архив музея\nФонд 7' }]);
     });
 
-    it('should not take the line breaks of a multipart form for a new source', () => {
-        const pending = createPending({
-            title,
-            currentSource: 'Архив музея\nФонд 7',
-            source: 'Архив музея\r\nФонд 7',
-        });
-
-        expect(pendingLabel(pending)).toBe('Изменение описания');
-    });
-
     it('should fall back to the title when the request changes nothing any more', () => {
         expect(pendingLabel(createPending())).toBe('Изменение описания');
     });

@@ -62,6 +62,10 @@ $_available-height: calc(98vh - #{$header-height} - #{$_image-padding} * 2);
     font-style: italic;
 }
 
+.detail__value--verbatim {
+    white-space: pre-wrap; // compared with a proposed source, where a blank may be the only change
+}
+
 .detail__value--editable {
     cursor: pointer;
     border-radius: 4px;
