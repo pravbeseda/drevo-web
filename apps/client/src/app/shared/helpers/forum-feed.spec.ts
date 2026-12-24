@@ -8,7 +8,7 @@ const AUTHOR_IDS = new Map([
     ['Мария', 12],
 ]);
 
-function message(author: string, createdAt: Date | undefined, overrides: Partial<ForumMessage> = {}): ForumMessage {
+function message(author: string, createdAt: Date, overrides: Partial<ForumMessage> = {}): ForumMessage {
     return {
         id: nextId++,
         parentId: undefined,
@@ -105,15 +105,6 @@ describe('buildForumFeed', () => {
             );
 
             expect(feed.map(item => item.seriesStart && item.seriesEnd)).toEqual([true, true]);
-        });
-
-        it('leaves a message without a date on its own', () => {
-            const feed = buildForumFeed(
-                [message('Андрей', at(12, 10, 0)), message('Андрей', undefined), message('Андрей', at(12, 10, 1))],
-                undefined,
-            );
-
-            expect(feed.map(item => item.seriesStart && item.seriesEnd)).toEqual([true, true, true]);
         });
     });
 

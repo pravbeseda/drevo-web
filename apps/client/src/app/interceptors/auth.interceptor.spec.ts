@@ -302,6 +302,49 @@ describe('AuthInterceptor', () => {
         });
     });
 
+    describe('Writes to /api/v2/', () => {
+        const sentRequest = () => mockHandler.handle.mock.calls[0][0];
+
+        it.each([
+            ['POST', 'http://test-api/api/v2/forum/topics'],
+            ['PUT', '/api/v2/forum/topics/42/read'],
+        ] as const)('should send %s with X-Requested-With and no CSRF token', (method, url) => {
+            spectator.service.intercept(new HttpRequest(method, url, {}), mockHandler).subscribe();
+
+            expect(sentRequest().headers.has('X-Requested-With')).toBe(true);
+            expect(sentRequest().headers.has('X-CSRF-Token')).toBe(false);
+            expect(sentRequest().withCredentials).toBe(true);
+            expect(csrfService.getCsrfToken).not.toHaveBeenCalled();
+        });
+
+        it('should not wait for a login or a logout, which only change the CSRF token', () => {
+            authOperationInProgress$.next(true);
+
+            spectator.service.intercept(new HttpRequest('POST', '/api/v2/forum/topics', {}), mockHandler).subscribe();
+
+            expect(mockHandler.handle).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([
+            ['a read of v2', new HttpRequest('GET', '/api/v2/forum/topics')],
+            ['a write to v1', new HttpRequest('POST', '/api/articles', {})],
+            ['an address that only mentions v2', new HttpRequest('POST', '/api/articles?from=/api/v2/', {})],
+        ])('should not mark %s, which would cost it a CORS preflight or its token', (_case, request) => {
+            spectator.service.intercept(request, mockHandler).subscribe();
+
+            expect(sentRequest().headers.has('X-Requested-With')).toBe(false);
+        });
+
+        it('should send a reader whose session ended to the login form', () => {
+            authService.handleUnauthorized = jest.fn();
+            const request = new HttpRequest('POST', '/api/v2/forum/topics', {});
+
+            spectator.service.intercept(request, createErrorHandler(401)).subscribe({ error: () => undefined });
+
+            expect(authService.handleUnauthorized).toHaveBeenCalled();
+        });
+    });
+
     describe('Auth operation queuing', () => {
         it('should wait for auth operation to complete before sending state-changing request', done => {
             // Start with auth operation in progress

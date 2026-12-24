@@ -13,11 +13,11 @@ function sameAuthor(a: ForumMessage, b: ForumMessage): boolean {
 }
 
 function sameSeries(previous: ForumMessage | undefined, current: ForumMessage | undefined): boolean {
-    const from = previous?.createdAt;
-    const to = current?.createdAt;
-    if (!previous || !current || !from || !to) {
+    if (!previous || !current) {
         return false;
     }
+    const { createdAt: from } = previous;
+    const { createdAt: to } = current;
 
     return sameAuthor(previous, current) && to.getTime() - from.getTime() < SERIES_GAP_MS && isSameDay(from, to);
 }

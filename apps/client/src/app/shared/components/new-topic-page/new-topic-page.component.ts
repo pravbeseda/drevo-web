@@ -9,7 +9,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LoggerService, NotificationService } from '@drevo-web/core';
 import { EditorComponent } from '@drevo-web/editor';
-import { ForumCreatedTopic, ForumPostErrors, ForumPostOutcome, ForumSection } from '@drevo-web/shared';
+import { ForumPostErrors, ForumPostOutcome, ForumSection } from '@drevo-web/shared';
 import { ButtonToggleGroupComponent, ButtonToggleOption } from '@drevo-web/ui/button-toggle-group';
 import { InlineInputComponent } from '@drevo-web/ui/inline-input';
 import { EMPTY, Observable } from 'rxjs';
@@ -109,7 +109,7 @@ export class NewTopicPageComponent {
             });
     }
 
-    private applyOutcome(outcome: ForumPostOutcome<ForumCreatedTopic>, part: string): void {
+    private applyOutcome(outcome: ForumPostOutcome, part: string): void {
         if (outcome.status === 'rejected') {
             this._errors.set(outcome.errors);
             this.logger.warn('Topic refused', { part, errors: outcome.errors });

@@ -7,7 +7,7 @@ import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { NotificationService, SidebarService } from '@drevo-web/core';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { EditorComponent } from '@drevo-web/editor';
-import { ForumCreatedTopic, ForumPostOutcome, ForumSection } from '@drevo-web/shared';
+import { ForumPostOutcome, ForumSection } from '@drevo-web/shared';
 import { ButtonToggleGroupComponent } from '@drevo-web/ui/button-toggle-group';
 import { InlineInputComponent } from '@drevo-web/ui/inline-input';
 import { Spectator, createComponentFactory, mockProvider } from '@ngneat/spectator/jest';
@@ -18,7 +18,7 @@ const SECTIONS: readonly ForumSection[] = [
     { id: 'news', name: 'Новости', description: '' },
 ];
 
-function created(approved: boolean): Observable<ForumPostOutcome<ForumCreatedTopic>> {
+function created(approved: boolean): Observable<ForumPostOutcome> {
     return of({
         status: 'posted',
         result: {
@@ -28,7 +28,7 @@ function created(approved: boolean): Observable<ForumPostOutcome<ForumCreatedTop
                 id: 100,
                 parentId: undefined,
                 author: { id: 7, name: 'Иванов И.И.' },
-                createdAt: undefined,
+                createdAt: new Date('2025-03-15T10:00:00Z'),
                 html: '<p>Текст</p>',
             },
         },

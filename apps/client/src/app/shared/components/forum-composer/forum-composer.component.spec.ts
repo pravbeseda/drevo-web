@@ -6,7 +6,7 @@ import { TopicListPagesService } from '../../services/topic-list-pages/topic-lis
 import { NotificationService } from '@drevo-web/core';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { EditorComponent } from '@drevo-web/editor';
-import { ForumMessage, ForumPostedMessage, ForumPostOutcome } from '@drevo-web/shared';
+import { ForumMessage, ForumPostOutcome } from '@drevo-web/shared';
 import { Spectator, createComponentFactory, mockProvider } from '@ngneat/spectator/jest';
 import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
 
@@ -21,11 +21,8 @@ function createMessage(overrides: Partial<ForumMessage> = {}): ForumMessage {
     };
 }
 
-function posted(
-    approved: boolean,
-    message = createMessage({ id: 100 }),
-): Observable<ForumPostOutcome<ForumPostedMessage>> {
-    return of({ status: 'posted', result: { message, approved } });
+function posted(approved: boolean, message = createMessage({ id: 100 })): Observable<ForumPostOutcome> {
+    return of({ status: 'posted', result: { topicId: 42, message, approved } });
 }
 
 describe('ForumComposerComponent', () => {
@@ -464,7 +461,7 @@ describe('ForumComposerComponent', () => {
 
         it('keeps what the reader wrote while the message was on its way', async () => {
             await spectator.fixture.whenStable();
-            const outcome = new Subject<ForumPostOutcome<ForumPostedMessage>>();
+            const outcome = new Subject<ForumPostOutcome>();
             forumService.reply.mockReturnValue(outcome);
             const sent: ForumMessage[] = [];
             spectator.output<ForumMessage>('posted').subscribe(value => sent.push(value));
@@ -474,7 +471,7 @@ describe('ForumComposerComponent', () => {
             type('Ответ. P.S.');
 
             const message = createMessage({ id: 100 });
-            outcome.next({ status: 'posted', result: { message, approved: true } });
+            outcome.next({ status: 'posted', result: { topicId: 42, message, approved: true } });
             spectator.detectChanges();
 
             expect(sent).toEqual([message]);
@@ -485,7 +482,7 @@ describe('ForumComposerComponent', () => {
 
         it('tells about a refusal that comes after the reader moved on, leaving the next topic alone', async () => {
             await spectator.fixture.whenStable();
-            const outcome = new Subject<ForumPostOutcome<ForumPostedMessage>>();
+            const outcome = new Subject<ForumPostOutcome>();
             forumService.reply.mockReturnValue(outcome);
             type('Ответ');
             spectator.click(sendButton() as HTMLElement);
@@ -508,7 +505,7 @@ describe('ForumComposerComponent', () => {
         it('promises no draft for a refused reply when the draft could not be stored', async () => {
             await spectator.fixture.whenStable();
             drafts.save.mockResolvedValue(undefined);
-            const outcome = new Subject<ForumPostOutcome<ForumPostedMessage>>();
+            const outcome = new Subject<ForumPostOutcome>();
             forumService.reply.mockReturnValue(outcome);
             type('Ответ');
             spectator.click(sendButton() as HTMLElement);
@@ -528,7 +525,7 @@ describe('ForumComposerComponent', () => {
             await spectator.fixture.whenStable();
             await drafts.save(42, 'Старый черновик');
             drafts.save.mockResolvedValue(undefined);
-            const outcome = new Subject<ForumPostOutcome<ForumPostedMessage>>();
+            const outcome = new Subject<ForumPostOutcome>();
             forumService.reply.mockReturnValue(outcome);
             type('Ответ');
             spectator.click(sendButton() as HTMLElement);
@@ -546,7 +543,7 @@ describe('ForumComposerComponent', () => {
 
         it('leaves the next topic alone when a message posts after the reader moved on', async () => {
             await spectator.fixture.whenStable();
-            const outcome = new Subject<ForumPostOutcome<ForumPostedMessage>>();
+            const outcome = new Subject<ForumPostOutcome>();
             forumService.reply.mockReturnValue(outcome);
             const sent: ForumMessage[] = [];
             spectator.output<ForumMessage>('posted').subscribe(value => sent.push(value));
@@ -554,7 +551,10 @@ describe('ForumComposerComponent', () => {
             spectator.click(sendButton() as HTMLElement);
             await openTopic(43, 'Другой ответ');
 
-            outcome.next({ status: 'posted', result: { message: createMessage({ id: 100 }), approved: true } });
+            outcome.next({
+                status: 'posted',
+                result: { topicId: 42, message: createMessage({ id: 100 }), approved: true },
+            });
             spectator.detectChanges();
 
             expect(drafts.discardSent).toHaveBeenCalledWith(42, 'Ответ');

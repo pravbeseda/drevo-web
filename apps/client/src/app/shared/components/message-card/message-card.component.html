@@ -49,16 +49,14 @@
         </a>
     }
     <app-wiki-content [content]="message().html" />
-    @if (message().createdAt; as createdAt) {
-        <time
-            class="message-card__time"
-            data-testid="message-date"
-            [attr.datetime]="createdAt.toISOString()"
-            [uiTooltip]="createdAt | formatDate"
-        >
-            {{ createdAt | relativeTime: now() }}
-        </time>
-    }
+    <time
+        class="message-card__time"
+        data-testid="message-date"
+        [attr.datetime]="message().createdAt.toISOString()"
+        [uiTooltip]="message().createdAt | formatDate"
+    >
+        {{ message().createdAt | relativeTime: now() }}
+    </time>
 </div>
 <div class="message-card__actions">
     <ui-icon-button
