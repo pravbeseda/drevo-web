@@ -22,7 +22,7 @@ import {
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { LoggerService, NotificationService } from '@drevo-web/core';
 import { EditorComponent } from '@drevo-web/editor';
-import { ForumMessage, ForumPostedMessage, ForumPostOutcome } from '@drevo-web/shared';
+import { ForumMessage, ForumPostOutcome } from '@drevo-web/shared';
 import { IconComponent } from '@drevo-web/ui/icon';
 import { IconButtonComponent } from '@drevo-web/ui/icon-button';
 import { from } from 'rxjs';
@@ -185,7 +185,7 @@ export class ForumComposerComponent {
             });
     }
 
-    private applyOutcome(outcome: ForumPostOutcome<ForumPostedMessage>, topicId: number, sentText: string): void {
+    private applyOutcome(outcome: ForumPostOutcome, topicId: number, sentText: string): void {
         // The reader may have moved to another topic meanwhile: its field and feed are not this reply's.
         const stillHere = topicId === this.draftTopicId;
 

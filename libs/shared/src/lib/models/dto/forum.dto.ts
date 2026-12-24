@@ -86,9 +86,10 @@ export interface ForumTopicPageDto {
 }
 
 export interface ForumCreateTopicRequestDto {
-    readonly part: string;
-    /** The article or news item the topic hangs off; left out for a plain section topic. */
-    readonly partId?: number;
+    readonly section: string;
+    /** The article the topic is about; in the news section `newsId` names a news item instead. */
+    readonly articleId?: number;
+    readonly newsId?: number;
     readonly title: string;
     readonly text: string;
 }
@@ -99,28 +100,12 @@ export interface ForumReplyRequestDto {
     readonly parentId?: number;
 }
 
-/** A message as the writes, still on v1, answer with it. */
-export interface ForumMessageV1Dto {
-    readonly id: number;
-    /** `0` on the first message, the topic's id on an answer to the topic itself. */
-    readonly parentId: number;
-    readonly author: {
-        readonly name: string;
-        readonly login?: string;
-    };
-    readonly createdAt: string | null;
-    /** Server-rendered wiki HTML. */
-    readonly html: string;
-}
-
+/** What a new topic and a reply are answered with alike. */
 export interface ForumPostedMessageDto {
-    readonly message: ForumMessageV1Dto;
+    readonly topicId: number;
+    readonly message: ForumMessageDto;
     /** False while the post waits for a moderator. */
     readonly approved: boolean;
-}
-
-export interface ForumCreatedTopicDto extends ForumPostedMessageDto {
-    readonly topicId: number;
 }
 
 /** How many messages the reader has not read across the whole forum. */
@@ -131,8 +116,8 @@ export interface ForumUnreadCountDto {
 /** What is left unread in a topic after its read watermark moved. */
 export interface ForumReadStateDto {
     readonly unreadCount: number;
-    /** Absent when `unreadCount` is `0`. */
-    readonly firstUnreadId?: number;
+    /** Null when `unreadCount` is `0`. */
+    readonly firstUnreadId: number | null;
 }
 
 /** The topic a message belongs to — what the legacy `forum/<id>` address resolves through. */

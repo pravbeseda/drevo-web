@@ -1,11 +1,9 @@
 import { environment } from '../../../environments/environment';
-import { NEWS_SECTION_ID } from './forum-section-ids';
+import { pageIdField } from './forum-section-ids';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { SKIP_ERROR_FOR_STATUSES, SKIP_ERROR_NOTIFICATION } from '@drevo-web/core';
 import {
-    ApiResponse,
-    ForumCreatedTopicDto,
     ForumCreateTopicRequestDto,
     ForumMessageTopicDto,
     ForumPostedMessageDto,
@@ -15,27 +13,22 @@ import {
     ForumTopicListResponseDto,
     ForumTopicPageDto,
     ForumUnreadCountDto,
-    assertIsDefined,
 } from '@drevo-web/shared';
 import { Observable } from 'rxjs';
-import { map } from 'rxjs/operators';
 
 const UNKNOWN_SECTION_STATUS = 400;
-const VALIDATION_FAILURE_STATUS = 400;
+const REFUSED_STATUS = 422;
 const FORBIDDEN_STATUS = 403;
 const NOT_FOUND_STATUS = 404;
 
 /**
  * Low-level API service for forum-related HTTP requests.
  *
- * The reads go to the v2 API, which answers with the DTO itself; the writes are
- * still on v1 and unwrap its `ApiResponse` envelope.
- *
  * A parameter the caller leaves out is not sent at all: the backend refuses an
  * empty value. `size` is never sent — the server's own page size decides, and
  * the response carries it.
  *
- * A post the forum's rules refuse (400) or a restricted account may not make
+ * A post the forum's rules refuse (422) or a restricted account may not make
  * (403) is explained under the form, so the writes keep both statuses away
  * from the error toast.
  *
@@ -72,7 +65,7 @@ export class ForumApiService {
             params = params.set('section', part);
         }
         if (partId) {
-            params = params.set(part === NEWS_SECTION_ID ? 'newsId' : 'articleId', partId);
+            params = params.set(pageIdField(part), partId);
         }
         if (page) {
             params = params.set('page', page);
@@ -122,35 +115,22 @@ export class ForumApiService {
     /**
      * Start a topic with its first message.
      */
-    createTopic(request: ForumCreateTopicRequestDto): Observable<ForumCreatedTopicDto> {
-        return this.http
-            .post<ApiResponse<ForumCreatedTopicDto>>(`${this.apiUrl}/api/forum/topics`, request, {
-                withCredentials: true,
-                context: this.writeContext(),
-            })
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+    createTopic(request: ForumCreateTopicRequestDto): Observable<ForumPostedMessageDto> {
+        return this.http.post<ForumPostedMessageDto>(`${this.apiUrl}/api/v2/forum/topics`, request, {
+            withCredentials: true,
+            context: this.writeContext(),
+        });
     }
 
     /**
      * Reply in a topic, to one of its messages or to the topic itself.
      */
     reply(topicId: number, request: ForumReplyRequestDto): Observable<ForumPostedMessageDto> {
-        return this.http
-            .post<ApiResponse<ForumPostedMessageDto>>(`${this.apiUrl}/api/forum/topics/${topicId}/messages`, request, {
-                withCredentials: true,
-                context: this.writeContext(),
-            })
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+        return this.http.post<ForumPostedMessageDto>(
+            `${this.apiUrl}/api/v2/forum/topics/${topicId}/messages`,
+            request,
+            { withCredentials: true, context: this.writeContext() },
+        );
     }
 
     /**
@@ -159,21 +139,14 @@ export class ForumApiService {
      * the error toast.
      */
     markRead(topicId: number, lastMessageId: number): Observable<ForumReadStateDto> {
-        return this.http
-            .post<ApiResponse<ForumReadStateDto>>(
-                `${this.apiUrl}/api/forum/topics/${topicId}/read`,
-                { lastMessageId },
-                {
-                    withCredentials: true,
-                    context: new HttpContext().set(SKIP_ERROR_NOTIFICATION, true),
-                },
-            )
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+        return this.http.put<ForumReadStateDto>(
+            `${this.apiUrl}/api/v2/forum/topics/${topicId}/read`,
+            { lastMessageId },
+            {
+                withCredentials: true,
+                context: new HttpContext().set(SKIP_ERROR_NOTIFICATION, true),
+            },
+        );
     }
 
     /**
@@ -188,6 +161,6 @@ export class ForumApiService {
     }
 
     private writeContext(): HttpContext {
-        return new HttpContext().set(SKIP_ERROR_FOR_STATUSES, [VALIDATION_FAILURE_STATUS, FORBIDDEN_STATUS]);
+        return new HttpContext().set(SKIP_ERROR_FOR_STATUSES, [REFUSED_STATUS, FORBIDDEN_STATUS]);
     }
 }

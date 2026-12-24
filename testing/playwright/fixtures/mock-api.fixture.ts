@@ -32,7 +32,6 @@ import {
     CalendarYearDto,
     CreateArticleResponseDto,
     EditCheckResponseDto,
-    ForumCreatedTopicDto,
     ForumPostedMessageDto,
     ForumReadStateDto,
     ForumSectionDto,
@@ -597,11 +596,11 @@ export function waitForLinkedHerePage(page: Page, query: string, pageNumber: num
 }
 
 /** Answers with the RFC 9457 problem a `/api/v2/` failure carries. */
-function fulfillProblem(route: Route, status: number, title: string): Promise<void> {
+function fulfillProblem(route: Route, status: number, title: string, details: object = {}): Promise<void> {
     return route.fulfill({
         status,
         contentType: 'application/problem+json',
-        body: JSON.stringify({ type: 'about:blank', title, status }),
+        body: JSON.stringify({ type: 'about:blank', title, status, ...details }),
     });
 }
 
@@ -693,41 +692,42 @@ export async function mockForumTopicPagedApi(
 /** The field errors a refused forum post answers with, keyed by the request's field names. */
 export type ForumFieldErrors = Readonly<Record<string, readonly string[]>>;
 
-/** The 400 the backend answers a forum post its rules refuse with. */
-function forumPostRefusal(errors: ForumFieldErrors): object {
-    const first = Object.values(errors)[0]?.[0] ?? 'Validation failed';
-    return { success: false, error: first, errorCode: 'VALIDATION_ERROR', data: { errors } };
+/** Answers a forum post as the backend does: 201 with what was posted, 422 when its rules refuse it. */
+function fulfillForumPost(
+    route: Route,
+    reply: ForumPostedMessageDto | { readonly refused: ForumFieldErrors },
+): Promise<void> {
+    return 'refused' in reply
+        ? fulfillProblem(route, 422, 'The forum refused the post', {
+              type: 'https://drevo-info.ru/problems/forum-post-refused',
+              errors: reply.refused,
+          })
+        : route.fulfill({ status: 201, json: reply });
 }
 
-/** Mock POST /api/forum/topics */
+/** Mock POST /api/v2/forum/topics */
 export async function mockForumCreateTopicApi(
     page: Page,
-    reply: ForumCreatedTopicDto | { readonly refused: ForumFieldErrors },
+    reply: ForumPostedMessageDto | { readonly refused: ForumFieldErrors },
 ): Promise<void> {
-    await page.route(/\/api\/forum\/topics$/, route => {
-        if (route.request().method() !== 'POST') return route.fallback();
-        return 'refused' in reply
-            ? route.fulfill({ status: 400, json: forumPostRefusal(reply.refused) })
-            : route.fulfill({ json: apiSuccess(reply) });
-    });
+    await page.route(/\/api\/v2\/forum\/topics$/, route =>
+        route.request().method() === 'POST' ? fulfillForumPost(route, reply) : route.fallback(),
+    );
 }
 
-/** Mock POST /api/forum/topics/:id/messages */
+/** Mock POST /api/v2/forum/topics/:id/messages */
 export async function mockForumReplyApi(
     page: Page,
     topicId: number,
     reply: ForumPostedMessageDto | { readonly refused: ForumFieldErrors },
 ): Promise<void> {
-    await page.route(new RegExp(`/api/forum/topics/${topicId}/messages$`), route => {
-        if (route.request().method() !== 'POST') return route.fallback();
-        return 'refused' in reply
-            ? route.fulfill({ status: 400, json: forumPostRefusal(reply.refused) })
-            : route.fulfill({ json: apiSuccess(reply) });
-    });
+    await page.route(new RegExp(`/api/v2/forum/topics/${topicId}/messages$`), route =>
+        route.request().method() === 'POST' ? fulfillForumPost(route, reply) : route.fallback(),
+    );
 }
 
 /**
- * Mock POST /api/forum/topics/:id/read — answers every report with `reply`
+ * Mock PUT /api/v2/forum/topics/:id/read — answers every report with `reply`
  * and hands back the message ids reported, in order.
  */
 export async function mockForumMarkReadApi(
@@ -736,10 +736,10 @@ export async function mockForumMarkReadApi(
     reply: ForumReadStateDto,
 ): Promise<readonly number[]> {
     const reported: number[] = [];
-    await page.route(new RegExp(`/api/forum/topics/${topicId}/read$`), route => {
-        if (route.request().method() !== 'POST') return route.fallback();
+    await page.route(new RegExp(`/api/v2/forum/topics/${topicId}/read$`), route => {
+        if (route.request().method() !== 'PUT') return route.fallback();
         reported.push((route.request().postDataJSON() as { lastMessageId: number }).lastMessageId);
-        return route.fulfill({ json: apiSuccess(reply) });
+        return route.fulfill({ json: reply });
     });
     return reported;
 }

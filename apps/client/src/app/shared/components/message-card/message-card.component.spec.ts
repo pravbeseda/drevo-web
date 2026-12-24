@@ -87,12 +87,6 @@ describe('MessageCardComponent', () => {
         expect(date).toHaveAttribute('datetime', createdAt.toISOString());
     });
 
-    it('omits the date when the message carries none', () => {
-        render(createMessage({ createdAt: undefined }));
-
-        expect(spectator.query('[data-testid="message-date"]')).toBeNull();
-    });
-
     it('links a reply to the message it answers', () => {
         spectator = createComponent({
             props: { message: createMessage({ id: 7, parentId: 3 }), topicPath: ['forum', 'topic', '42'] },

@@ -4,9 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { SpectatorService, createServiceFactory } from '@ngneat/spectator/jest';
 import { SKIP_ERROR_FOR_STATUSES, SKIP_ERROR_NOTIFICATION } from '@drevo-web/core';
 import {
-    ForumCreatedTopicDto,
     ForumMessageTopicDto,
-    ForumMessageV1Dto,
     ForumPostedMessageDto,
     ForumReadStateDto,
     ForumSectionsResponseDto,
@@ -74,12 +72,16 @@ describe('ForumApiService', () => {
         },
     };
 
-    const postedMessage: ForumMessageV1Dto = {
-        id: 100,
-        parentId: 42,
-        author: { name: 'Иван Иванов', login: 'ivan' },
-        createdAt: '2026-01-03T03:04:05+03:00',
-        html: '<p>Ответ</p>',
+    const posted: ForumPostedMessageDto = {
+        topicId: 42,
+        message: {
+            id: 100,
+            parentId: 99,
+            author: { id: 5, name: 'Иван Иванов' },
+            postedAt: '2026-01-03T00:04:05+00:00',
+            html: '<p>Ответ</p>',
+        },
+        approved: false,
     };
 
     beforeEach(() => {
@@ -212,64 +214,55 @@ describe('ForumApiService', () => {
     });
 
     describe('createTopic', () => {
-        const created: ForumCreatedTopicDto = {
-            topicId: 43,
-            message: postedMessage,
-            approved: true,
-        };
+        it('should POST the request to /api/v2/forum/topics and return the body as is', () => {
+            let result: ForumPostedMessageDto | undefined;
+            const body = { section: 'articles', articleId: 7, title: 'Тема', text: 'Текст' };
+            spectator.service.createTopic(body).subscribe(dto => (result = dto));
 
-        it('should POST the request to /api/forum/topics and unwrap data', () => {
-            let result: ForumCreatedTopicDto | undefined;
-            spectator.service
-                .createTopic({ part: 'articles', partId: 7, title: 'Тема', text: 'Текст' })
-                .subscribe(dto => (result = dto));
-
-            const req = httpController.expectOne('/api/forum/topics');
+            const req = httpController.expectOne('/api/v2/forum/topics');
             expect(req.request.method).toBe('POST');
             expect(req.request.withCredentials).toBe(true);
-            expect(req.request.body).toEqual({ part: 'articles', partId: 7, title: 'Тема', text: 'Текст' });
-            req.flush({ success: true, data: created });
+            expect(req.request.body).toEqual(body);
+            req.flush(posted, { status: 201, statusText: 'Created' });
 
-            expect(result).toEqual(created);
+            expect(result).toEqual(posted);
         });
 
         it('should leave a refused post to the caller rather than to the error toast', () => {
-            spectator.service.createTopic({ part: 'common', title: 'Тема', text: 'Текст' }).subscribe();
+            spectator.service.createTopic({ section: 'common', title: 'Тема', text: 'Текст' }).subscribe();
 
-            const req = httpController.expectOne('/api/forum/topics');
-            expect(req.request.context.get(SKIP_ERROR_FOR_STATUSES)).toEqual([400, 403]);
-            req.flush({ success: true, data: created });
+            const req = httpController.expectOne('/api/v2/forum/topics');
+            expect(req.request.context.get(SKIP_ERROR_FOR_STATUSES)).toEqual([422, 403]);
+            req.flush(posted);
         });
     });
 
     describe('reply', () => {
-        const posted: ForumPostedMessageDto = { message: postedMessage, approved: false };
-
-        it('should POST the text and the parent to /api/forum/topics/<id>/messages and unwrap data', () => {
+        it('should POST the text and the parent to /api/v2/forum/topics/<id>/messages and return the body as is', () => {
             let result: ForumPostedMessageDto | undefined;
             spectator.service.reply(42, { text: 'Ответ', parentId: 99 }).subscribe(dto => (result = dto));
 
-            const req = httpController.expectOne('/api/forum/topics/42/messages');
+            const req = httpController.expectOne('/api/v2/forum/topics/42/messages');
             expect(req.request.method).toBe('POST');
             expect(req.request.withCredentials).toBe(true);
             expect(req.request.body).toEqual({ text: 'Ответ', parentId: 99 });
-            expect(req.request.context.get(SKIP_ERROR_FOR_STATUSES)).toEqual([400, 403]);
-            req.flush({ success: true, data: posted });
+            expect(req.request.context.get(SKIP_ERROR_FOR_STATUSES)).toEqual([422, 403]);
+            req.flush(posted, { status: 201, statusText: 'Created' });
 
             expect(result).toEqual(posted);
         });
     });
 
     describe('markRead', () => {
-        it('should POST the last read message to /api/forum/topics/<id>/read and unwrap data', () => {
+        it('should PUT the last read message to /api/v2/forum/topics/<id>/read and return the body as is', () => {
             let result: ForumReadStateDto | undefined;
             spectator.service.markRead(42, 99).subscribe(dto => (result = dto));
 
-            const req = httpController.expectOne('/api/forum/topics/42/read');
-            expect(req.request.method).toBe('POST');
+            const req = httpController.expectOne('/api/v2/forum/topics/42/read');
+            expect(req.request.method).toBe('PUT');
             expect(req.request.withCredentials).toBe(true);
             expect(req.request.body).toEqual({ lastMessageId: 99 });
-            req.flush({ success: true, data: { unreadCount: 1, firstUnreadId: 100 } });
+            req.flush({ unreadCount: 1, firstUnreadId: 100 });
 
             expect(result).toEqual({ unreadCount: 1, firstUnreadId: 100 });
         });
@@ -277,9 +270,9 @@ describe('ForumApiService', () => {
         it('should keep a failure of the background write away from the error toast', () => {
             spectator.service.markRead(42, 99).subscribe({ error: () => undefined });
 
-            const req = httpController.expectOne('/api/forum/topics/42/read');
+            const req = httpController.expectOne('/api/v2/forum/topics/42/read');
             expect(req.request.context.get(SKIP_ERROR_NOTIFICATION)).toBe(true);
-            req.flush({ success: false }, { status: 404, statusText: 'Not Found' });
+            req.flush({ title: 'Not Found', status: 404 }, { status: 404, statusText: 'Not Found' });
         });
     });
 

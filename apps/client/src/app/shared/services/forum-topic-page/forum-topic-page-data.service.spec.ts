@@ -92,7 +92,7 @@ describe('ForumTopicPageDataService', () => {
             id,
             parentId: undefined,
             author: { id: undefined, name: 'Автор' },
-            createdAt: undefined,
+            createdAt: new Date('2025-03-15T10:00:00Z'),
             html: '',
         });
         const pageOf = (ids: readonly number[], firstUnreadId: number, page: number): ForumTopicPage => ({

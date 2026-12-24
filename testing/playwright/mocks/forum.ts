@@ -1,9 +1,6 @@
-import { mockUsers } from './users';
 import {
-    ForumCreatedTopicDto,
     ForumLastMessageDto,
     ForumMessageDto,
-    ForumMessageV1Dto,
     ForumPostedMessageDto,
     ForumSectionDto,
     ForumTopicDto,
@@ -102,18 +99,6 @@ export function createForumMessageDto(overrides: Partial<ForumMessageDto> = {}, 
     };
 }
 
-/** A message as the writes, still on v1, answer with it: the author is the reader, named by login. */
-export function createForumMessageV1Dto(overrides: Partial<ForumMessageV1Dto> = {}): ForumMessageV1Dto {
-    return {
-        id: 1,
-        parentId: 0,
-        author: { name: mockUsers.authenticated.name, login: mockUsers.authenticated.login },
-        createdAt: '2025-03-15T10:00:00+03:00',
-        html: '<p>Сообщение 1</p>',
-        ...overrides,
-    };
-}
-
 /** One page holding every message it is given, so no load-more control appears. */
 export function createForumTopicPage(topic: ForumTopicDto, messages: readonly ForumMessageDto[]): ForumTopicPageDto {
     return {
@@ -147,16 +132,11 @@ export function createForumTopicPageOf(
     };
 }
 
-/** What the server answers a reply with: the message as it was stored, approved unless said otherwise. */
-export function createForumPostedMessageDto(message: ForumMessageV1Dto, approved = true): ForumPostedMessageDto {
-    return { message, approved };
-}
-
-/** What the server answers a new topic with. */
-export function createForumCreatedTopicDto(
+/** What the server answers a new topic and a reply with: the message as it was stored, approved unless said otherwise. */
+export function createForumPostedMessageDto(
     topicId: number,
-    message: ForumMessageV1Dto,
+    message: ForumMessageDto,
     approved = true,
-): ForumCreatedTopicDto {
+): ForumPostedMessageDto {
     return { topicId, message, approved };
 }

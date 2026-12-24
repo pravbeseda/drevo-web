@@ -1,13 +1,11 @@
-import { AuthService } from '../auth/auth.service';
 import { ForumApiService } from './forum-api.service';
+import { pageIdField } from './forum-section-ids';
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { readApiErrorBody } from '@drevo-web/core';
 import {
-    ForumCreatedTopic,
     ForumMessage,
     ForumMessageDto,
-    ForumMessageV1Dto,
     ForumNewTopic,
     ForumPostedMessage,
     ForumPostedMessageDto,
@@ -22,24 +20,23 @@ import {
     ForumTopicListResponseDto,
     ForumTopicPage,
     ForumTopicPageDto,
-    User,
     parseDate,
 } from '@drevo-web/shared';
 import { Observable, of, throwError } from 'rxjs';
-import { catchError, map, withLatestFrom } from 'rxjs/operators';
+import { catchError, map } from 'rxjs/operators';
 
 /** The status the forum answers a post its rules refuse with. */
-const REFUSED_STATUS = 400;
+const REFUSED_STATUS = 422;
 /**
  * The status of a post refused before the forum's rules — the toast stays
  * silent for it, so every cause gets a message under the form.
  */
 const FORBIDDEN_STATUS = 403;
-/** The code `requireRole` answers a `readonly` — banned — account with. */
-const RESTRICTED_ACCOUNT_CODE = 'FORBIDDEN';
+/** The problem type a `readonly` — banned — account is answered with. */
+const RESTRICTED_ACCOUNT_PROBLEM = 'https://drevo-info.ru/problems/account-restricted';
 const RESTRICTED_ACCOUNT_MESSAGE = 'Ваш аккаунт ограничен: писать на форуме нельзя.';
-/** Any other 403 — a CSRF token the interceptor's retry could not renew, say. */
-const FORBIDDEN_MESSAGE = 'Не удалось отправить. Обновите страницу и попробуйте снова.';
+/** A request the API turned down without a word for the reader: it and this version of the site disagree. */
+const NOT_SENT_MESSAGE = 'Не удалось отправить. Обновите страницу и попробуйте снова.';
 
 /**
  * Domain service for the forum.
@@ -50,7 +47,6 @@ const FORBIDDEN_MESSAGE = 'Не удалось отправить. Обнови�
 })
 export class ForumService {
     private readonly forumApiService = inject(ForumApiService);
-    private readonly authService = inject(AuthService);
 
     /**
      * Get the forum sections.
@@ -102,13 +98,13 @@ export class ForumService {
      * Start a topic. A post the forum refuses is an outcome the form shows,
      * not a failure; anything else still fails the stream.
      */
-    createTopic(topic: ForumNewTopic): Observable<ForumPostOutcome<ForumCreatedTopic>> {
-        const { partId, ...request } = topic;
+    createTopic({ part, partId, title, text }: ForumNewTopic): Observable<ForumPostOutcome> {
+        const request = { section: part, title, text };
 
-        return this.forumApiService.createTopic(partId === undefined ? request : { ...request, partId }).pipe(
-            withLatestFrom(this.authService.user$),
-            map(([dto, reader]) => this.posted({ ...this.mapPosted(dto, dto.topicId, reader), topicId: dto.topicId })),
-            catchError((error: unknown) => this.refused<ForumCreatedTopic>(error)),
+        return this.outcome(
+            this.forumApiService.createTopic(
+                partId === undefined ? request : { ...request, [pageIdField(part)]: partId },
+            ),
         );
     }
 
@@ -116,29 +112,26 @@ export class ForumService {
      * Reply to a message of the topic, or to the topic itself when `parentId`
      * is absent. Refusals are outcomes, as in `createTopic`.
      */
-    reply(
-        topicId: number,
-        text: string,
-        parentId: number | undefined,
-    ): Observable<ForumPostOutcome<ForumPostedMessage>> {
-        return this.forumApiService.reply(topicId, parentId === undefined ? { text } : { text, parentId }).pipe(
-            withLatestFrom(this.authService.user$),
-            map(([dto, reader]) => this.posted(this.mapPosted(dto, topicId, reader))),
-            catchError((error: unknown) => this.refused<ForumPostedMessage>(error)),
+    reply(topicId: number, text: string, parentId: number | undefined): Observable<ForumPostOutcome> {
+        return this.outcome(
+            this.forumApiService.reply(topicId, parentId === undefined ? { text } : { text, parentId }),
         );
     }
 
-    private posted<T>(result: T): ForumPostOutcome<T> {
-        return { status: 'posted', result };
+    private outcome(posted$: Observable<ForumPostedMessageDto>): Observable<ForumPostOutcome> {
+        return posted$.pipe(
+            map((dto): ForumPostOutcome => ({ status: 'posted', result: this.mapPosted(dto) })),
+            catchError((error: unknown) => this.refused(error)),
+        );
     }
 
-    private refused<T>(error: unknown): Observable<ForumPostOutcome<T>> {
+    private refused(error: unknown): Observable<ForumPostOutcome> {
         if (!(error instanceof HttpErrorResponse)) {
             return throwError(() => error);
         }
         if (error.status === FORBIDDEN_STATUS) {
-            const restricted = readApiErrorBody(error)?.errorCode === RESTRICTED_ACCOUNT_CODE;
-            const other = restricted ? RESTRICTED_ACCOUNT_MESSAGE : FORBIDDEN_MESSAGE;
+            const restricted = readApiErrorBody(error)?.type === RESTRICTED_ACCOUNT_PROBLEM;
+            const other = restricted ? RESTRICTED_ACCOUNT_MESSAGE : NOT_SENT_MESSAGE;
             return of({ status: 'rejected', errors: { title: undefined, text: undefined, other } });
         }
         if (error.status !== REFUSED_STATUS) {
@@ -149,22 +142,22 @@ export class ForumService {
     }
 
     /**
-     * `data.errors` is keyed by the request's field names, a list of messages
-     * each; a refusal without it — an unknown section, a malformed body — is
-     * explained by its message alone.
+     * `errors` is keyed by the request's field names, a list of messages each;
+     * a refusal without it is a body outside the contract.
      */
     private mapPostErrors(response: HttpErrorResponse): ForumPostErrors {
-        const fieldErrors = this.readFieldErrors(response.error);
-        const { title, text, ...others } = fieldErrors;
-        const otherField = Object.values(others).find(message => message !== undefined);
-        const hasFieldErrors = Object.keys(fieldErrors).length > 0;
+        const { title, text, ...others } = this.readFieldErrors(response.error);
+        const other = Object.values(others).find(message => message !== undefined);
 
-        return { title, text, other: hasFieldErrors ? otherField : readApiErrorBody(response)?.error };
+        return {
+            title,
+            text,
+            other: other ?? (title === undefined && text === undefined ? NOT_SENT_MESSAGE : undefined),
+        };
     }
 
     private readFieldErrors(body: unknown): Readonly<Record<string, string | undefined>> {
-        const data: unknown = typeof body === 'object' && body && 'data' in body ? body.data : undefined;
-        const errors: unknown = typeof data === 'object' && data && 'errors' in data ? data.errors : undefined;
+        const errors: unknown = typeof body === 'object' && body && 'errors' in body ? body.errors : undefined;
         if (typeof errors !== 'object' || !errors) {
             return {};
         }
@@ -177,24 +170,8 @@ export class ForumService {
         );
     }
 
-    private mapPosted(dto: ForumPostedMessageDto, topicId: number, reader: User | undefined): ForumPostedMessage {
-        return { message: this.mapPostedMessage(dto.message, topicId, reader), approved: dto.approved };
-    }
-
-    /**
-     * v1 names the author by login, so the reader's id goes only to a message of
-     * theirs: another tab may have changed the account while the post was on its way.
-     */
-    private mapPostedMessage(dto: ForumMessageV1Dto, topicId: number, reader: User | undefined): ForumMessage {
-        const answersNoMessage = dto.parentId === 0 || dto.parentId === topicId;
-
-        return {
-            id: dto.id,
-            parentId: answersNoMessage ? undefined : dto.parentId,
-            author: { id: dto.author.login === reader?.login ? reader?.id : undefined, name: dto.author.name },
-            createdAt: dto.createdAt ? parseDate(dto.createdAt) : undefined,
-            html: dto.html,
-        };
+    private mapPosted({ topicId, message, approved }: ForumPostedMessageDto): ForumPostedMessage {
+        return { topicId, message: this.mapMessage(message), approved };
     }
 
     private mapTopicListResponse(response: ForumTopicListResponseDto): ForumTopicListResponse {
@@ -227,7 +204,7 @@ export class ForumService {
     }
 
     private mapReadState(dto: ForumReadStateDto): ForumReadState {
-        return { unreadCount: dto.unreadCount, firstUnreadId: dto.firstUnreadId };
+        return { unreadCount: dto.unreadCount, firstUnreadId: dto.firstUnreadId ?? undefined };
     }
 
     private mapTopicPage(dto: ForumTopicPageDto): ForumTopicPage {

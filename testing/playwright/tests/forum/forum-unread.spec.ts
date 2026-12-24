@@ -51,7 +51,7 @@ test.describe('Forum unread messages', () => {
             TOPIC_ID,
             createForumTopicPage(createForumTopicDto({ id: TOPIC_ID, firstUnreadId: FIRST_UNREAD_ID }), MESSAGES),
         );
-        reported = await mockForumMarkReadApi(page, TOPIC_ID, { unreadCount: 0 });
+        reported = await mockForumMarkReadApi(page, TOPIC_ID, { unreadCount: 0, firstUnreadId: null });
     });
 
     test('counts them on the row, which opens the topic on the first of them', async ({ authenticatedPage: page }) => {

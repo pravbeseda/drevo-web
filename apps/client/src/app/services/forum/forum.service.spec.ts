@@ -1,13 +1,9 @@
 import { ForumApiService } from './forum-api.service';
 import { ForumService } from './forum.service';
-import { AuthService } from '../auth/auth.service';
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { SpectatorService, createServiceFactory } from '@ngneat/spectator/jest';
 import {
-    ForumCreatedTopic,
     ForumMessageDto,
-    ForumMessageV1Dto,
-    ForumPostedMessage,
     ForumPostedMessageDto,
     ForumPostOutcome,
     ForumSectionsResponseDto,
@@ -15,26 +11,19 @@ import {
     ForumTopicDto,
     ForumTopicListResponseDto,
     ForumTopicPageDto,
-    User,
 } from '@drevo-web/shared';
-import { createMockUser } from '@drevo-web/shared/testing';
-import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
-
-const READER_ID = 5;
+import { of, throwError } from 'rxjs';
 
 describe('ForumService', () => {
     let spectator: SpectatorService<ForumService>;
     let forumApiService: jest.Mocked<ForumApiService>;
-    let user: BehaviorSubject<User | undefined>;
 
     const createService = createServiceFactory({
         service: ForumService,
         mocks: [ForumApiService],
-        providers: [{ provide: AuthService, useFactory: () => ({ user$: user.asObservable() }) }],
     });
 
     beforeEach(() => {
-        user = new BehaviorSubject<User | undefined>(createMockUser({ id: READER_ID, login: 'ivan' }));
         spectator = createService();
         forumApiService = spectator.inject(ForumApiService);
     });
@@ -283,7 +272,7 @@ describe('ForumService', () => {
         });
 
         it('should map a topic with nothing left unread', done => {
-            forumApiService.markRead.mockReturnValue(of({ unreadCount: 0 }));
+            forumApiService.markRead.mockReturnValue(of({ unreadCount: 0, firstUnreadId: null }));
 
             spectator.service.markRead(42, 101).subscribe(state => {
                 expect(state).toStrictEqual({ unreadCount: 0, firstUnreadId: undefined });
@@ -304,207 +293,156 @@ describe('ForumService', () => {
     });
 
     describe('posting', () => {
-        const postedDto: ForumMessageV1Dto = {
-            id: 100,
-            parentId: 99,
-            author: { name: 'Иван Иванов', login: 'ivan' },
-            createdAt: '2026-01-03T03:04:05+03:00',
-            html: '<p>Ответ</p>',
+        const postedDto: ForumPostedMessageDto = {
+            topicId: 42,
+            message: {
+                id: 100,
+                parentId: 99,
+                author: { id: 5, name: 'Иван Иванов' },
+                postedAt: '2026-01-03T00:04:05+00:00',
+                html: '<p>Ответ</p>',
+            },
+            approved: true,
         };
+        const NOT_SENT = 'Не удалось отправить. Обновите страницу и попробуйте снова.';
 
-        function validationFailure(body: unknown): HttpErrorResponse {
-            return new HttpErrorResponse({ status: 400, error: body });
+        function refusal(errors: Readonly<Record<string, readonly string[]>>): HttpErrorResponse {
+            return new HttpErrorResponse({
+                status: 422,
+                error: {
+                    type: 'https://drevo-info.ru/problems/forum-post-refused',
+                    title: 'The forum refused the post',
+                    status: 422,
+                    errors,
+                },
+            });
         }
 
-        it('should start a topic, leaving out a partId there is none of, and map what was posted', () => {
-            forumApiService.createTopic.mockReturnValue(of({ topicId: 43, message: postedDto, approved: true }));
-            let outcome: ForumPostOutcome<ForumCreatedTopic> | undefined;
+        function replyOutcome(): ForumPostOutcome | undefined {
+            let outcome: ForumPostOutcome | undefined;
+            spectator.service.reply(42, 'Ответ', 99).subscribe(result => (outcome = result));
+            return outcome;
+        }
+
+        it.each([
+            ['no page', 'common', undefined, {}],
+            ['an article', 'articles', 15, { articleId: 15 }],
+            ['a news item', 'news', 16, { newsId: 16 }],
+        ])('should start a topic about %s', (_case, part, partId, page) => {
+            forumApiService.createTopic.mockReturnValue(of(postedDto));
+
+            spectator.service.createTopic({ part, partId, title: 'Тема', text: 'Текст' }).subscribe();
+
+            expect(forumApiService.createTopic).toHaveBeenCalledWith({
+                section: part,
+                title: 'Тема',
+                text: 'Текст',
+                ...page,
+            });
+        });
+
+        it('should map a topic that was started', () => {
+            const message = { ...postedDto.message, parentId: null };
+            forumApiService.createTopic.mockReturnValue(of({ topicId: 43, message, approved: false }));
+            let outcome: ForumPostOutcome | undefined;
 
             spectator.service
                 .createTopic({ part: 'common', partId: undefined, title: 'Тема', text: 'Текст' })
                 .subscribe(result => (outcome = result));
 
-            expect(forumApiService.createTopic).toHaveBeenCalledWith({ part: 'common', title: 'Тема', text: 'Текст' });
             expect(outcome).toEqual({
                 status: 'posted',
                 result: {
                     topicId: 43,
-                    approved: true,
+                    approved: false,
                     message: {
                         id: 100,
-                        parentId: 99,
-                        author: { id: READER_ID, name: 'Иван Иванов' },
-                        createdAt: new Date('2026-01-03T03:04:05+03:00'),
+                        parentId: undefined,
+                        author: { id: 5, name: 'Иван Иванов' },
+                        createdAt: new Date('2026-01-03T00:04:05Z'),
                         html: '<p>Ответ</p>',
                     },
                 },
             });
         });
 
-        it('should send the partId of a topic bound to an article', () => {
-            forumApiService.createTopic.mockReturnValue(of({ topicId: 43, message: postedDto, approved: false }));
-
-            spectator.service.createTopic({ part: 'articles', partId: 15, title: 'Тема', text: 'Текст' }).subscribe();
-
-            expect(forumApiService.createTopic).toHaveBeenCalledWith({
-                part: 'articles',
-                partId: 15,
-                title: 'Тема',
-                text: 'Текст',
-            });
-        });
-
         it('should reply to a message and map what was posted', () => {
-            forumApiService.reply.mockReturnValue(of({ message: postedDto, approved: false }));
-            let outcome: ForumPostOutcome<ForumPostedMessage> | undefined;
+            forumApiService.reply.mockReturnValue(of(postedDto));
 
-            spectator.service.reply(42, 'Ответ', 99).subscribe(result => (outcome = result));
+            const outcome = replyOutcome();
 
             expect(forumApiService.reply).toHaveBeenCalledWith(42, { text: 'Ответ', parentId: 99 });
-            expect(outcome).toEqual(expect.objectContaining({ status: 'posted' }));
-            expect(outcome?.status === 'posted' && outcome.result.approved).toBe(false);
-        });
-
-        it('should give what was posted the id of the reader, whom the answer names by login alone', () => {
-            forumApiService.reply.mockReturnValue(of({ message: postedDto, approved: true }));
-            let outcome: ForumPostOutcome<ForumPostedMessage> | undefined;
-
-            spectator.service.reply(42, 'Ответ', 99).subscribe(result => (outcome = result));
-
-            expect(outcome?.status === 'posted' && outcome.result.message.author).toEqual({
-                id: READER_ID,
-                name: 'Иван Иванов',
-            });
-        });
-
-        it('should not take what was posted for the message of an account signed in since', () => {
-            const answer = new Subject<ForumPostedMessageDto>();
-            forumApiService.reply.mockReturnValue(answer);
-            let outcome: ForumPostOutcome<ForumPostedMessage> | undefined;
-            spectator.service.reply(42, 'Ответ', 99).subscribe(result => (outcome = result));
-
-            user.next(createMockUser({ id: 6, login: 'petrov' }));
-            answer.next({ message: postedDto, approved: true });
-
-            expect(outcome?.status === 'posted' && outcome.result.message.author).toEqual({
-                id: undefined,
-                name: 'Иван Иванов',
-            });
-        });
-
-        it("should map the topic's id, v1's word for a reply to the topic itself, to undefined", () => {
-            forumApiService.reply.mockReturnValue(of({ message: { ...postedDto, parentId: 42 }, approved: true }));
-            let outcome: ForumPostOutcome<ForumPostedMessage> | undefined;
-
-            spectator.service.reply(42, 'Ответ', undefined).subscribe(result => (outcome = result));
-
-            expect(outcome?.status === 'posted' && outcome.result.message).toEqual(
-                expect.objectContaining({ id: 100, parentId: undefined }),
-            );
-        });
-
-        it('should map the wire zero of the first message and its missing date to undefined', () => {
-            const message = { ...postedDto, parentId: 0, createdAt: null };
-            forumApiService.createTopic.mockReturnValue(of({ topicId: 43, message, approved: true }));
-            let outcome: ForumPostOutcome<ForumCreatedTopic> | undefined;
-
-            spectator.service
-                .createTopic({ part: 'common', partId: undefined, title: 'Тема', text: 'Текст' })
-                .subscribe(result => (outcome = result));
-
-            expect(outcome?.status === 'posted' && outcome.result.message).toEqual({
-                id: 100,
-                parentId: undefined,
-                author: { id: READER_ID, name: 'Иван Иванов' },
-                createdAt: undefined,
-                html: '<p>Ответ</p>',
+            expect(outcome).toEqual({
+                status: 'posted',
+                result: {
+                    topicId: 42,
+                    approved: true,
+                    message: {
+                        id: 100,
+                        parentId: 99,
+                        author: { id: 5, name: 'Иван Иванов' },
+                        createdAt: new Date('2026-01-03T00:04:05Z'),
+                        html: '<p>Ответ</p>',
+                    },
+                },
             });
         });
 
         it('should reply to the topic itself when no message is answered', () => {
-            forumApiService.reply.mockReturnValue(of({ message: postedDto, approved: true }));
+            forumApiService.reply.mockReturnValue(of(postedDto));
 
             spectator.service.reply(42, 'Ответ', undefined).subscribe();
 
             expect(forumApiService.reply).toHaveBeenCalledWith(42, { text: 'Ответ' });
         });
 
-        it('should turn a validation failure into the first message of each field', () => {
+        it('should turn a refused post into the first message of each field', () => {
             forumApiService.reply.mockReturnValue(
                 throwError(() =>
-                    validationFailure({
-                        success: false,
-                        error: 'Излишнее цитирование!',
-                        errorCode: 'VALIDATION_ERROR',
-                        data: {
-                            errors: {
-                                text: ['Излишнее цитирование!', 'Второе'],
-                                title: ['Заполните заголовок'],
-                                f_author: ['Неизвестный автор'],
-                            },
-                        },
+                    refusal({
+                        text: ['Излишнее цитирование!', 'Второе'],
+                        title: ['Заполните заголовок'],
+                        articleId: ['Статья не найдена'],
                     }),
                 ),
             );
-            let outcome: ForumPostOutcome<ForumPostedMessage> | undefined;
 
-            spectator.service.reply(42, '> цитата', 99).subscribe(result => (outcome = result));
-
-            expect(outcome).toEqual({
+            expect(replyOutcome()).toEqual({
                 status: 'rejected',
-                errors: { title: 'Заполните заголовок', text: 'Излишнее цитирование!', other: 'Неизвестный автор' },
+                errors: { title: 'Заполните заголовок', text: 'Излишнее цитирование!', other: 'Статья не найдена' },
             });
         });
 
-        it('should report a refused request the fields do not explain through its message', () => {
-            forumApiService.createTopic.mockReturnValue(
-                throwError(() =>
-                    validationFailure({ success: false, error: 'Unknown forum section', errorCode: 'INVALID_PART' }),
-                ),
-            );
-            let outcome: ForumPostOutcome<ForumCreatedTopic> | undefined;
+        it.each([
+            ['a body outside the contract', { type: 'about:blank', title: 'Unprocessable Content', status: 422 }],
+            ['no field explained', { type: 'about:blank', status: 422, errors: { text: [] } }],
+            ['an answer that is no problem at all', '<html></html>'],
+        ])('should still say that a post was not sent on a 422 with %s', (_case, error) => {
+            forumApiService.reply.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 422, error })));
 
-            spectator.service
-                .createTopic({ part: 'nope', partId: undefined, title: 'Тема', text: 'Текст' })
-                .subscribe(result => (outcome = result));
-
-            expect(outcome).toEqual({
+            expect(replyOutcome()).toEqual({
                 status: 'rejected',
-                errors: { title: undefined, text: undefined, other: 'Unknown forum section' },
+                errors: { title: undefined, text: undefined, other: NOT_SENT },
             });
         });
 
-        it('should explain a refusal of a restricted account under the form', () => {
-            forumApiService.reply.mockReturnValue(
-                throwError(() => new HttpErrorResponse({ status: 403, error: { errorCode: 'FORBIDDEN' } })),
-            );
-            let outcome: ForumPostOutcome<ForumPostedMessage> | undefined;
-
-            spectator.service.reply(42, 'Ответ', undefined).subscribe(result => (outcome = result));
-
-            expect(outcome).toEqual({
-                status: 'rejected',
-                errors: { title: undefined, text: undefined, other: 'Ваш аккаунт ограничен: писать на форуме нельзя.' },
-            });
-        });
-
-        it('should not take a 403 of another cause for a restricted account', () => {
+        it.each([
+            [
+                'a restricted account',
+                'https://drevo-info.ru/problems/account-restricted',
+                'Ваш аккаунт ограничен: писать на форуме нельзя.',
+            ],
+            ['a request the API does not trust', 'about:blank', NOT_SENT],
+        ])('should explain a 403 of %s under the form', (_case, type, other) => {
             forumApiService.reply.mockReturnValue(
                 throwError(
-                    () => new HttpErrorResponse({ status: 403, error: { errorCode: 'CSRF_VALIDATION_FAILED' } }),
+                    () => new HttpErrorResponse({ status: 403, error: { type, title: 'Forbidden', status: 403 } }),
                 ),
             );
-            let outcome: ForumPostOutcome<ForumPostedMessage> | undefined;
 
-            spectator.service.reply(42, 'Ответ', undefined).subscribe(result => (outcome = result));
-
-            expect(outcome).toEqual({
+            expect(replyOutcome()).toEqual({
                 status: 'rejected',
-                errors: {
-                    title: undefined,
-                    text: undefined,
-                    other: 'Не удалось отправить. Обновите страницу и попробуйте снова.',
-                },
+                errors: { title: undefined, text: undefined, other },
             });
         });
 

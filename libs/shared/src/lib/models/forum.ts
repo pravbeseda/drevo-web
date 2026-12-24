@@ -64,7 +64,7 @@ export interface ForumMessage {
     /** The answered message; absent on the first one and on a reply to the topic itself. */
     readonly parentId: number | undefined;
     readonly author: ForumMessageAuthor;
-    readonly createdAt: Date | undefined;
+    readonly createdAt: Date;
     /** Server-rendered wiki HTML. */
     readonly html: string;
 }
@@ -91,13 +91,10 @@ export interface ForumNewTopic {
 }
 
 export interface ForumPostedMessage {
+    readonly topicId: number;
     readonly message: ForumMessage;
     /** False while the post waits for a moderator. */
     readonly approved: boolean;
-}
-
-export interface ForumCreatedTopic extends ForumPostedMessage {
-    readonly topicId: number;
 }
 
 /** Why the forum refused a post: the first message for each field the forms show, and the rest. */
@@ -108,6 +105,6 @@ export interface ForumPostErrors {
     readonly other: string | undefined;
 }
 
-export type ForumPostOutcome<T> =
-    | { readonly status: 'posted'; readonly result: T }
+export type ForumPostOutcome =
+    | { readonly status: 'posted'; readonly result: ForumPostedMessage }
     | { readonly status: 'rejected'; readonly errors: ForumPostErrors };

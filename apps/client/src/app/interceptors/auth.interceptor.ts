@@ -19,6 +19,7 @@ const STATE_CHANGING_METHODS = ['POST', 'PUT', 'DELETE', 'PATCH'];
 const CSRF_ENDPOINTS = ['/api/auth/csrf'];
 const AUTH_ENDPOINTS = ['/api/auth/login', '/api/auth/logout'];
 const AUTH_CHECK_ENDPOINT = '/api/auth/me';
+const API_V2_PREFIX = '/api/v2/';
 const UNANSWERED_RETRY_COUNT = 3;
 const UNANSWERED_RETRY_DELAY_MS = 500;
 
@@ -64,6 +65,14 @@ export class AuthInterceptor implements HttpInterceptor {
                 ? this.sendUntilAnswered(request, next)
                 : next.handle(request);
             return response$.pipe(catchError((error: HttpErrorResponse) => this.handleError(error, request, next)));
+        }
+
+        // v2 takes no CSRF token: it trusts the Origin and a header another site's form cannot send
+        if (this.getUrlPath(request.url).startsWith(API_V2_PREFIX)) {
+            const markedRequest = request.clone({ setHeaders: { 'X-Requested-With': 'XMLHttpRequest' } });
+            return next
+                .handle(markedRequest)
+                .pipe(catchError((error: HttpErrorResponse) => this.handleError(error, request, next)));
         }
 
         // For auth endpoints (login/logout), add CSRF directly without waiting
