@@ -4,7 +4,8 @@ import { mockForumDraftProvider } from '../../../services/forum/forum-draft.test
 import { ForumService } from '../../../services/forum/forum.service';
 import { TopicListPagesService } from '../../services/topic-list-pages/topic-list-pages.service';
 import { runScopeHandlers, EditorView } from '@codemirror/view';
-import { NotificationService } from '@drevo-web/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { LoggerService, NotificationService } from '@drevo-web/core';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { EditorComponent } from '@drevo-web/editor';
 import { ForumMessage, ForumPostedMessage, ForumPostOutcome } from '@drevo-web/shared';
@@ -719,6 +720,42 @@ describe('ForumComposerComponent', () => {
 
                 expect(content()).toBe('');
                 expect(heading()).toBeUndefined();
+            });
+
+            it('leaves the field to a reply sent while the markup was loading', async () => {
+                const source = new Subject<string>();
+                const outcome = new Subject<ForumPostOutcome>();
+                forumService.getMessageSource.mockReturnValue(source);
+                forumService.reply.mockReturnValue(outcome);
+                const sent: ForumMessage[] = [];
+                spectator.output<ForumMessage>('posted').subscribe(value => sent.push(value));
+                press('ArrowUp');
+                typeText('Ответ');
+                save();
+                typeText('');
+
+                source.next('Было');
+                source.complete();
+                await settle();
+                outcome.next({ status: 'posted', result: { topicId: 42, message: OWN, approved: true } });
+
+                expect(heading()).toBeUndefined();
+                expect(sent).toEqual([OWN]);
+            });
+
+            it.each([
+                ['info', 403],
+                ['error', 500],
+            ] as const)('logs as %s that the forum answered %i instead of the markup', async (level, status) => {
+                const failure = new HttpErrorResponse({ status });
+                forumService.getMessageSource.mockReturnValue(throwError(() => failure));
+
+                await openLast();
+
+                expect(spectator.inject(LoggerService).withContext('')[level]).toHaveBeenCalledWith(
+                    expect.any(String),
+                    failure,
+                );
             });
 
             it('can be tried again after the markup failed to load', async () => {

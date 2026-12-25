@@ -8,6 +8,7 @@ import { EditedMessage, ForumMessageEditService } from '../../services/forum-mes
 import { TopicListPagesService } from '../../services/topic-list-pages/topic-list-pages.service';
 import { ForumSendBarComponent } from '../forum-send-bar/forum-send-bar.component';
 import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
     afterNextRender,
     ChangeDetectionStrategy,
@@ -30,6 +31,9 @@ import { IconComponent } from '@drevo-web/ui/icon';
 import { IconButtonComponent } from '@drevo-web/ui/icon-button';
 import { BehaviorSubject, EMPTY, forkJoin, Observable, Subject } from 'rxjs';
 import { catchError, exhaustMap, filter, finalize, first, switchMap, tap } from 'rxjs/operators';
+
+/** The status the forum answers with when the reader may no longer edit the message. */
+const FORBIDDEN_STATUS = 403;
 
 /** What went to the server, to tell on its answer whether the field still holds it. */
 interface SentText {
@@ -355,14 +359,16 @@ export class ForumComposerComponent {
             draftLoaded: this.draftLoadedSubject.pipe(first(Boolean)),
         }).pipe(
             // The field may have been taken by a reply or by another topic while the markup was loading.
-            filter(() => topicId === this.draftTopicId && this.isFieldFree()),
+            filter(() => topicId === this.draftTopicId && !this._sending() && this.isFieldFree()),
             tap(({ loaded }) => {
                 this.edit.start(loaded.message);
                 this._draft.set(loaded.text);
                 afterNextRender(() => this.editor().moveCursorToEnd(), { injector: this.injector });
             }),
             catchError((error: unknown) => {
-                this.logger.error('Failed to open a message for editing', error);
+                // The time to edit has run out, or somebody has replied to the topic: an answer, not a fault.
+                const refused = error instanceof HttpErrorResponse && error.status === FORBIDDEN_STATUS;
+                this.logger[refused ? 'info' : 'error']('Failed to open a message for editing', error);
                 return EMPTY;
             }),
         );
