@@ -1138,6 +1138,33 @@ describe('ForumComposerComponent', () => {
                 expect(content()).toBe('Стало');
             });
 
+            it('opens the message chosen last when the first is slow to load', async () => {
+                const slow = new Subject<string>();
+                forumService.getMessageSource.mockReturnValueOnce(slow);
+                await choose(OWN);
+
+                await choose(OTHER);
+                slow.next('Медленное');
+                slow.complete();
+                await settle();
+
+                expect(spectator.query('[data-testid="composer-target-text"]')).toHaveText('Чужое');
+                expect(content()).toBe('Было');
+            });
+
+            it('keeps the field expanded when a reply is posted during the edit', async () => {
+                const outcome = new Subject<ForumPostOutcome>();
+                forumService.reply.mockReturnValue(outcome);
+                startReply('Ответ');
+                save();
+                await choose(OTHER);
+                spectator.click('[data-testid="composer-expand"]');
+
+                outcome.next({ status: 'posted', result: { topicId: 42, message: OWN, approved: true } });
+
+                expect(spectator.component.expanded()).toBe(true);
+            });
+
             it('goes on with the message already being edited', async () => {
                 await choose(OTHER);
                 typeText('Стало');

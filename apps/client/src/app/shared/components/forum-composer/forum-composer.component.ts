@@ -30,7 +30,7 @@ import { ForumMessage, ForumPostedMessage, ForumPostErrors, ForumPostOutcome } f
 import { IconComponent } from '@drevo-web/ui/icon';
 import { IconButtonComponent } from '@drevo-web/ui/icon-button';
 import { BehaviorSubject, EMPTY, forkJoin, Observable, Subject } from 'rxjs';
-import { catchError, exhaustMap, filter, finalize, first, switchMap, tap } from 'rxjs/operators';
+import { catchError, filter, finalize, first, switchMap, tap } from 'rxjs/operators';
 
 /** The status the forum answers with when the reader may no longer edit the message. */
 const FORBIDDEN_STATUS = 403;
@@ -102,6 +102,8 @@ export class ForumComposerComponent {
     private readonly draftLoadedSubject = new BehaviorSubject(false);
 
     private readonly openEditSubject = new Subject<EditRequest>();
+    /** The message whose markup is loading. */
+    private openingId: number | undefined;
 
     private readonly field = viewChild.required<string, ElementRef<HTMLElement>>('field', { read: ElementRef });
     private readonly editor = viewChild.required(EditorComponent);
@@ -173,7 +175,7 @@ export class ForumComposerComponent {
             .subscribe(({ reply, change }) => this.restoreDraft(reply, change));
         this.openEditSubject
             .pipe(
-                exhaustMap(request => this.openEdit(request)),
+                switchMap(request => this.openEdit(request)),
                 takeUntilDestroyed(),
             )
             .subscribe();
@@ -365,12 +367,16 @@ export class ForumComposerComponent {
         if (!message || !this.isFieldFree()) {
             return false;
         }
-        this.openEditSubject.next({ message, overReply: false });
+        // The key repeats while it is held down.
+        if (this.openingId !== message.id) {
+            this.openEditSubject.next({ message, overReply: false });
+        }
         return true;
     }
 
     private openEdit({ message, overReply }: EditRequest): Observable<unknown> {
         const topicId = this.topicId();
+        this.openingId = message.id;
 
         return forkJoin({
             loaded: this.edit.load(topicId, message),
@@ -395,6 +401,7 @@ export class ForumComposerComponent {
                 this.logger[refused ? 'info' : 'error']('Failed to open a message for editing', error);
                 return EMPTY;
             }),
+            finalize(() => (this.openingId = undefined)),
         );
     }
 
@@ -426,15 +433,15 @@ export class ForumComposerComponent {
     private enterTopic(topicId: number): void {
         if (this.draftTopicId !== undefined) {
             this.storeDraft();
-            this.clearReply();
             this.edit.stop();
+            this.clearReply();
             this._error.set(undefined);
         }
         this.draftTopicId = topicId;
         this.draftLoadedSubject.next(false);
     }
 
-    /** What the reader typed while the drafts were loading wins over them; a change it covers comes back on ↑. */
+    /** What the reader typed while the drafts were loading wins over them; a change it covers comes back once its message is opened. */
     private restoreDraft(reply: string | undefined, change: ForumMessageChange | undefined): void {
         const untouched = this.isFieldFree();
         if (reply !== undefined && this._reply() === '') {
@@ -478,6 +485,8 @@ export class ForumComposerComponent {
     private clearReply(): void {
         this._reply.set('');
         this._replyTarget.set(undefined);
-        this._expanded.set(false);
+        if (!this.edit.message()) {
+            this._expanded.set(false);
+        }
     }
 }
