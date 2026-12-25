@@ -953,6 +953,18 @@ describe('ForumComposerComponent', () => {
                 expect(spectator.query('[data-testid="composer-target-text"]')).toHaveText('Было');
             });
 
+            it('opens with its topic even while a reply to the topic left behind is on its way', async () => {
+                forumService.reply.mockReturnValue(NEVER);
+                typeText('Ответ');
+                save();
+                drafts.getChange.mockResolvedValue({ ...CHANGE, topicId: 43 });
+
+                await openTopic(43);
+
+                expect(content()).toBe('Стало');
+                expect(heading()).toBe('Редактирование');
+            });
+
             it('is saved and asked about like any other once it is back', async () => {
                 drafts.getChange.mockResolvedValue({ ...CHANGE, topicId: 43 });
                 await openTopic(43);

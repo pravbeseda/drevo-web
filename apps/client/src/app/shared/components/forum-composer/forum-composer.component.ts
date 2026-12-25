@@ -333,14 +333,14 @@ export class ForumComposerComponent {
         this.notification.info('Сообщение отправлено на модерацию и появится после проверки.');
     }
 
-    /** Whether the field is free for a message to edit: nothing is written, answered, edited or on its way. */
-    private canOpenEdit(): boolean {
-        return !this._sending() && this._draft() === '' && this.target() === undefined;
+    /** Whether the field may take a message to edit: nothing in it is written, answered or edited. */
+    private isFieldFree(): boolean {
+        return this._draft() === '' && this.target() === undefined;
     }
 
     private openLast(): boolean {
         const message = this.lastOwnMessage();
-        if (!message || !this.canOpenEdit()) {
+        if (!message || this._sending() || !this.isFieldFree()) {
             return false;
         }
         this.openLastSubject.next(message);
@@ -355,7 +355,7 @@ export class ForumComposerComponent {
             draftLoaded: this.draftLoadedSubject.pipe(first(Boolean)),
         }).pipe(
             // The field may have been taken by a reply or by another topic while the markup was loading.
-            filter(() => topicId === this.draftTopicId && this.canOpenEdit()),
+            filter(() => topicId === this.draftTopicId && this.isFieldFree()),
             tap(({ loaded }) => {
                 this.edit.start(loaded.message);
                 this._draft.set(loaded.text);
@@ -414,7 +414,7 @@ export class ForumComposerComponent {
         if (reply !== undefined && this._draft() === '') {
             this._draft.set(reply);
             this.logger.info('Draft restored', { topicId: this.draftTopicId, length: reply.length });
-        } else if (change && this.canOpenEdit()) {
+        } else if (change && this.isFieldFree()) {
             this.edit.resume(change);
             this._draft.set(change.text);
         }
