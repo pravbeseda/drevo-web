@@ -46,6 +46,13 @@ describe('ForumSendBarComponent', () => {
             expect(sendButton()).toBeDisabled();
         });
 
+        it('names what the button does, on the button and in its shortcut', () => {
+            spectator.setInput('action', 'Сохранить');
+
+            expect(sendButton()).toHaveText('Сохранить');
+            expect(hint()).toContain('Enter — сохранить');
+        });
+
         it('shows the send in progress', () => {
             spectator.setInput('loading', true);
 

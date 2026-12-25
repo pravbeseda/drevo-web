@@ -9,7 +9,7 @@
     class="forum-send-bar__hint"
     data-testid="forum-send-hint"
 >
-    {{ sendKey }} — отправить
+    {{ hint() }}
 </span>
 <ui-button
     variant="filled"
@@ -19,5 +19,5 @@
     [loading]="loading()"
     (click)="send.emit()"
 >
-    Отправить
+    {{ action() }}
 </ui-button>

@@ -56,8 +56,8 @@
     }
 }
 
-/* Drawn like the quote in a message card, which is what the reply turns into. */
-.forum-composer__reply {
+/* What the text is about. Drawn like the quote in a message card, which is what a reply turns into. */
+.forum-composer__target {
     @include quote-block(var(--themed-link-color));
 
     display: flex;
@@ -66,18 +66,18 @@
     margin-top: $forum-feed-padding-v;
 }
 
-.forum-composer__reply-body {
+.forum-composer__target-body {
     flex: 1;
     min-width: 0;
 }
 
-.forum-composer__reply-author {
+.forum-composer__target-heading {
     display: block;
     color: var(--themed-link-color);
     font-weight: 600;
 }
 
-.forum-composer__reply-text {
+.forum-composer__target-text {
     display: block;
     overflow: hidden;
     color: var(--themed-text-primary);

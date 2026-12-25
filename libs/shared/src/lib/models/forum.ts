@@ -67,6 +67,8 @@ export interface ForumMessage {
     readonly createdAt: Date;
     /** Server-rendered wiki HTML. */
     readonly html: string;
+    /** Whether the reader could edit it when it was loaded; the server decides again on the edit. */
+    readonly editable: boolean;
 }
 
 export interface ForumMessageListResponse {

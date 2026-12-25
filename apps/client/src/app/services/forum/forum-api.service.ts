@@ -2,9 +2,11 @@ import { environment } from '../../../environments/environment';
 import { pageIdField } from './forum-section-ids';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { SKIP_ERROR_FOR_STATUSES, SKIP_ERROR_NOTIFICATION } from '@drevo-web/core';
+import { CUSTOM_ERROR_MESSAGE, SKIP_ERROR_FOR_STATUSES, SKIP_ERROR_NOTIFICATION } from '@drevo-web/core';
 import {
     ForumCreateTopicRequestDto,
+    ForumEditMessageRequestDto,
+    ForumMessageSourceDto,
     ForumMessageTopicDto,
     ForumPostedMessageDto,
     ForumReadStateDto,
@@ -131,6 +133,26 @@ export class ForumApiService {
             request,
             { withCredentials: true, context: this.writeContext() },
         );
+    }
+
+    /**
+     * Get the wiki markup of a message the reader may edit.
+     */
+    getMessageSource(id: number): Observable<ForumMessageSourceDto> {
+        return this.http.get<ForumMessageSourceDto>(`${this.apiUrl}/api/v2/forum/messages/${id}/source`, {
+            withCredentials: true,
+            context: new HttpContext().set(CUSTOM_ERROR_MESSAGE, 'Не удалось открыть сообщение для редактирования.'),
+        });
+    }
+
+    /**
+     * Replace the text of a message.
+     */
+    editMessage(id: number, request: ForumEditMessageRequestDto): Observable<ForumPostedMessageDto> {
+        return this.http.patch<ForumPostedMessageDto>(`${this.apiUrl}/api/v2/forum/messages/${id}`, request, {
+            withCredentials: true,
+            context: this.writeContext(),
+        });
     }
 
     /**

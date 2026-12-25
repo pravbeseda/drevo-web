@@ -1,7 +1,7 @@
 import { AuthService } from '../auth/auth.service';
-import { inject, Injectable, Signal, signal } from '@angular/core';
+import { computed, inject, Injectable, Signal, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Draft, DraftStorageService, LoggerService } from '@drevo-web/core';
+import { Draft, DraftInput, DraftStorageService, LoggerService } from '@drevo-web/core';
 import {
     catchError,
     debounceTime,
@@ -17,44 +17,66 @@ import {
 
 export const FORUM_DRAFT_SAVE_DEBOUNCE_MS = 3000;
 
-const ROUTE_PREFIX = '/forum/topic/';
+const REPLY_ROUTE_PREFIX = '/forum/topic/';
+const CHANGE_ROUTE_PREFIX = '/forum/edit/';
 
-interface PendingEdit {
+/** A change to a posted message the reader has started and not saved. */
+export interface ForumMessageChange {
     readonly topicId: number;
+    readonly messageId: number;
+    /** The start of the message as it is posted, to tell the reader which one it is. */
+    readonly excerpt: string;
     readonly text: string;
 }
 
-function draftRoute(topicId: number): string {
-    return `${ROUTE_PREFIX}${topicId}`;
+function replyRoute(topicId: number): string {
+    return `${REPLY_ROUTE_PREFIX}${topicId}`;
 }
 
-function topicDrafts(drafts: readonly Draft[]): ReadonlyMap<number, string> {
+function replyDraft(topicId: number, text: string): DraftInput {
+    return { route: replyRoute(topicId), title: '', text };
+}
+
+function changeRoutePrefix(topicId: number): string {
+    return `${CHANGE_ROUTE_PREFIX}${topicId}/`;
+}
+
+function changeDraft({ topicId, messageId, excerpt, text }: ForumMessageChange): DraftInput {
+    return { route: `${changeRoutePrefix(topicId)}${messageId}`, title: excerpt, text };
+}
+
+function replyTexts(drafts: readonly Draft[]): ReadonlyMap<string, string> {
     return new Map(
-        drafts
-            .filter(draft => draft.route.startsWith(ROUTE_PREFIX))
-            .map(draft => [Number(draft.route.slice(ROUTE_PREFIX.length)), draft.text]),
+        drafts.filter(draft => draft.route.startsWith(REPLY_ROUTE_PREFIX)).map(({ route, text }) => [route, text]),
     );
 }
 
 /**
- * The reply a reader has started in each topic and left unsent. The topic
- * list marks the topics that hold one; the composer brings it back.
+ * What a reader has written in each topic and left unsent: a reply, and apart
+ * from it a change to a posted message. The topic list marks the topics that
+ * hold a reply; the composer brings both back.
  */
 @Injectable({ providedIn: 'root' })
 export class ForumDraftService {
     private readonly storage = inject(DraftStorageService);
     private readonly logger = inject(LoggerService).withContext('ForumDraftService');
 
-    private readonly _drafts = signal<ReadonlyMap<number, string>>(new Map());
+    /** The stored replies by route. */
+    private readonly _replies = signal<ReadonlyMap<string, string>>(new Map());
     private readonly editSubject = new Subject<void>();
-    private pending: PendingEdit | undefined;
+    private pending: DraftInput | undefined;
     /** After the session ends the storage still keeps the reply, but the list of a signed-out reader stays empty. */
     private signedIn = false;
     /** Writes run one after another, so a later one never lands before an earlier one. */
     private writes: Promise<void> = Promise.resolve();
 
-    /** The draft text by topic id. */
-    readonly drafts: Signal<ReadonlyMap<number, string>> = this._drafts.asReadonly();
+    /** The unsent reply by topic id. */
+    readonly drafts: Signal<ReadonlyMap<number, string>> = computed(
+        () =>
+            new Map(
+                [...this._replies()].map(([route, text]) => [Number(route.slice(REPLY_ROUTE_PREFIX.length)), text]),
+            ),
+    );
 
     constructor() {
         inject(AuthService)
@@ -65,16 +87,69 @@ export class ForumDraftService {
                 switchMap(login => (login === undefined ? of([]) : this.loadAll())),
                 takeUntilDestroyed(),
             )
-            .subscribe(drafts => this._drafts.set(topicDrafts(drafts)));
+            .subscribe(drafts => this._replies.set(replyTexts(drafts)));
 
         this.editSubject
             .pipe(debounceTime(FORUM_DRAFT_SAVE_DEBOUNCE_MS), takeUntilDestroyed())
             .subscribe(() => void this.savePending());
     }
 
-    async get(topicId: number): Promise<string | undefined> {
+    get(topicId: number): Promise<string | undefined> {
+        return this.read(replyRoute(topicId));
+    }
+
+    /** The reader is typing: the text is stored once they pause. */
+    edit(topicId: number, text: string): void {
+        this.schedule(replyDraft(topicId, text));
+    }
+
+    /** Stores the text at once, superseding a pending edit; a blank one deletes the draft. */
+    save(topicId: number, text: string): Promise<void> {
+        return this.store(replyDraft(topicId, text));
+    }
+
+    /** The reply went out: its draft goes with it, unless the reader has written on since. */
+    discardSent(topicId: number, sentText: string): Promise<void> {
+        return this.discard(replyDraft(topicId, sentText));
+    }
+
+    /** The latest unsaved change to a message of the topic. */
+    async getChange(topicId: number): Promise<ForumMessageChange | undefined> {
+        const prefix = changeRoutePrefix(topicId);
         try {
-            const draft = await this.storage.getByRoute(draftRoute(topicId));
+            const draft = (await this.storage.getAll()).find(({ route }) => route.startsWith(prefix));
+            return (
+                draft && {
+                    topicId,
+                    messageId: Number(draft.route.slice(prefix.length)),
+                    excerpt: draft.title,
+                    text: draft.text,
+                }
+            );
+        } catch (error: unknown) {
+            this.logger.error('Failed to read a message change', error);
+            return undefined;
+        }
+    }
+
+    /** `edit`, for a change to a message. */
+    editChange(change: ForumMessageChange): void {
+        this.schedule(changeDraft(change));
+    }
+
+    /** `save`, for a change to a message. */
+    saveChange(change: ForumMessageChange): Promise<void> {
+        return this.store(changeDraft(change));
+    }
+
+    /** `discardSent`, for a change to a message. */
+    discardSentChange(change: ForumMessageChange): Promise<void> {
+        return this.discard(changeDraft(change));
+    }
+
+    private async read(route: string): Promise<string | undefined> {
+        try {
+            const draft = await this.storage.getByRoute(route);
             return draft?.text;
         } catch (error: unknown) {
             this.logger.error('Failed to read a draft', error);
@@ -82,51 +157,48 @@ export class ForumDraftService {
         }
     }
 
-    /** The reader is typing: the text is stored once they pause. */
-    edit(topicId: number, text: string): void {
-        if (this.pending && this.pending.topicId !== topicId) {
+    private schedule(draft: DraftInput): void {
+        if (this.pending && this.pending.route !== draft.route) {
             void this.savePending();
         }
-        this.pending = { topicId, text };
+        this.pending = draft;
         this.editSubject.next();
     }
 
-    /** Stores the text at once, superseding a pending edit; a blank one deletes the draft. */
-    save(topicId: number, text: string): Promise<void> {
-        if (this.pending?.topicId === topicId) {
+    private store(draft: DraftInput): Promise<void> {
+        if (this.pending?.route === draft.route) {
             this.pending = undefined;
         }
-        this.writes = this.writes.then(() => this.write(topicId, text));
+        this.writes = this.writes.then(() => this.write(draft));
         return this.writes;
     }
 
-    /** The reply went out: its draft goes with it, unless the reader has written on since. */
-    discardSent(topicId: number, sentText: string): Promise<void> {
-        if (this.pending?.topicId === topicId) {
+    private discard(sent: DraftInput): Promise<void> {
+        if (this.pending?.route === sent.route) {
             // The stored copy lags behind an unsaved edit, so only the edit tells whether the reader wrote on.
-            return this.pending.text === sentText ? this.save(topicId, '') : this.writes;
+            return this.pending.text === sent.text ? this.store({ ...sent, text: '' }) : this.writes;
         }
-        this.writes = this.writes.then(() => this.deleteIfUnchanged(topicId, sentText));
+        this.writes = this.writes.then(() => this.deleteIfUnchanged(sent));
         return this.writes;
     }
 
-    private async deleteIfUnchanged(topicId: number, sentText: string): Promise<void> {
-        if ((await this.get(topicId)) === sentText) {
-            await this.write(topicId, '');
+    private async deleteIfUnchanged(sent: DraftInput): Promise<void> {
+        if ((await this.read(sent.route)) === sent.text) {
+            await this.write({ ...sent, text: '' });
         }
     }
 
-    private async write(topicId: number, text: string): Promise<void> {
+    private async write(draft: DraftInput): Promise<void> {
+        const { route, text } = draft;
         const hasText = text.trim().length > 0;
         // A blank field always deletes: the list of drafts may not have loaded yet to say there is none.
-        if (hasText && this._drafts().get(topicId) === text) {
+        if (hasText && this._replies().get(route) === text) {
             return;
         }
 
-        const route = draftRoute(topicId);
         try {
             if (hasText) {
-                await this.storage.save({ route, title: '', text });
+                await this.storage.save(draft);
             } else {
                 await this.storage.deleteByRoute(route);
             }
@@ -135,15 +207,15 @@ export class ForumDraftService {
             return;
         }
 
-        if (!this.signedIn) {
+        if (!this.signedIn || !route.startsWith(REPLY_ROUTE_PREFIX)) {
             return;
         }
-        this._drafts.update(drafts => {
-            const next = new Map(drafts);
+        this._replies.update(replies => {
+            const next = new Map(replies);
             if (hasText) {
-                next.set(topicId, text);
+                next.set(route, text);
             } else {
-                next.delete(topicId);
+                next.delete(route);
             }
             return next;
         });
@@ -151,7 +223,7 @@ export class ForumDraftService {
 
     private savePending(): Promise<void> {
         const { pending } = this;
-        return pending ? this.save(pending.topicId, pending.text) : Promise.resolve();
+        return pending ? this.store(pending) : Promise.resolve();
     }
 
     private loadAll(): Observable<readonly Draft[]> {

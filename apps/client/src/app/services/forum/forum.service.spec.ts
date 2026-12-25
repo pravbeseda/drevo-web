@@ -81,6 +81,7 @@ describe('ForumService', () => {
         author: { id: 5, name: 'Иван Иванов' },
         postedAt: '2026-01-03T00:04:05+00:00',
         html: '<p>Текст</p>',
+        editable: true,
     };
 
     const topicPage: ForumTopicPageDto = {
@@ -231,6 +232,7 @@ describe('ForumService', () => {
                                 author: { id: 5, name: 'Иван Иванов' },
                                 createdAt: new Date('2026-01-03T00:04:05Z'),
                                 html: '<p>Текст</p>',
+                                editable: true,
                             },
                         ],
                         total: 5,
@@ -254,6 +256,7 @@ describe('ForumService', () => {
                     author: { id: undefined, name: '' },
                     createdAt: new Date('2026-01-03T00:04:05Z'),
                     html: '<p>Текст</p>',
+                    editable: true,
                 });
                 done();
             });
@@ -292,6 +295,18 @@ describe('ForumService', () => {
         });
     });
 
+    describe('getMessageSource', () => {
+        it('should answer the markup with the line breaks the editor writes', () => {
+            forumApiService.getMessageSource.mockReturnValue(of({ title: null, text: 'Раз\r\nДва\rТри\nЧетыре' }));
+            let source: string | undefined;
+
+            spectator.service.getMessageSource(100).subscribe(text => (source = text));
+
+            expect(forumApiService.getMessageSource).toHaveBeenCalledWith(100);
+            expect(source).toBe('Раз\nДва\nТри\nЧетыре');
+        });
+    });
+
     describe('posting', () => {
         const postedDto: ForumPostedMessageDto = {
             topicId: 42,
@@ -301,6 +316,7 @@ describe('ForumService', () => {
                 author: { id: 5, name: 'Иван Иванов' },
                 postedAt: '2026-01-03T00:04:05+00:00',
                 html: '<p>Ответ</p>',
+                editable: true,
             },
             approved: true,
         };
@@ -361,6 +377,7 @@ describe('ForumService', () => {
                         author: { id: 5, name: 'Иван Иванов' },
                         createdAt: new Date('2026-01-03T00:04:05Z'),
                         html: '<p>Ответ</p>',
+                        editable: true,
                     },
                 },
             });
@@ -383,6 +400,7 @@ describe('ForumService', () => {
                         author: { id: 5, name: 'Иван Иванов' },
                         createdAt: new Date('2026-01-03T00:04:05Z'),
                         html: '<p>Ответ</p>',
+                        editable: true,
                     },
                 },
             });
@@ -443,6 +461,38 @@ describe('ForumService', () => {
             expect(replyOutcome()).toEqual({
                 status: 'rejected',
                 errors: { title: undefined, text: undefined, other },
+            });
+        });
+
+        it('should edit a message and map what it became', () => {
+            forumApiService.editMessage.mockReturnValue(of(postedDto));
+            let outcome: ForumPostOutcome | undefined;
+
+            spectator.service.editMessage(100, 'Правка').subscribe(result => (outcome = result));
+
+            expect(forumApiService.editMessage).toHaveBeenCalledWith(100, { text: 'Правка' });
+            expect(outcome).toMatchObject({
+                status: 'posted',
+                result: { topicId: 42, approved: true, message: { id: 100, html: '<p>Ответ</p>', editable: true } },
+            });
+        });
+
+        it('should say that a message may no longer be edited', () => {
+            const type = 'https://drevo-info.ru/problems/forum-message-not-editable';
+            forumApiService.editMessage.mockReturnValue(
+                throwError(() => new HttpErrorResponse({ status: 403, error: { type, status: 403 } })),
+            );
+            let outcome: ForumPostOutcome | undefined;
+
+            spectator.service.editMessage(100, 'Правка').subscribe(result => (outcome = result));
+
+            expect(outcome).toEqual({
+                status: 'rejected',
+                errors: {
+                    title: undefined,
+                    text: undefined,
+                    other: 'Это сообщение больше нельзя редактировать.',
+                },
             });
         });
 

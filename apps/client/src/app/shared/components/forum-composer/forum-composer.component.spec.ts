@@ -1,12 +1,14 @@
 import { ForumComposerComponent } from './forum-composer.component';
-import { ForumDraftService } from '../../../services/forum/forum-draft.service';
+import { ForumDraftService, ForumMessageChange } from '../../../services/forum/forum-draft.service';
 import { mockForumDraftProvider } from '../../../services/forum/forum-draft.testing';
 import { ForumService } from '../../../services/forum/forum.service';
 import { TopicListPagesService } from '../../services/topic-list-pages/topic-list-pages.service';
+import { runScopeHandlers, EditorView } from '@codemirror/view';
 import { NotificationService } from '@drevo-web/core';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { EditorComponent } from '@drevo-web/editor';
-import { ForumMessage, ForumPostOutcome } from '@drevo-web/shared';
+import { ForumMessage, ForumPostedMessage, ForumPostOutcome } from '@drevo-web/shared';
+import { ConfirmationService } from '@drevo-web/ui/confirmation';
 import { Spectator, createComponentFactory, mockProvider } from '@ngneat/spectator/jest';
 import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
 
@@ -17,6 +19,7 @@ function createMessage(overrides: Partial<ForumMessage> = {}): ForumMessage {
         author: { id: 7, name: 'Иванов И.И.' },
         createdAt: new Date('2025-03-15T10:00:00Z'),
         html: '<p>Первая строка</p><p>Вторая</p>',
+        editable: true,
         ...overrides,
     };
 }
@@ -36,6 +39,7 @@ describe('ForumComposerComponent', () => {
             mockLoggerProvider(),
             mockProvider(ForumService),
             mockProvider(NotificationService),
+            mockProvider(ConfirmationService),
             mockProvider(TopicListPagesService),
             mockForumDraftProvider(),
         ],
@@ -140,7 +144,7 @@ describe('ForumComposerComponent', () => {
             focusField();
             const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
 
-            spectator.query('[data-testid="composer-reply-cancel"]')?.dispatchEvent(press);
+            spectator.query('[data-testid="composer-target-cancel"]')?.dispatchEvent(press);
 
             expect(press.defaultPrevented).toBe(true);
         });
@@ -227,8 +231,8 @@ describe('ForumComposerComponent', () => {
         });
 
         it('names the message above the field', () => {
-            expect(spectator.query('[data-testid="composer-reply-author"]')).toHaveText('Иванов И.И.');
-            expect(spectator.query('[data-testid="composer-reply-text"]')).toHaveText('Первая строка Вторая');
+            expect(spectator.query('[data-testid="composer-target-heading"]')).toHaveText('Иванов И.И.');
+            expect(spectator.query('[data-testid="composer-target-text"]')).toHaveText('Первая строка Вторая');
         });
 
         it('sends the reply to that message', () => {
@@ -244,10 +248,10 @@ describe('ForumComposerComponent', () => {
             forumService.reply.mockReturnValue(posted(true));
             type('Ответ');
 
-            spectator.click('[data-testid="composer-reply-cancel"]');
+            spectator.click('[data-testid="composer-target-cancel"]');
             spectator.click(sendButton() as HTMLElement);
 
-            expect(spectator.query('[data-testid="composer-reply"]')).toBeNull();
+            expect(spectator.query('[data-testid="composer-target"]')).toBeNull();
             expect(forumService.reply).toHaveBeenCalledWith(42, 'Ответ', undefined);
         });
     });
@@ -267,7 +271,7 @@ describe('ForumComposerComponent', () => {
         spectator.component.quote(createMessage());
         spectator.detectChanges();
 
-        expect(spectator.query('[data-testid="composer-reply-author"]')).toHaveText('Иванов И.И.');
+        expect(spectator.query('[data-testid="composer-target-heading"]')).toHaveText('Иванов И.И.');
         expect(spectator.query(EditorComponent)?.content()).toBe('> Первая строка\n> Вторая\n\nУже написано');
     });
 
@@ -296,7 +300,7 @@ describe('ForumComposerComponent', () => {
 
         expect(sent).toEqual([message]);
         expect(spectator.query(EditorComponent)?.content()).toBe('');
-        expect(spectator.query('[data-testid="composer-reply"]')).toBeNull();
+        expect(spectator.query('[data-testid="composer-target"]')).toBeNull();
     });
 
     it('refreshes the topic list once a message is approved, since its topic now heads it', () => {
@@ -370,6 +374,7 @@ describe('ForumComposerComponent', () => {
 
         expect(forumService.reply).toHaveBeenCalledTimes(1);
     });
+
     describe('drafts', () => {
         /** The topic a reader opens next, with the draft it holds. */
         const openTopic = async (topicId: number, draft?: string): Promise<void> => {
@@ -411,7 +416,7 @@ describe('ForumComposerComponent', () => {
 
             expect(drafts.save).toHaveBeenCalledWith(42, 'Ответ');
             expect(content()).toBe('');
-            expect(spectator.query('[data-testid="composer-reply"]')).toBeNull();
+            expect(spectator.query('[data-testid="composer-target"]')).toBeNull();
         });
 
         it('stores the text when the composer goes away', async () => {
@@ -477,7 +482,7 @@ describe('ForumComposerComponent', () => {
             expect(sent).toEqual([message]);
             expect(drafts.discardSent).toHaveBeenCalledWith(42, 'Ответ');
             expect(content()).toBe('Ответ. P.S.');
-            expect(spectator.query('[data-testid="composer-reply"]')).not.toBeNull();
+            expect(spectator.query('[data-testid="composer-target"]')).not.toBeNull();
         });
 
         it('tells about a refusal that comes after the reader moved on, leaving the next topic alone', async () => {
@@ -561,6 +566,431 @@ describe('ForumComposerComponent', () => {
             expect(sent).toEqual([]);
             expect(content()).toBe('Другой ответ');
             expect(spectator.inject(TopicListPagesService).refresh).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('editing a posted message', () => {
+        const OWN = createMessage({ id: 100, html: '<p>Было</p>' });
+        const CHANGE: ForumMessageChange = { topicId: 42, messageId: 100, excerpt: 'Было', text: 'Стало' };
+
+        let edited: ForumPostedMessage[];
+        let confirmation: jest.Mocked<ConfirmationService>;
+
+        const editorView = (): EditorView => EditorView.findFromDOM(editorHost() as HTMLElement) as EditorView;
+        const press = (key: string): boolean => {
+            const handled = runScopeHandlers(editorView(), new KeyboardEvent('keydown', { key }), 'editor');
+            spectator.detectChanges();
+            return handled;
+        };
+        const settle = async (): Promise<void> => {
+            await spectator.fixture.whenStable();
+            spectator.detectChanges();
+        };
+        const heading = (): string | undefined =>
+            spectator.query('[data-testid="composer-target-heading"]')?.textContent?.trim();
+        const typeText = (text: string): void => {
+            type(text);
+            spectator.detectChanges();
+        };
+        const openTopic = (topicId: number): Promise<void> => {
+            spectator.setInput('topicId', topicId);
+            return settle();
+        };
+        /** ↑ in the empty field, with the message's markup loaded. */
+        const openLast = async (): Promise<void> => {
+            press('ArrowUp');
+            await settle();
+        };
+        const save = (): void => spectator.click(sendButton() as HTMLElement);
+
+        beforeEach(async () => {
+            forumService.getMessageSource.mockReturnValue(of('Было'));
+            confirmation = spectator.inject(ConfirmationService);
+            edited = [];
+            spectator.output<ForumPostedMessage>('edited').subscribe(value => edited.push(value));
+            spectator.setInput('lastOwnMessage', OWN);
+            await settle();
+        });
+
+        describe('on ↑ in the empty field', () => {
+            it('opens the markup of the reader’s last message, the cursor after it', async () => {
+                await openLast();
+
+                expect(forumService.getMessageSource).toHaveBeenCalledWith(100);
+                expect(content()).toBe('Было');
+                expect(editorView().state.selection.main.head).toBe(4);
+            });
+
+            it('says that a message is being edited, and which one', async () => {
+                await openLast();
+
+                expect(heading()).toBe('Редактирование');
+                expect(spectator.query('[data-testid="composer-target-text"]')).toHaveText('Было');
+                expect(sendButton()).toHaveText('Сохранить');
+            });
+
+            it('asks for the markup once while the key is held down', async () => {
+                forumService.getMessageSource.mockReturnValue(NEVER);
+
+                press('ArrowUp');
+                await settle();
+                press('ArrowUp');
+
+                expect(forumService.getMessageSource).toHaveBeenCalledTimes(1);
+            });
+
+            it('does nothing without a message the reader may edit', () => {
+                spectator.setInput('lastOwnMessage', undefined);
+
+                press('ArrowUp');
+
+                expect(forumService.getMessageSource).not.toHaveBeenCalled();
+            });
+
+            it('does nothing while the field holds text', () => {
+                typeText('Ответ');
+
+                press('ArrowUp');
+
+                expect(forumService.getMessageSource).not.toHaveBeenCalled();
+            });
+
+            it('does nothing while the reader answers a message', () => {
+                spectator.component.replyTo(createMessage());
+
+                press('ArrowUp');
+
+                expect(forumService.getMessageSource).not.toHaveBeenCalled();
+            });
+
+            describe('pressed before the unsent text of the topic is read', () => {
+                let read: (reply: string | undefined) => void;
+
+                beforeEach(() => {
+                    drafts.get.mockReturnValue(new Promise(resolve => (read = resolve)));
+                    spectator.setInput('topicId', 43);
+                    spectator.detectChanges();
+                    press('ArrowUp');
+                });
+
+                it('opens the message once there turns out to be none', async () => {
+                    await settle();
+                    expect(heading()).toBeUndefined();
+
+                    read(undefined);
+                    await settle();
+
+                    expect(content()).toBe('Было');
+                    expect(heading()).toBe('Редактирование');
+                });
+
+                it('gives way to an unsent reply', async () => {
+                    read('Начатый ответ');
+                    await settle();
+
+                    expect(content()).toBe('Начатый ответ');
+                    expect(heading()).toBeUndefined();
+                });
+            });
+
+            it('leaves the field to what the reader typed while the markup was loading', async () => {
+                const source = new Subject<string>();
+                forumService.getMessageSource.mockReturnValue(source);
+                press('ArrowUp');
+                typeText('Новый ответ');
+
+                source.next('Было');
+                source.complete();
+                await settle();
+
+                expect(content()).toBe('Новый ответ');
+                expect(heading()).toBeUndefined();
+            });
+
+            it('drops the markup that comes after the reader moved to another topic', async () => {
+                const source = new Subject<string>();
+                forumService.getMessageSource.mockReturnValue(source);
+                press('ArrowUp');
+                await openTopic(43);
+
+                source.next('Было');
+                source.complete();
+                await settle();
+
+                expect(content()).toBe('');
+                expect(heading()).toBeUndefined();
+            });
+
+            it('can be tried again after the markup failed to load', async () => {
+                forumService.getMessageSource.mockReturnValue(throwError(() => new Error('offline')));
+                await openLast();
+                expect(heading()).toBeUndefined();
+
+                forumService.getMessageSource.mockReturnValue(of('Было'));
+                await openLast();
+
+                expect(content()).toBe('Было');
+            });
+        });
+
+        describe('saving', () => {
+            beforeEach(() => openLast());
+
+            it('sends the text as an edit and hands on what the message became', () => {
+                const message = { ...OWN, html: '<p>Стало</p>' };
+                forumService.editMessage.mockReturnValue(posted(true, message));
+                typeText('Стало');
+
+                save();
+
+                expect(forumService.editMessage).toHaveBeenCalledWith(100, 'Стало');
+                expect(forumService.reply).not.toHaveBeenCalled();
+                expect(edited).toEqual([{ topicId: 42, message, approved: true }]);
+            });
+
+            it('returns the empty reply form and forgets the change', () => {
+                forumService.editMessage.mockReturnValue(posted(true));
+                typeText('Стало');
+
+                save();
+
+                expect(content()).toBe('');
+                expect(heading()).toBeUndefined();
+                expect(drafts.discardSentChange).toHaveBeenCalledWith(CHANGE);
+                expect(drafts.discardSent).not.toHaveBeenCalled();
+            });
+
+            it('refreshes the topic list, which may quote the message', () => {
+                forumService.editMessage.mockReturnValue(posted(true));
+                typeText('Стало');
+
+                save();
+
+                expect(spectator.inject(TopicListPagesService).refresh).toHaveBeenCalledTimes(1);
+            });
+
+            it('says that an edit sent the message to a moderator', () => {
+                forumService.editMessage.mockReturnValue(posted(false, OWN));
+                typeText('Стало');
+
+                save();
+
+                expect(edited).toEqual([{ topicId: 42, message: OWN, approved: false }]);
+                expect(spectator.inject(NotificationService).info).toHaveBeenCalledWith(
+                    'Сообщение отправлено на модерацию и появится после проверки.',
+                );
+            });
+
+            it('closes an untouched message without a request', () => {
+                save();
+
+                expect(forumService.editMessage).not.toHaveBeenCalled();
+                expect(confirmation.open).not.toHaveBeenCalled();
+                expect(heading()).toBeUndefined();
+                expect(content()).toBe('');
+            });
+
+            it('shows why the forum refused the edit and keeps the text', () => {
+                const errors = { title: undefined, text: undefined, other: 'Больше нельзя' };
+                forumService.editMessage.mockReturnValue(of({ status: 'rejected', errors }));
+                typeText('Стало');
+
+                save();
+
+                expect(spectator.query('[data-testid="composer-error"]')).toHaveText('Больше нельзя');
+                expect(content()).toBe('Стало');
+                expect(heading()).toBe('Редактирование');
+            });
+
+            it('goes on editing what the reader wrote while the edit was on its way', () => {
+                const outcome = new Subject<ForumPostOutcome>();
+                forumService.editMessage.mockReturnValue(outcome);
+                typeText('Стало');
+                save();
+                typeText('Стало. P.S.');
+
+                outcome.next({ status: 'posted', result: { topicId: 42, message: OWN, approved: true } });
+                spectator.detectChanges();
+
+                expect(content()).toBe('Стало. P.S.');
+                expect(heading()).toBe('Редактирование');
+            });
+
+            it('leaves the next topic alone when the edit is saved after the reader moved on', async () => {
+                const outcome = new Subject<ForumPostOutcome>();
+                forumService.editMessage.mockReturnValue(outcome);
+                typeText('Стало');
+                save();
+                await openTopic(43);
+                typeText('Другой ответ');
+
+                outcome.next({ status: 'posted', result: { topicId: 42, message: OWN, approved: true } });
+                spectator.detectChanges();
+
+                expect(drafts.discardSentChange).toHaveBeenCalledWith(CHANGE);
+                expect(content()).toBe('Другой ответ');
+            });
+
+            it('tells about a refusal that comes after the reader moved on', async () => {
+                const outcome = new Subject<ForumPostOutcome>();
+                forumService.editMessage.mockReturnValue(outcome);
+                typeText('Стало');
+                save();
+                await openTopic(43);
+
+                const errors = { title: undefined, text: 'Слишком коротко', other: undefined };
+                outcome.next({ status: 'rejected', errors });
+                spectator.detectChanges();
+
+                expect(spectator.query('[data-testid="composer-error"]')).toBeNull();
+                expect(spectator.inject(NotificationService).error).toHaveBeenCalledWith(
+                    'Правка не сохранена (Слишком коротко).',
+                );
+            });
+        });
+
+        describe('leaving', () => {
+            beforeEach(() => openLast());
+
+            it.each([
+                ['Esc', (): unknown => press('Escape')],
+                ['✕', (): unknown => spectator.click('[data-testid="composer-target-cancel"]')],
+            ])('closes an untouched message on %s without a question', (_control, leave) => {
+                leave();
+
+                expect(confirmation.open).not.toHaveBeenCalled();
+                expect(heading()).toBeUndefined();
+                expect(content()).toBe('');
+            });
+
+            it('asks before it drops a change, and drops it for good', () => {
+                confirmation.open.mockReturnValue(of('confirm'));
+                typeText('Стало');
+
+                press('Escape');
+
+                expect(confirmation.open).toHaveBeenCalledTimes(1);
+                expect(content()).toBe('');
+                expect(heading()).toBeUndefined();
+                expect(drafts.saveChange).toHaveBeenLastCalledWith({ ...CHANGE, text: '' });
+            });
+
+            it('goes on editing when the reader thinks better of it', () => {
+                confirmation.open.mockReturnValue(of('cancel'));
+                typeText('Стало');
+
+                press('Escape');
+
+                expect(content()).toBe('Стало');
+                expect(heading()).toBe('Редактирование');
+            });
+
+            it('answers another message once the edit is left', () => {
+                spectator.component.replyTo(createMessage());
+                spectator.detectChanges();
+
+                expect(heading()).toBe('Иванов И.И.');
+                expect(content()).toBe('');
+            });
+
+            it('quotes another message once the edit is left, not into the edited text', () => {
+                confirmation.open.mockReturnValue(of('confirm'));
+                typeText('Стало');
+
+                spectator.component.quote(createMessage({ html: '<p>цитата</p>' }));
+                spectator.detectChanges();
+
+                expect(content()).toBe('> цитата\n\n');
+                expect(heading()).toBe('Иванов И.И.');
+            });
+
+            it('leaves Esc to the browser while nothing is edited', () => {
+                press('Escape');
+
+                expect(press('Escape')).toBe(false);
+            });
+        });
+
+        describe('an unfinished change', () => {
+            it('is stored as the reader types, apart from the reply', async () => {
+                await openLast();
+
+                typeText('Стало');
+
+                expect(drafts.editChange).toHaveBeenLastCalledWith(CHANGE);
+                expect(drafts.edit).not.toHaveBeenCalled();
+            });
+
+            it('is forgotten once the text is what the forum holds', async () => {
+                await openLast();
+                typeText('Стало');
+
+                typeText('Было');
+
+                expect(drafts.editChange).toHaveBeenLastCalledWith({ ...CHANGE, text: '' });
+            });
+
+            it('is stored when the reader leaves the topic, which starts the next one afresh', async () => {
+                await openLast();
+                typeText('Стало');
+
+                await openTopic(43);
+
+                expect(drafts.saveChange).toHaveBeenCalledWith(CHANGE);
+                expect(drafts.save).not.toHaveBeenCalledWith(42, expect.anything());
+                expect(heading()).toBeUndefined();
+                expect(content()).toBe('');
+            });
+
+            it('opens with its topic, back in the edit', async () => {
+                drafts.getChange.mockResolvedValue({ ...CHANGE, topicId: 43 });
+
+                await openTopic(43);
+
+                expect(drafts.getChange).toHaveBeenLastCalledWith(43);
+                expect(content()).toBe('Стало');
+                expect(heading()).toBe('Редактирование');
+                expect(spectator.query('[data-testid="composer-target-text"]')).toHaveText('Было');
+            });
+
+            it('is saved and asked about like any other once it is back', async () => {
+                drafts.getChange.mockResolvedValue({ ...CHANGE, topicId: 43 });
+                await openTopic(43);
+                confirmation.open.mockReturnValue(of('cancel'));
+                forumService.editMessage.mockReturnValue(posted(true));
+
+                press('Escape');
+                save();
+
+                expect(confirmation.open).toHaveBeenCalledTimes(1);
+                expect(forumService.editMessage).toHaveBeenCalledWith(100, 'Стало');
+            });
+
+            it('gives way to an unsent reply', async () => {
+                drafts.get.mockResolvedValue('Начатый ответ');
+                drafts.getChange.mockResolvedValue({ ...CHANGE, topicId: 43 });
+
+                await openTopic(43);
+
+                expect(content()).toBe('Начатый ответ');
+                expect(heading()).toBeUndefined();
+            });
+
+            it('comes back on ↑ in place of the posted text', async () => {
+                drafts.getChange.mockResolvedValue(CHANGE);
+
+                await openLast();
+
+                expect(content()).toBe('Стало');
+            });
+
+            it('of another message does not get into the one ↑ opens', async () => {
+                drafts.getChange.mockResolvedValue({ ...CHANGE, messageId: 99 });
+
+                await openLast();
+
+                expect(content()).toBe('Было');
+            });
         });
     });
 });

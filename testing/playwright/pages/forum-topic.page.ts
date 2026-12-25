@@ -23,9 +23,10 @@ export class ForumTopicPage extends BasePage {
     /** CodeMirror's own box inside the field, which paints the field's fill. */
     readonly composerField = this.composerEditor.locator('.cm-editor');
     readonly send = this.page.getByTestId('forum-send');
-    readonly replyChip = this.page.getByTestId('composer-reply');
-    readonly replyChipAuthor = this.page.getByTestId('composer-reply-author');
-    readonly cancelReply = this.page.getByTestId('composer-reply-cancel');
+    /** The line above the field: the answered message, or the one being edited. */
+    readonly composerTarget = this.page.getByTestId('composer-target');
+    readonly composerTargetHeading = this.page.getByTestId('composer-target-heading');
+    readonly cancelTarget = this.page.getByTestId('composer-target-cancel');
     readonly composerError = this.page.getByTestId('composer-error');
     readonly composerActions = this.page.getByTestId('composer-actions');
     readonly composerFrame = this.page.getByTestId('composer-frame');
@@ -214,6 +215,20 @@ export class ForumTopicPage extends BasePage {
     async write(text: string): Promise<void> {
         await this.composerText.click();
         await this.page.keyboard.insertText(text);
+    }
+
+    /** Writes on where the cursor is, without a click that would move it. */
+    async writeOn(text: string): Promise<void> {
+        await this.page.keyboard.insertText(text);
+    }
+
+    /** ↑ in the field, which opens the reader's last message when there is nothing in it. */
+    async pressUp(): Promise<void> {
+        await this.composerText.press('ArrowUp');
+    }
+
+    async pressEscape(): Promise<void> {
+        await this.composerText.press('Escape');
     }
 
     /** Ctrl+Enter, ⌘+Enter on a Mac. */

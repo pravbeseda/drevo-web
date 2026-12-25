@@ -28,6 +28,10 @@ export function mockForumDraftProvider(drafts: ReadonlyMap<number, string> = new
                 edit: jest.fn(),
                 save,
                 discardSent: jest.fn().mockResolvedValue(undefined),
+                getChange: jest.fn().mockResolvedValue(undefined),
+                editChange: jest.fn(),
+                saveChange: jest.fn().mockResolvedValue(undefined),
+                discardSentChange: jest.fn().mockResolvedValue(undefined),
             };
         },
     };

@@ -27,6 +27,11 @@ if (typeof Element.prototype.scrollTo !== 'function') {
     };
 }
 
+// jsdom lays nothing out, and CodeMirror measures its text through this
+if (typeof Range.prototype.getClientRects !== 'function') {
+    Range.prototype.getClientRects = (): DOMRectList => document.body.getClientRects();
+}
+
 // Polyfill CSS.escape for tests
 if (typeof CSS === 'undefined') {
     Object.defineProperty(globalThis, 'CSS', { writable: true, configurable: true, value: {} });

@@ -70,6 +70,16 @@ export interface ForumMessageDto {
     readonly postedAt: string;
     /** Server-rendered wiki HTML. */
     readonly html: string;
+    /** Whether the reader may edit it now: an author has a day, a moderator any time. */
+    readonly editable: boolean;
+}
+
+/** A message as its author wrote it — what an edit starts from. */
+export interface ForumMessageSourceDto {
+    /** The topic's title on the message that opens it; null on a reply. */
+    readonly title: string | null;
+    /** Wiki markup. */
+    readonly text: string;
 }
 
 export interface ForumMessageListResponseDto {
@@ -100,7 +110,12 @@ export interface ForumReplyRequestDto {
     readonly parentId?: number;
 }
 
-/** What a new topic and a reply are answered with alike. */
+/** A title left out stays as it is. */
+export interface ForumEditMessageRequestDto {
+    readonly text: string;
+}
+
+/** What a new topic, a reply and an edit are answered with alike. */
 export interface ForumPostedMessageDto {
     readonly topicId: number;
     readonly message: ForumMessageDto;

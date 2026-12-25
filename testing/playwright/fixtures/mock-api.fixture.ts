@@ -692,17 +692,18 @@ export async function mockForumTopicPagedApi(
 /** The field errors a refused forum post answers with, keyed by the request's field names. */
 export type ForumFieldErrors = Readonly<Record<string, readonly string[]>>;
 
-/** Answers a forum post as the backend does: 201 with what was posted, 422 when its rules refuse it. */
+/** Answers a forum post as the backend does: 201 with what was posted (200 for an edit), 422 when its rules refuse it. */
 function fulfillForumPost(
     route: Route,
     reply: ForumPostedMessageDto | { readonly refused: ForumFieldErrors },
+    status = 201,
 ): Promise<void> {
     return 'refused' in reply
         ? fulfillProblem(route, 422, 'The forum refused the post', {
               type: 'https://drevo-info.ru/problems/forum-post-refused',
               errors: reply.refused,
           })
-        : route.fulfill({ status: 201, json: reply });
+        : route.fulfill({ status, json: reply });
 }
 
 /** Mock POST /api/v2/forum/topics */
@@ -723,6 +724,24 @@ export async function mockForumReplyApi(
 ): Promise<void> {
     await page.route(new RegExp(`/api/v2/forum/topics/${topicId}/messages$`), route =>
         route.request().method() === 'POST' ? fulfillForumPost(route, reply) : route.fallback(),
+    );
+}
+
+/** Mock GET /api/v2/forum/messages/:id/source — the markup an edit of a reply starts from */
+export async function mockForumMessageSourceApi(page: Page, messageId: number, text: string): Promise<void> {
+    await page.route(new RegExp(`/api/v2/forum/messages/${messageId}/source$`), route =>
+        route.fulfill({ json: { title: null, text } }),
+    );
+}
+
+/** Mock PATCH /api/v2/forum/messages/:id */
+export async function mockForumEditMessageApi(
+    page: Page,
+    messageId: number,
+    reply: ForumPostedMessageDto | { readonly refused: ForumFieldErrors },
+): Promise<void> {
+    await page.route(new RegExp(`/api/v2/forum/messages/${messageId}$`), route =>
+        route.request().method() === 'PATCH' ? fulfillForumPost(route, reply, 200) : route.fallback(),
     );
 }
 
