@@ -30,7 +30,7 @@ import { ForumMessage, ForumPostedMessage, ForumPostErrors, ForumPostOutcome } f
 import { IconComponent } from '@drevo-web/ui/icon';
 import { IconButtonComponent } from '@drevo-web/ui/icon-button';
 import { BehaviorSubject, EMPTY, forkJoin, Observable, Subject } from 'rxjs';
-import { catchError, exhaustMap, filter, finalize, first, switchMap, tap } from 'rxjs/operators';
+import { catchError, filter, finalize, first, switchMap, tap } from 'rxjs/operators';
 
 /** The status the forum answers with when the reader may no longer edit the message. */
 const FORBIDDEN_STATUS = 403;
@@ -41,6 +41,13 @@ interface SentText {
     readonly text: string;
     /** Absent for a reply. */
     readonly editing: EditedMessage | undefined;
+}
+
+/** A message to open for editing. */
+interface EditRequest {
+    readonly message: ForumMessage;
+    /** Whether a reply the reader has started may be set aside for it. */
+    readonly overReply: boolean;
 }
 
 /** What the text in the field is about, as the line above it says. */
@@ -54,7 +61,8 @@ interface ComposerTarget {
  * The reply form at the bottom of a topic. Without a chosen message the reply
  * answers the topic itself; the cards choose one through `replyTo` and `quote`.
  * It rests folded to the field alone and unfolds its bar while in use.
- * ↑ in the empty field opens the reader's last message for editing instead.
+ * A posted message chosen from a card, or the reader's last one on ↑ in the
+ * empty field, is edited in its place; a started reply waits until that is over.
  * Each topic keeps its own unsent text, a reply or an edit, as a draft.
  */
 @Component({
@@ -80,7 +88,8 @@ export class ForumComposerComponent {
     private readonly edit = inject(ForumMessageEditService);
     private readonly injector = inject(Injector);
 
-    private readonly _draft = signal('');
+    /** The reply; an edited message has its text in `edit`. */
+    private readonly _reply = signal('');
     private readonly _replyTarget = signal<ForumMessage | undefined>(undefined);
     private readonly _sending = signal(false);
     private readonly _error = signal<string | undefined>(undefined);
@@ -92,7 +101,9 @@ export class ForumComposerComponent {
     /** Whether the topic's stored draft has been read; until then an empty field says nothing about it. */
     private readonly draftLoadedSubject = new BehaviorSubject(false);
 
-    private readonly openLastSubject = new Subject<ForumMessage>();
+    private readonly openEditSubject = new Subject<EditRequest>();
+    /** The message whose markup is loading. */
+    private openingId: number | undefined;
 
     private readonly field = viewChild.required<string, ElementRef<HTMLElement>>('field', { read: ElementRef });
     private readonly editor = viewChild.required(EditorComponent);
@@ -108,19 +119,20 @@ export class ForumComposerComponent {
     /** What an edited message became; not approved, it left the topic for a moderator. */
     readonly edited = output<ForumPostedMessage>();
 
-    readonly draft = this._draft.asReadonly();
+    /** The text in the field. */
+    readonly draft = computed(() => (this.edit.message() ? this.edit.text() : this._reply()));
     readonly replyTarget = this._replyTarget.asReadonly();
     readonly sending = this._sending.asReadonly();
     readonly error = this._error.asReadonly();
     readonly expanded = this._expanded.asReadonly();
-    readonly canSend = computed(() => !this._sending() && this._draft().trim().length > 0);
+    readonly canSend = computed(() => !this._sending() && this.draft().trim().length > 0);
 
     /** Anything the reader has started, or is about to, keeps the bar on screen. */
     protected readonly open = computed(
         () =>
             this._focused() ||
             this._expanded() ||
-            this._draft().length > 0 ||
+            this.draft().length > 0 ||
             this.target() !== undefined ||
             this._error() !== undefined,
     );
@@ -161,9 +173,9 @@ export class ForumComposerComponent {
                 takeUntilDestroyed(),
             )
             .subscribe(({ reply, change }) => this.restoreDraft(reply, change));
-        this.openLastSubject
+        this.openEditSubject
             .pipe(
-                exhaustMap(message => this.loadEdit(message)),
+                switchMap(request => this.openEdit(request)),
                 takeUntilDestroyed(),
             )
             .subscribe();
@@ -182,13 +194,25 @@ export class ForumComposerComponent {
         this.leaveEdit(() => {
             const quoted = quoteForumText(htmlToLines(message.html, this.document));
             this._replyTarget.set(message);
-            this.updateDraft(`${quoted}\n\n${this._draft()}`);
+            this.updateDraft(`${quoted}\n\n${this._reply()}`);
             this.editor().focus();
         });
     }
 
+    editMessage(message: ForumMessage): void {
+        if (this.edit.message()?.id === message.id) {
+            this.editor().focus();
+            return;
+        }
+        this.leaveEdit(() => this.openEditSubject.next({ message, overReply: true }));
+    }
+
     cancelTarget(): void {
-        this.leaveEdit(() => this._replyTarget.set(undefined));
+        if (this.edit.message()) {
+            this.leaveEdit();
+        } else {
+            this._replyTarget.set(undefined);
+        }
     }
 
     toggleExpanded(): void {
@@ -219,7 +243,7 @@ export class ForumComposerComponent {
 
     onDraftChanged(text: string): void {
         // The editor echoes the text this component put into it; only the reader's typing clears the refusal.
-        if (text === this._draft()) {
+        if (text === this.draft()) {
             return;
         }
         this.updateDraft(text);
@@ -231,7 +255,7 @@ export class ForumComposerComponent {
             return;
         }
 
-        const sent: SentText = { topicId: this.topicId(), text: this._draft(), editing: this.edit.message() };
+        const sent: SentText = { topicId: this.topicId(), text: this.draft(), editing: this.edit.message() };
         if (sent.text === sent.editing?.source) {
             this.leaveEdit();
             return;
@@ -267,7 +291,7 @@ export class ForumComposerComponent {
         }
     }
 
-    /** The reader may have moved to another topic meanwhile, or left the edit: the field is not that text's any more. */
+    /** Whether the field still holds that text: the reader may have moved to another topic, to an edit or back from it. */
     private isStillOpen({ topicId, editing }: SentText): boolean {
         return topicId === this.draftTopicId && editing?.id === this.edit.message()?.id;
     }
@@ -299,12 +323,12 @@ export class ForumComposerComponent {
             // The list stays beside whichever topic the reader is in by now.
             this.pages.refresh();
         }
-        if (!this.isStillOpen(sent)) {
+        if (topicId !== this.draftTopicId) {
             return;
         }
         // What the reader wrote while the reply was on its way exists nowhere else.
-        if (this._draft() === text) {
-            this.clear();
+        if (this._reply() === text) {
+            this.clearReply();
         }
         if (approved) {
             this.posted.emit(message);
@@ -316,17 +340,13 @@ export class ForumComposerComponent {
     private applyEdited(result: ForumPostedMessage, sent: SentText, editing: EditedMessage): void {
         const { topicId, text } = sent;
         const { message, approved } = result;
-        this.edit.discardSentDraft(topicId, editing, text);
+        const wasOpen = this.isStillOpen(sent);
+        this.edit.settle(topicId, editing, text, message);
+        if (wasOpen && !this.edit.message()) {
+            this._expanded.set(false);
+        }
         this.logger.info('Message edited', { topicId, messageId: message.id, approved });
         this.pages.refresh();
-        if (this.isStillOpen(sent)) {
-            if (this._draft() === text) {
-                this.clear();
-            } else {
-                // The reader wrote on while the edit was on its way: they are now changing what it saved.
-                this.edit.start({ id: editing.id, excerpt: messageExcerpt(message, this.document), source: text });
-            }
-        }
         this.edited.emit(result);
         if (!approved) {
             this.announceModeration();
@@ -337,33 +357,43 @@ export class ForumComposerComponent {
         this.notification.info('Сообщение отправлено на модерацию и появится после проверки.');
     }
 
-    /** Whether the field may take a message to edit: nothing in it is written, answered or edited. */
+    /** Whether nothing in the field is written, answered or edited. */
     private isFieldFree(): boolean {
-        return this._draft() === '' && this.target() === undefined;
+        return this.draft() === '' && this.target() === undefined;
     }
 
     private openLast(): boolean {
         const message = this.lastOwnMessage();
-        if (!message || this._sending() || !this.isFieldFree()) {
+        if (!message || !this.isFieldFree()) {
             return false;
         }
-        this.openLastSubject.next(message);
+        // The key repeats while it is held down.
+        if (this.openingId !== message.id) {
+            this.openEditSubject.next({ message, overReply: false });
+        }
         return true;
     }
 
-    private loadEdit(message: ForumMessage): Observable<unknown> {
+    private openEdit({ message, overReply }: EditRequest): Observable<unknown> {
         const topicId = this.topicId();
+        this.openingId = message.id;
 
         return forkJoin({
             loaded: this.edit.load(topicId, message),
             draftLoaded: this.draftLoadedSubject.pipe(first(Boolean)),
         }).pipe(
             // The field may have been taken by a reply or by another topic while the markup was loading.
-            filter(() => topicId === this.draftTopicId && !this._sending() && this.isFieldFree()),
+            filter(() => topicId === this.draftTopicId && (overReply ? !this.edit.message() : this.isFieldFree())),
             tap(({ loaded }) => {
-                this.edit.start(loaded.message);
-                this._draft.set(loaded.text);
-                afterNextRender(() => this.editor().moveCursorToEnd(), { injector: this.injector });
+                this.edit.start(loaded);
+                this._error.set(undefined);
+                afterNextRender(
+                    () => {
+                        this.editor().moveCursorToEnd();
+                        this.editor().focus();
+                    },
+                    { injector: this.injector },
+                );
             }),
             catchError((error: unknown) => {
                 // The time to edit has run out, or somebody has replied to the topic: an answer, not a fault.
@@ -371,6 +401,7 @@ export class ForumComposerComponent {
                 this.logger[refused ? 'info' : 'error']('Failed to open a message for editing', error);
                 return EMPTY;
             }),
+            finalize(() => (this.openingId = undefined)),
         );
     }
 
@@ -390,14 +421,11 @@ export class ForumComposerComponent {
         }
 
         this.edit
-            .confirmLeaving(this._draft())
+            .leave(this.textTopicId())
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe(() => {
-                this._draft.set('');
-                // A blank text deletes what is stored of the change.
-                this.storeDraft();
-                this.clear();
                 this._error.set(undefined);
+                this._expanded.set(false);
                 next?.();
             });
     }
@@ -405,61 +433,60 @@ export class ForumComposerComponent {
     private enterTopic(topicId: number): void {
         if (this.draftTopicId !== undefined) {
             this.storeDraft();
-            this.clear();
+            this.edit.stop();
+            this.clearReply();
             this._error.set(undefined);
         }
         this.draftTopicId = topicId;
         this.draftLoadedSubject.next(false);
     }
 
-    /**
-     * What the reader typed while the drafts were loading wins over them, and
-     * a reply over a change to a message: that one comes back on ↑.
-     */
+    /** What the reader typed while the drafts were loading wins over them; a change it covers comes back once its message is opened. */
     private restoreDraft(reply: string | undefined, change: ForumMessageChange | undefined): void {
-        if (reply !== undefined && this._draft() === '') {
-            this._draft.set(reply);
+        const untouched = this.isFieldFree();
+        if (reply !== undefined && this._reply() === '') {
+            this._reply.set(reply);
             this.logger.info('Draft restored', { topicId: this.draftTopicId, length: reply.length });
-        } else if (change && this.isFieldFree()) {
-            this.edit.resume(change);
-            this._draft.set(change.text);
         }
-        // Last, so that a ↑ pressed meanwhile finds the field as the draft left it.
+        if (change && untouched) {
+            this.edit.resume(change);
+        }
+        // Last, so that a ↑ pressed meanwhile finds the field as the drafts left it.
         this.draftLoadedSubject.next(true);
     }
 
     private storeDraft(): void {
         const topicId = this.draftTopicId;
-        const text = this._draft();
-        const editing = this.edit.message();
-        if (topicId === undefined || (!this.draftLoadedSubject.value && text === '')) {
-            return;
-        }
-        if (editing) {
-            this.edit.storeDraft(topicId, editing, text);
-        } else {
-            void this.drafts.save(topicId, text);
-        }
-    }
-
-    private updateDraft(text: string): void {
-        this._draft.set(text);
-        const topicId = this.draftTopicId;
-        const editing = this.edit.message();
+        const reply = this._reply();
         if (topicId === undefined) {
             return;
         }
-        if (editing) {
-            this.edit.keepDraft(topicId, editing, text);
+        this.edit.store(topicId);
+        if (this.draftLoadedSubject.value || reply !== '') {
+            void this.drafts.save(topicId, reply);
+        }
+    }
+
+    /** The topic the field's text belongs to: right after the reader moves on, still the one they left. */
+    private textTopicId(): number {
+        return this.draftTopicId ?? this.topicId();
+    }
+
+    private updateDraft(text: string): void {
+        const topicId = this.textTopicId();
+        if (this.edit.message()) {
+            this.edit.type(topicId, text);
         } else {
+            this._reply.set(text);
             this.drafts.edit(topicId, text);
         }
     }
 
-    private clear(): void {
-        this._draft.set('');
+    private clearReply(): void {
+        this._reply.set('');
         this._replyTarget.set(undefined);
-        this.edit.stop();
-        this._expanded.set(false);
+        if (!this.edit.message()) {
+            this._expanded.set(false);
+        }
     }
 }

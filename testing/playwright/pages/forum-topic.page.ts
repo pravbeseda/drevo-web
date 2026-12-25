@@ -159,9 +159,23 @@ export class ForumTopicPage extends BasePage {
 
     /** «Цитировать» from the ⋯ menu of a card. */
     async quote(id: number): Promise<void> {
+        await this.openMenu(id);
+        await this.page.getByTestId('message-quote').click();
+    }
+
+    /** «Редактировать» in the open ⋯ menu; only a message the reader may edit has it. */
+    readonly menuEdit = this.page.getByTestId('message-edit');
+
+    /** «Редактировать» from the ⋯ menu of a card. */
+    async edit(id: number): Promise<void> {
+        await this.openMenu(id);
+        await this.menuEdit.click();
+    }
+
+    async openMenu(id: number): Promise<void> {
         await this.revealActions(id);
         await this.message(id).getByTestId('message-more').click();
-        await this.page.getByTestId('message-quote').click();
+        await this.page.getByTestId('message-quote').waitFor();
     }
 
     private outsideFeedPx(id: number, testId: string): Promise<number> {

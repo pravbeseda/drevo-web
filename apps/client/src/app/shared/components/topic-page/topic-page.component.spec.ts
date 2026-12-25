@@ -613,6 +613,16 @@ describe('TopicPageComponent', () => {
             expect(offered()).toBe(100);
         });
 
+        it('edits the message whose edit was chosen, whoever wrote it', () => {
+            render(createTopicPage([createMessage(1, { editable: true }), own(2)], 1, 1));
+            const composer = spectator.query(ForumComposerComponent) as ForumComposerComponent;
+            const editMessage = jest.spyOn(composer, 'editMessage').mockReturnValue(undefined);
+
+            spectator.triggerEventHandler(MessageCardComponent, 'edit', undefined);
+
+            expect(editMessage).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+        });
+
         it('shows the edited text in the place of the message', () => {
             render(createTopicPage([createMessage(1), own(2), createMessage(3)], 1, 1));
 

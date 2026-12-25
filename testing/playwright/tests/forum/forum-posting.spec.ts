@@ -523,6 +523,43 @@ test.describe('Forum posting', () => {
         });
     });
 
+    test.describe('editing from the menu of a message', () => {
+        const EDITABLE_ID = 2;
+        const EDITABLE = { ...MESSAGES[1], editable: true };
+        const EDITED = { ...EDITABLE, html: '<p>Исправлено</p>' };
+
+        test('edits a message in the middle of the topic and brings the started reply back', async ({
+            authenticatedPage: page,
+        }) => {
+            const last = createForumMessageDto({ author: { id: 102, name: 'Петров П.П.' } }, EDITABLE_ID + 1);
+            await mockForumMessageSourceApi(page, EDITABLE_ID, 'Исправ');
+            await mockForumEditMessageApi(page, EDITABLE_ID, createForumPostedMessageDto(TOPIC_ID, EDITED));
+            const topic = await openTopic(page, [MESSAGES[0], EDITABLE, last]);
+            await topic.write('Начатый ответ');
+
+            await topic.edit(EDITABLE_ID);
+            await expect(topic.composerTargetHeading).toHaveText('Редактирование');
+            await expect(topic.composerText).toHaveText('Исправ');
+            await expect(topic.composerText).toBeFocused();
+            await topic.writeOn('лено');
+            const sent = nextBody(page, 'PATCH', /\/api\/v2\/forum\/messages\/2$/);
+            await topic.send.click();
+
+            expect(await sent).toEqual({ text: 'Исправлено' });
+            await expect(topic.message(EDITABLE_ID)).toContainText('Исправлено');
+            await expect(topic.composerTarget).toHaveCount(0);
+            await expect(topic.composerText).toHaveText('Начатый ответ');
+        });
+
+        test('offers no edit of a message the server keeps from the reader', async ({ authenticatedPage: page }) => {
+            const topic = await openTopic(page, [MESSAGES[0], EDITABLE]);
+
+            await topic.openMenu(1);
+
+            await expect(topic.menuEdit).toHaveCount(0);
+        });
+    });
+
     test.describe('starting a topic', () => {
         test('starts a topic in the section the list shows and opens it beside the list', async ({
             authenticatedPage: page,

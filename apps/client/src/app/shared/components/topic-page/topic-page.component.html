@@ -38,6 +38,7 @@
                     [parent]="item.parent"
                     (reply)="composer.replyTo(item.message)"
                     (quote)="composer.quote(item.message)"
+                    (edit)="composer.editMessage(item.message)"
                 />
             }
 

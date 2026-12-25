@@ -61,10 +61,10 @@ describe('ForumMessageEditService', () => {
         });
     });
 
-    describe('confirmLeaving', () => {
-        const leave = (text: string): boolean => {
+    describe('leave', () => {
+        const leave = (): boolean => {
             let left = false;
-            spectator.service.confirmLeaving(text).subscribe(() => (left = true));
+            spectator.service.leave(TOPIC_ID).subscribe(() => (left = true));
             return left;
         };
 
@@ -72,28 +72,37 @@ describe('ForumMessageEditService', () => {
             ['the posted text', 'Было'],
             ['a blank text', ' \n'],
         ])('asks nothing about %s', (_case, text) => {
-            spectator.service.start(EDITED);
+            spectator.service.start({ message: EDITED, text });
 
-            expect(leave(text)).toBe(true);
+            expect(leave()).toBe(true);
             expect(confirmation.open).not.toHaveBeenCalled();
+            expect(spectator.service.message()).toBeUndefined();
         });
 
-        it.each([
-            ['confirm', true],
-            ['cancel', false],
-            [undefined, false],
-        ])('answered %s to a change, lets it go: %s', (answer, left) => {
-            confirmation.open.mockReturnValue(of(answer));
-            spectator.service.start(EDITED);
+        it('drops a change and its draft on the reader’s word', () => {
+            confirmation.open.mockReturnValue(of('confirm'));
+            spectator.service.start({ message: EDITED, text: 'Стало' });
 
-            expect(leave('Стало')).toBe(left);
+            expect(leave()).toBe(true);
+            expect(drafts.saveChange).toHaveBeenCalledWith({ ...CHANGE, text: '' });
+            expect(spectator.service.message()).toBeUndefined();
+            expect(spectator.service.text()).toBe('');
+        });
+
+        it.each(['cancel', undefined])('keeps a change when the reader answers %s', answer => {
+            confirmation.open.mockReturnValue(of(answer));
+            spectator.service.start({ message: EDITED, text: 'Стало' });
+
+            expect(leave()).toBe(false);
+            expect(drafts.saveChange).not.toHaveBeenCalled();
+            expect(spectator.service.text()).toBe('Стало');
         });
 
         it('asks about a change brought back from a draft', () => {
             confirmation.open.mockReturnValue(of('cancel'));
             spectator.service.resume(CHANGE);
 
-            leave('Стало');
+            leave();
 
             expect(spectator.service.message()).toEqual({ ...EDITED, source: undefined });
             expect(confirmation.open).toHaveBeenCalledTimes(1);
@@ -102,23 +111,58 @@ describe('ForumMessageEditService', () => {
 
     describe('the draft', () => {
         it('holds the change', () => {
-            spectator.service.keepDraft(TOPIC_ID, EDITED, 'Стало');
-            spectator.service.storeDraft(TOPIC_ID, EDITED, 'Стало');
+            spectator.service.start({ message: EDITED, text: 'Было' });
+
+            spectator.service.type(TOPIC_ID, 'Стало');
+            spectator.service.store(TOPIC_ID);
 
             expect(drafts.editChange).toHaveBeenCalledWith(CHANGE);
             expect(drafts.saveChange).toHaveBeenCalledWith(CHANGE);
         });
 
         it('is dropped once the text is the posted one again', () => {
-            spectator.service.keepDraft(TOPIC_ID, EDITED, 'Было');
+            spectator.service.start({ message: EDITED, text: 'Стало' });
+
+            spectator.service.type(TOPIC_ID, 'Было');
 
             expect(drafts.editChange).toHaveBeenCalledWith({ ...CHANGE, text: '' });
         });
 
-        it('goes with the change that was saved', () => {
-            spectator.service.discardSentDraft(TOPIC_ID, EDITED, 'Стало');
+        it('is left alone while nothing is edited', () => {
+            spectator.service.store(TOPIC_ID);
+
+            expect(drafts.saveChange).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('settle', () => {
+        const SAVED: ForumMessage = { ...POSTED, html: '<p>Стало</p>' };
+
+        it('ends the edit whose text was saved, with its draft', () => {
+            spectator.service.start({ message: EDITED, text: 'Стало' });
+
+            spectator.service.settle(TOPIC_ID, EDITED, 'Стало', SAVED);
 
             expect(drafts.discardSentChange).toHaveBeenCalledWith(CHANGE);
+            expect(spectator.service.message()).toBeUndefined();
+        });
+
+        it('goes on from what was saved when the reader has written on since', () => {
+            spectator.service.start({ message: EDITED, text: 'Стало иначе' });
+
+            spectator.service.settle(TOPIC_ID, EDITED, 'Стало', SAVED);
+
+            expect(spectator.service.message()).toEqual({ id: 100, excerpt: 'Стало', source: 'Стало' });
+            expect(spectator.service.text()).toBe('Стало иначе');
+        });
+
+        it('leaves alone the edit of another message', () => {
+            const other: EditedMessage = { ...EDITED, id: 101 };
+            spectator.service.start({ message: other, text: 'Стало' });
+
+            spectator.service.settle(TOPIC_ID, EDITED, 'Стало', SAVED);
+
+            expect(spectator.service.message()).toEqual(other);
         });
     });
 });
