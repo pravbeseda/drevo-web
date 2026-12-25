@@ -94,6 +94,7 @@ describe('ForumTopicPageDataService', () => {
             author: { id: undefined, name: 'Автор' },
             createdAt: new Date('2025-03-15T10:00:00Z'),
             html: '',
+            editable: false,
         });
         const pageOf = (ids: readonly number[], firstUnreadId: number, page: number): ForumTopicPage => ({
             topic: { ...topicPage.topic, firstUnreadId },

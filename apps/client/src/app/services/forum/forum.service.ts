@@ -32,9 +32,12 @@ const REFUSED_STATUS = 422;
  * silent for it, so every cause gets a message under the form.
  */
 const FORBIDDEN_STATUS = 403;
-/** The problem type a `readonly` — banned — account is answered with. */
-const RESTRICTED_ACCOUNT_PROBLEM = 'https://drevo-info.ru/problems/account-restricted';
-const RESTRICTED_ACCOUNT_MESSAGE = 'Ваш аккаунт ограничен: писать на форуме нельзя.';
+/** What to tell the reader about a 403, by its problem type. */
+const FORBIDDEN_MESSAGES: ReadonlyMap<string | undefined, string> = new Map([
+    // A `readonly` — banned — account.
+    ['https://drevo-info.ru/problems/account-restricted', 'Ваш аккаунт ограничен: писать на форуме нельзя.'],
+    ['https://drevo-info.ru/problems/forum-message-not-editable', 'Это сообщение больше нельзя редактировать.'],
+]);
 /** A request the API turned down without a word for the reader: it and this version of the site disagree. */
 const NOT_SENT_MESSAGE = 'Не удалось отправить. Обновите страницу и попробуйте снова.';
 
@@ -118,6 +121,21 @@ export class ForumService {
         );
     }
 
+    /**
+     * The wiki markup of a message, its line breaks as the editor writes them:
+     * the legacy form stored `\r\n`, which would make an untouched text look changed.
+     */
+    getMessageSource(id: number): Observable<string> {
+        return this.forumApiService.getMessageSource(id).pipe(map(dto => dto.text.replace(/\r\n?/g, '\n')));
+    }
+
+    /**
+     * Replace the text of a message. Refusals are outcomes, as in `createTopic`.
+     */
+    editMessage(id: number, text: string): Observable<ForumPostOutcome> {
+        return this.outcome(this.forumApiService.editMessage(id, { text }));
+    }
+
     private outcome(posted$: Observable<ForumPostedMessageDto>): Observable<ForumPostOutcome> {
         return posted$.pipe(
             map((dto): ForumPostOutcome => ({ status: 'posted', result: this.mapPosted(dto) })),
@@ -130,8 +148,7 @@ export class ForumService {
             return throwError(() => error);
         }
         if (error.status === FORBIDDEN_STATUS) {
-            const restricted = readApiErrorBody(error)?.type === RESTRICTED_ACCOUNT_PROBLEM;
-            const other = restricted ? RESTRICTED_ACCOUNT_MESSAGE : NOT_SENT_MESSAGE;
+            const other = FORBIDDEN_MESSAGES.get(readApiErrorBody(error)?.type) ?? NOT_SENT_MESSAGE;
             return of({ status: 'rejected', errors: { title: undefined, text: undefined, other } });
         }
         if (error.status !== REFUSED_STATUS) {
@@ -227,6 +244,7 @@ export class ForumService {
             author: { id: dto.author.id ?? undefined, name: dto.author.name ?? '' },
             createdAt: parseDate(dto.postedAt),
             html: dto.html,
+            editable: dto.editable,
         };
     }
 }

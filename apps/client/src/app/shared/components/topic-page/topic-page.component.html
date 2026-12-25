@@ -56,7 +56,9 @@
         class="topic-page__composer"
         data-testid="topic-composer"
         [topicId]="topic.id"
+        [lastOwnMessage]="lastOwnMessage()"
         (posted)="onPosted($event)"
+        (edited)="onEdited($event)"
     />
 } @else if (isNotFound()) {
     <app-error

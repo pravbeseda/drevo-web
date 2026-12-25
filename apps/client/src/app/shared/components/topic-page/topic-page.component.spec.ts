@@ -43,6 +43,7 @@ function createMessage(id: number, overrides: Partial<ForumMessage> = {}): Forum
         author: { id: undefined, name: `Автор ${id}` },
         createdAt: new Date('2025-03-15T10:00:00Z'),
         html: `<p>Сообщение ${id}</p>`,
+        editable: false,
         ...overrides,
     };
 }
@@ -570,6 +571,71 @@ describe('TopicPageComponent', () => {
 
             expect(navigate).toHaveBeenCalledWith(['/', 'forum', 'topic', '42', 100]);
             expect(cardIds()).toEqual(['message-3']);
+        });
+    });
+
+    describe('editing', () => {
+        const OWN_ID = 7;
+        const own = (id: number, overrides: Partial<ForumMessage> = {}): ForumMessage =>
+            createMessage(id, { author: { id: OWN_ID, name: 'Я' }, editable: true, ...overrides });
+        const offered = (): number | undefined => spectator.query(ForumComposerComponent)?.lastOwnMessage()?.id;
+        const edit = (message: ForumMessage, approved = true): void => {
+            spectator.triggerEventHandler(ForumComposerComponent, 'edited', { topicId: 42, message, approved });
+            spectator.detectChanges();
+        };
+
+        beforeEach(() => user.next(createMockUser({ id: OWN_ID })));
+
+        it('offers the last message of the reader, whoever wrote after it', () => {
+            render(createTopicPage([own(1), own(2), createMessage(3, { editable: true })], 1, 1));
+
+            expect(offered()).toBe(2);
+        });
+
+        it('offers nothing when the last message of the reader may not be edited', () => {
+            render(createTopicPage([own(1), own(2, { editable: false })], 1, 1));
+
+            expect(offered()).toBeUndefined();
+        });
+
+        it('offers nothing while later messages are not loaded, among which may be a later one of the reader', () => {
+            render(createTopicPage([own(1)], 1, 2));
+
+            expect(offered()).toBeUndefined();
+        });
+
+        it('offers the message the reader has just posted', () => {
+            render(createTopicPage([own(1)], 1, 1));
+
+            spectator.triggerEventHandler(ForumComposerComponent, 'posted', own(100));
+            spectator.detectChanges();
+
+            expect(offered()).toBe(100);
+        });
+
+        it('shows the edited text in the place of the message', () => {
+            render(createTopicPage([createMessage(1), own(2), createMessage(3)], 1, 1));
+
+            edit(own(2, { html: '<p>Правка</p>' }));
+
+            expect(cardIds()).toEqual(['message-1', 'message-2', 'message-3']);
+            expect(spectator.query('[data-testid="message-2"]')).toHaveText('Правка');
+        });
+
+        it('takes a message that waits for a moderator out of the feed', () => {
+            render(createTopicPage([createMessage(1), own(2), createMessage(3)], 1, 1));
+
+            edit(own(2), false);
+
+            expect(cardIds()).toEqual(['message-1', 'message-3']);
+        });
+
+        it('leaves the feed alone when the edit was made in another topic', () => {
+            render(createTopicPage([createMessage(1)], 1, 1));
+
+            edit(own(200));
+
+            expect(cardIds()).toEqual(['message-1']);
         });
     });
 

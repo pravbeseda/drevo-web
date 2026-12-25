@@ -2,12 +2,19 @@ import {
     expect,
     mockArticleShow,
     mockForumCreateTopicApi,
+    mockForumEditMessageApi,
+    mockForumMessageSourceApi,
     mockForumReplyApi,
     mockForumSectionsApi,
     mockForumTopicApi,
     mockForumTopicsApi,
     test,
 } from '../../fixtures';
+import {
+    getConfirmationDialogCancel,
+    getConfirmationDialogConfirm,
+    getConfirmationDialogTitle,
+} from '../../helpers/confirmation-dialog';
 import { getNotification } from '../../helpers/notification';
 import { mockArticleViewData } from '../../mocks/articles';
 import {
@@ -24,6 +31,7 @@ import { ForumNewTopicPage } from '../../pages/forum-new-topic.page';
 import { ForumTopicPage } from '../../pages/forum-topic.page';
 import { ForumTopicsPage } from '../../pages/forum-topics.page';
 import { LayoutPage } from '../../pages/layout.page';
+import { ForumMessageDto } from '@drevo-web/shared';
 import { Page, Request } from '@playwright/test';
 
 const TOPIC_ID = 7;
@@ -52,17 +60,21 @@ const TWO_PANES_ONLY = 'Only at desktop width does the list stay beside the topi
 /** Antialiasing at the edge of the cut-out, per colour channel. */
 const COLOUR_TOLERANCE = 8;
 
-/** The body of the first POST to a URL the pattern matches — what the form actually sent. */
-function nextPost(page: Page, url: RegExp): Promise<unknown> {
+/** The body of the first such request to a URL the pattern matches — what the form actually sent. */
+function nextBody(page: Page, method: 'POST' | 'PATCH', url: RegExp): Promise<unknown> {
     return page
-        .waitForRequest((request: Request) => request.method() === 'POST' && url.test(request.url()))
+        .waitForRequest((request: Request) => request.method() === method && url.test(request.url()))
         .then(request => request.postDataJSON() as unknown);
 }
 
-async function openTopic(page: Page): Promise<ForumTopicPage> {
+function nextPost(page: Page, url: RegExp): Promise<unknown> {
+    return nextBody(page, 'POST', url);
+}
+
+async function openTopic(page: Page, messages: readonly ForumMessageDto[] = MESSAGES): Promise<ForumTopicPage> {
     await mockForumSectionsApi(page);
     await mockForumTopicsApi(page, createForumTopicListResponse([createForumTopicDto({ id: TOPIC_ID })]));
-    await mockForumTopicApi(page, TOPIC_ID, createForumTopicPage(TOPIC, MESSAGES));
+    await mockForumTopicApi(page, TOPIC_ID, createForumTopicPage(TOPIC, messages));
     const topic = new ForumTopicPage(page);
     await page.goto(`/forum/topic/${TOPIC_ID}`);
     await topic.waitForReady();
@@ -72,6 +84,7 @@ async function openTopic(page: Page): Promise<ForumTopicPage> {
 /** Two topics in the list, the first of them open beside it. */
 async function openTwoTopics(
     page: Page,
+    messages: readonly ForumMessageDto[] = MESSAGES,
 ): Promise<{ readonly topic: ForumTopicPage; readonly topics: ForumTopicsPage }> {
     await mockForumSectionsApi(page);
     await mockForumTopicsApi(
@@ -81,7 +94,7 @@ async function openTwoTopics(
             createForumTopicDto({ id: OTHER_TOPIC_ID, title: 'Вторая тема' }),
         ]),
     );
-    await mockForumTopicApi(page, TOPIC_ID, createForumTopicPage(TOPIC, MESSAGES));
+    await mockForumTopicApi(page, TOPIC_ID, createForumTopicPage(TOPIC, messages));
     await mockForumTopicApi(
         page,
         OTHER_TOPIC_ID,
@@ -106,14 +119,14 @@ test.describe('Forum posting', () => {
             const topic = await openTopic(page);
 
             await topic.answer(2);
-            await expect(topic.replyChipAuthor).toHaveText('Сидоров С.С.');
+            await expect(topic.composerTargetHeading).toHaveText('Сидоров С.С.');
             await topic.write('Мой ответ');
             const sent = nextPost(page, /\/api\/v2\/forum\/topics\/7\/messages$/);
             await topic.send.click();
 
             expect(await sent).toEqual({ text: 'Мой ответ', parentId: 2 });
             await expect(topic.message(NEW_MESSAGE_ID)).toBeInViewport();
-            await expect(topic.replyChip).toHaveCount(0);
+            await expect(topic.composerTarget).toHaveCount(0);
             await expect(topic.composerText).not.toContainText('Мой ответ');
         });
 
@@ -235,7 +248,7 @@ test.describe('Forum posting', () => {
 
             await topic.quote(1);
 
-            await expect(topic.replyChipAuthor).toHaveText('Петров П.П.');
+            await expect(topic.composerTargetHeading).toHaveText('Петров П.П.');
             await expect(topic.composerText).toContainText('> Сообщение 1');
         });
 
@@ -363,7 +376,7 @@ test.describe('Forum posting', () => {
 
             await expect(topic.composerText).toBeFocused();
 
-            await topic.cancelReply.click();
+            await topic.cancelTarget.click();
 
             await expect(topic.composerActions).toBeVisible();
             await expect(topic.composerText).toBeFocused();
@@ -374,9 +387,9 @@ test.describe('Forum posting', () => {
             await topic.answer(2);
             await topic.composerText.click();
 
-            await topic.cancelReply.click();
+            await topic.cancelTarget.click();
 
-            await expect(topic.replyChip).toHaveCount(0);
+            await expect(topic.composerTarget).toHaveCount(0);
             await expect(topic.composerActions).toBeVisible();
             await expect(topic.composerText).toBeFocused();
         });
@@ -408,6 +421,105 @@ test.describe('Forum posting', () => {
             await topic.composerExpand.click();
 
             await expect.poll(() => topic.composerHeight()).toBeLessThan(expandedHeight);
+        });
+    });
+
+    test.describe('editing the last message', () => {
+        const OWN_MESSAGE_ID = 3;
+        const OWN_MESSAGE = createForumMessageDto(
+            {
+                author: { id: mockUsers.authenticated.id, name: mockUsers.authenticated.name },
+                html: '<p>Встреча в 5</p>',
+                editable: true,
+            },
+            OWN_MESSAGE_ID,
+        );
+        const EDITED = { ...OWN_MESSAGE, html: '<p>Встреча в 5, у входа</p>' };
+        const EDIT_URL = /\/api\/v2\/forum\/messages\/3$/;
+
+        test.beforeEach(({ isMobile }) => {
+            test.skip(isMobile, 'A phone has no ↑');
+        });
+
+        /** A topic where somebody has written after the reader, and the reader's own message opened with ↑. */
+        async function openOwnMessage(page: Page): Promise<ForumTopicPage> {
+            const answer = createForumMessageDto({ author: { id: 102, name: 'Петров П.П.' } }, OWN_MESSAGE_ID + 1);
+            await mockForumMessageSourceApi(page, OWN_MESSAGE_ID, 'Встреча в 5');
+            const topic = await openTopic(page, [...MESSAGES, OWN_MESSAGE, answer]);
+            await topic.pressUp();
+            await expect(topic.composerTargetHeading).toHaveText('Редактирование');
+            await expect(topic.composerText).toHaveText('Встреча в 5');
+            return topic;
+        }
+
+        test('opens it with the first ↑, saves what is added at its end and shows it in place', async ({
+            authenticatedPage: page,
+        }) => {
+            await mockForumEditMessageApi(page, OWN_MESSAGE_ID, createForumPostedMessageDto(TOPIC_ID, EDITED));
+            const topic = await openOwnMessage(page);
+
+            await topic.writeOn(', у входа');
+            const sent = nextBody(page, 'PATCH', EDIT_URL);
+            await topic.sendByShortcut();
+
+            expect(await sent).toEqual({ text: 'Встреча в 5, у входа' });
+            await expect(topic.message(OWN_MESSAGE_ID)).toContainText('Встреча в 5, у входа');
+            await expect(topic.composerTarget).toHaveCount(0);
+            await expect(topic.composerText).not.toContainText('Встреча');
+        });
+
+        test('leaves an untouched message on Esc at once and asks before dropping a change', async ({
+            authenticatedPage: page,
+        }) => {
+            const topic = await openOwnMessage(page);
+
+            await topic.pressEscape();
+            await expect(topic.composerTarget).toHaveCount(0);
+
+            await topic.pressUp();
+            await expect(topic.composerText).toHaveText('Встреча в 5');
+            await topic.writeOn('!');
+            await topic.pressEscape();
+            await expect(getConfirmationDialogTitle(page)).toHaveText('Отменить редактирование?');
+            await getConfirmationDialogCancel(page).click();
+            await expect(topic.composerText).toBeFocused();
+            await expect(topic.composerText).toHaveText('Встреча в 5!');
+
+            await topic.pressEscape();
+            await getConfirmationDialogConfirm(page).click();
+            await expect(topic.composerTarget).toHaveCount(0);
+            await expect(topic.composerText).not.toContainText('Встреча');
+        });
+
+        test('brings an unfinished edit back with its topic, and marks no unsent reply', async ({
+            authenticatedPage: page,
+        }) => {
+            await mockForumMessageSourceApi(page, OWN_MESSAGE_ID, 'Встреча в 5');
+            const { topic, topics } = await openTwoTopics(page, [...MESSAGES, OWN_MESSAGE]);
+            await topic.pressUp();
+            await expect(topic.composerText).toHaveText('Встреча в 5');
+            await topic.writeOn(', у входа');
+
+            await topics.link('Вторая тема').click();
+            await expect(page).toHaveURL(new RegExp(`/forum/topic/${OTHER_TOPIC_ID}$`));
+            await expect(topic.composerTarget).toHaveCount(0);
+            await expect(topics.draftBadge('Первая тема')).toHaveCount(0);
+
+            await topics.link('Первая тема').click();
+            await expect(topic.composerTargetHeading).toHaveText('Редактирование');
+            await expect(topic.composerText).toHaveText('Встреча в 5, у входа');
+        });
+
+        test('shows why the forum refused an edit and keeps the text', async ({ authenticatedPage: page }) => {
+            await mockForumEditMessageApi(page, OWN_MESSAGE_ID, { refused: { text: ['Излишнее цитирование!'] } });
+            const topic = await openOwnMessage(page);
+
+            await topic.writeOn('!');
+            await topic.send.click();
+
+            await expect(topic.composerError).toHaveText('Излишнее цитирование!');
+            await expect(topic.composerText).toHaveText('Встреча в 5!');
+            await expect(topic.message(OWN_MESSAGE_ID)).not.toContainText('Встреча в 5!');
         });
     });
 

@@ -30,6 +30,7 @@ function created(approved: boolean): Observable<ForumPostOutcome> {
                 author: { id: 7, name: 'Иванов И.И.' },
                 createdAt: new Date('2025-03-15T10:00:00Z'),
                 html: '<p>Текст</p>',
+                editable: true,
             },
         },
     });

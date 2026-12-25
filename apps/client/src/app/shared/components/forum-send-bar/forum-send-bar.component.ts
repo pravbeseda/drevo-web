@@ -1,5 +1,5 @@
 import { FORUM_SEND_KEY } from '../../helpers/forum-editor-extensions';
-import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { WINDOW } from '@drevo-web/core';
 import { formatKeyBinding, isMacPlatform } from '@drevo-web/shared';
 import { ButtonComponent } from '@drevo-web/ui/button';
@@ -19,8 +19,11 @@ import { IconButtonComponent } from '@drevo-web/ui/icon-button';
 export class ForumSendBarComponent {
     readonly disabled = input<boolean>(false);
     readonly loading = input<boolean>(false);
+    /** What the button does, in its own words. */
+    readonly action = input<string>('Отправить');
 
     readonly send = output();
 
-    protected readonly sendKey = formatKeyBinding(FORUM_SEND_KEY, isMacPlatform(inject(WINDOW)));
+    private readonly sendKey = formatKeyBinding(FORUM_SEND_KEY, isMacPlatform(inject(WINDOW)));
+    protected readonly hint = computed(() => `${this.sendKey} — ${this.action().toLowerCase()}`);
 }

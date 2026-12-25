@@ -8,6 +8,7 @@ function createMessage(html: string): ForumMessage {
         author: { id: undefined, name: 'А' },
         createdAt: new Date('2025-03-15T10:00:00Z'),
         html,
+        editable: false,
     };
 }
 

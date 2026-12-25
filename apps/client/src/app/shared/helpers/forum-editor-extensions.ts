@@ -24,3 +24,17 @@ export function forumEditorExtensions(hint: string, submit: () => void): Extensi
         ),
     ];
 }
+
+/**
+ * ↑ opens the reader's last message for editing and Esc leaves the edit; a
+ * command that answers `false` leaves the key alone. ↑ runs ahead of the
+ * field's own, which takes the key even in an empty field; Esc runs after it,
+ * so it closes the search panel or drops a selection first. The Esc that
+ * leaves goes no further: the question it opens would take it for its own.
+ */
+export function messageEditKeymap(openLast: () => boolean, leave: () => boolean): Extension {
+    return [
+        Prec.highest(keymap.of([{ key: 'ArrowUp', run: openLast }])),
+        Prec.low(keymap.of([{ key: 'Escape', run: leave, stopPropagation: true }])),
+    ];
+}

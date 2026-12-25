@@ -15,6 +15,7 @@ function message(author: string, createdAt: Date, overrides: Partial<ForumMessag
         author: { id: AUTHOR_IDS.get(author), name: author },
         createdAt,
         html: '<p>Текст</p>',
+        editable: false,
         ...overrides,
     };
 }

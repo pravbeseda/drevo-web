@@ -19,30 +19,30 @@
         </p>
     }
 
-    @if (replyTarget(); as target) {
+    @if (target(); as target) {
         <div
-            class="forum-composer__reply"
-            data-testid="composer-reply"
+            class="forum-composer__target"
+            data-testid="composer-target"
         >
-            <span class="forum-composer__reply-body">
+            <span class="forum-composer__target-body">
                 <span
-                    class="forum-composer__reply-author"
-                    data-testid="composer-reply-author"
+                    class="forum-composer__target-heading"
+                    data-testid="composer-target-heading"
                 >
-                    {{ target.author.name }}
+                    {{ target.heading }}
                 </span>
                 <span
-                    class="forum-composer__reply-text"
-                    data-testid="composer-reply-text"
+                    class="forum-composer__target-text"
+                    data-testid="composer-target-text"
                 >
-                    {{ replyExcerpt() }}
+                    {{ target.text }}
                 </span>
             </span>
             <ui-icon-button
                 icon="close"
-                label="Не отвечать на это сообщение"
-                testId="composer-reply-cancel"
-                (clicked)="cancelReply()"
+                testId="composer-target-cancel"
+                [label]="target.cancelLabel"
+                (clicked)="cancelTarget()"
             />
         </div>
     }
@@ -74,6 +74,7 @@
             class="forum-composer__actions"
             data-testid="composer-actions"
             [disabled]="!canSend()"
+            [action]="sendAction()"
             [loading]="sending()"
             (send)="send()"
         >

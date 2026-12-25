@@ -48,6 +48,17 @@ describe('EditorComponent', () => {
         focus.mockRestore();
     });
 
+    it('should put the cursor after the text on moveCursorToEnd()', () => {
+        createStateSpy.mockReturnValue(EditorState.create({ doc: 'Первая\nВторая' }));
+        const dispatch = jest.spyOn(EditorView.prototype, 'dispatch');
+        spectator.detectChanges();
+
+        spectator.component.moveCursorToEnd();
+
+        expect(dispatch).toHaveBeenLastCalledWith({ selection: { anchor: 13 }, scrollIntoView: true });
+        dispatch.mockRestore();
+    });
+
     describe('height', () => {
         it('should fill its container by default', () => {
             spectator.detectChanges();

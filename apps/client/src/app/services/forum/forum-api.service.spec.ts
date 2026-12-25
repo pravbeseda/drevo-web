@@ -2,8 +2,9 @@ import { ForumApiService } from './forum-api.service';
 import { HttpContext, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { SpectatorService, createServiceFactory } from '@ngneat/spectator/jest';
-import { SKIP_ERROR_FOR_STATUSES, SKIP_ERROR_NOTIFICATION } from '@drevo-web/core';
+import { CUSTOM_ERROR_MESSAGE, SKIP_ERROR_FOR_STATUSES, SKIP_ERROR_NOTIFICATION } from '@drevo-web/core';
 import {
+    ForumMessageSourceDto,
     ForumMessageTopicDto,
     ForumPostedMessageDto,
     ForumReadStateDto,
@@ -63,6 +64,7 @@ describe('ForumApiService', () => {
                     author: { id: 5, name: 'Иван Иванов' },
                     postedAt: '2026-01-03T00:04:05+00:00',
                     html: '<p>Текст</p>',
+                    editable: false,
                 },
             ],
             total: 1,
@@ -80,6 +82,7 @@ describe('ForumApiService', () => {
             author: { id: 5, name: 'Иван Иванов' },
             postedAt: '2026-01-03T00:04:05+00:00',
             html: '<p>Ответ</p>',
+            editable: true,
         },
         approved: false,
     };
@@ -248,6 +251,46 @@ describe('ForumApiService', () => {
             expect(req.request.body).toEqual({ text: 'Ответ', parentId: 99 });
             expect(req.request.context.get(SKIP_ERROR_FOR_STATUSES)).toEqual([422, 403]);
             req.flush(posted, { status: 201, statusText: 'Created' });
+
+            expect(result).toEqual(posted);
+        });
+    });
+
+    describe('getMessageSource', () => {
+        it('should GET /api/v2/forum/messages/<id>/source and return the body as is', () => {
+            let result: ForumMessageSourceDto | undefined;
+            spectator.service.getMessageSource(100).subscribe(dto => (result = dto));
+
+            const req = httpController.expectOne('/api/v2/forum/messages/100/source');
+            expect(req.request.method).toBe('GET');
+            expect(req.request.withCredentials).toBe(true);
+            req.flush({ title: null, text: 'Ответ' });
+
+            expect(result).toEqual({ title: null, text: 'Ответ' });
+        });
+
+        it('should say in the error toast what could not be opened', () => {
+            spectator.service.getMessageSource(100).subscribe({ error: () => undefined });
+
+            const req = httpController.expectOne('/api/v2/forum/messages/100/source');
+            expect(req.request.context.get(CUSTOM_ERROR_MESSAGE)).toBe(
+                'Не удалось открыть сообщение для редактирования.',
+            );
+            req.flush({ title: 'Forbidden', status: 403 }, { status: 403, statusText: 'Forbidden' });
+        });
+    });
+
+    describe('editMessage', () => {
+        it('should PATCH the text to /api/v2/forum/messages/<id> and return the body as is', () => {
+            let result: ForumPostedMessageDto | undefined;
+            spectator.service.editMessage(100, { text: 'Правка' }).subscribe(dto => (result = dto));
+
+            const req = httpController.expectOne('/api/v2/forum/messages/100');
+            expect(req.request.method).toBe('PATCH');
+            expect(req.request.withCredentials).toBe(true);
+            expect(req.request.body).toEqual({ text: 'Правка' });
+            expect(req.request.context.get(SKIP_ERROR_FOR_STATUSES)).toEqual([422, 403]);
+            req.flush(posted);
 
             expect(result).toEqual(posted);
         });

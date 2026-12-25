@@ -26,7 +26,7 @@ import {
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LoggerService } from '@drevo-web/core';
-import { ForumMessage, ForumTopicPage } from '@drevo-web/shared';
+import { ForumMessage, ForumPostedMessage, ForumTopicPage } from '@drevo-web/shared';
 import { ScrollbarDirective } from '@drevo-web/ui/scrollbar';
 import { EMPTY, Observable, Subject, of } from 'rxjs';
 import { catchError, filter, map, mergeMap, switchMap, tap } from 'rxjs/operators';
@@ -106,6 +106,15 @@ export class TopicPageComponent {
     readonly hasPrevious = computed(() => this._firstPage() > 1);
     readonly hasNext = computed(() => this._lastPage() < this._totalPages());
 
+    /**
+     * The reader's last message of the topic, while they may edit it. Until
+     * the end of the topic is loaded there is no telling which one is the last.
+     */
+    readonly lastOwnMessage = computed(() => {
+        const last = [...this.feed()].reverse().find(({ own }) => own)?.message;
+        return last?.editable && !this.hasNext() ? last : undefined;
+    });
+
     constructor() {
         this.route.data
             .pipe(
@@ -158,6 +167,15 @@ export class TopicPageComponent {
         afterNextRender(
             () => this.document.getElementById(`message-${message.id}`)?.scrollIntoView({ block: 'nearest' }),
             { injector: this.injector },
+        );
+    }
+
+    /** An edit that sent the message to a moderator takes it out of the topic. */
+    onEdited({ message, approved }: ForumPostedMessage): void {
+        this._messages.update(messages =>
+            approved
+                ? messages.map(current => (current.id === message.id ? message : current))
+                : messages.filter(({ id }) => id !== message.id),
         );
     }
 

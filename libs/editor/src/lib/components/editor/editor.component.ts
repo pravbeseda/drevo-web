@@ -184,6 +184,11 @@ export class EditorComponent implements OnInit, AfterViewInit {
         this.editor?.focus();
     }
 
+    /** Text put in through `content` leaves the cursor before it. */
+    moveCursorToEnd(): void {
+        this.editor?.dispatch({ selection: { anchor: this.editor.state.doc.length }, scrollIntoView: true });
+    }
+
     toggleLintPanel(): boolean {
         if (!this.editor) return false;
 

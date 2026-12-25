@@ -16,6 +16,7 @@ function createMessage(overrides: Partial<ForumMessage> = {}): ForumMessage {
         author: { id: 7, name: 'Иванов И.И.' },
         createdAt: new Date('2025-03-15T10:00:00Z'),
         html: '<p>Текст сообщения</p>',
+        editable: false,
         ...overrides,
     };
 }

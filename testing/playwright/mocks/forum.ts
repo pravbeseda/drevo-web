@@ -95,6 +95,7 @@ export function createForumMessageDto(overrides: Partial<ForumMessageDto> = {}, 
         author: { id: 101, name: 'Иванов И.И.' },
         postedAt: '2025-03-15T07:00:00+00:00',
         html: `<p>Сообщение ${index}</p>`,
+        editable: false,
         ...overrides,
     };
 }

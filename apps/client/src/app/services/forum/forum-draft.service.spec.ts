@@ -1,4 +1,4 @@
-import { FORUM_DRAFT_SAVE_DEBOUNCE_MS, ForumDraftService } from './forum-draft.service';
+import { FORUM_DRAFT_SAVE_DEBOUNCE_MS, ForumDraftService, ForumMessageChange } from './forum-draft.service';
 import { AuthService } from '../auth/auth.service';
 import { Draft, DraftStorageService } from '@drevo-web/core';
 import { MockDraftStorageService, mockLoggerProvider } from '@drevo-web/core/testing';
@@ -284,6 +284,79 @@ describe('ForumDraftService', () => {
             await flushPromises();
 
             expect(storage.save).toHaveBeenCalledWith({ route: '/forum/topic/7', title: '', text: 'Первый' });
+        });
+    });
+
+    describe('a change to a message', () => {
+        const ROUTE = '/forum/edit/7/100';
+        const change: ForumMessageChange = { topicId: 7, messageId: 100, excerpt: 'Было', text: 'Стало' };
+        const stored: Draft = { ...createDraft(ROUTE, 'Стало'), title: 'Было' };
+
+        it('is read back with the message it changes', async () => {
+            await setUp([createDraft('/forum/topic/7', 'Ответ'), createDraft('/forum/edit/71/5', 'Чужая'), stored]);
+
+            await expect(spectator.service.getChange(7)).resolves.toEqual(change);
+        });
+
+        it('is absent from a topic that holds only a reply', async () => {
+            await setUp([createDraft('/forum/topic/7', 'Ответ')]);
+
+            await expect(spectator.service.getChange(7)).resolves.toBeUndefined();
+        });
+
+        it('is read as absent when the storage fails', async () => {
+            await setUp();
+            storage.getAll.mockRejectedValue(new Error('blocked'));
+
+            await expect(spectator.service.getChange(7)).resolves.toBeUndefined();
+        });
+
+        it('is stored apart from the reply, without marking the topic', async () => {
+            await setUp();
+
+            await spectator.service.saveChange(change);
+
+            expect(storage.save).toHaveBeenCalledWith({ route: ROUTE, title: 'Было', text: 'Стало' });
+            expect(spectator.service.drafts().size).toBe(0);
+        });
+
+        it('is stored once the reader pauses', async () => {
+            await setUp();
+            jest.useFakeTimers();
+
+            spectator.service.editChange({ ...change, text: 'Ст' });
+            spectator.service.editChange(change);
+            jest.advanceTimersByTime(FORUM_DRAFT_SAVE_DEBOUNCE_MS);
+            await flushPromises();
+
+            expect(storage.save).toHaveBeenCalledTimes(1);
+            expect(storage.save).toHaveBeenCalledWith({ route: ROUTE, title: 'Было', text: 'Стало' });
+        });
+
+        it('is deleted once its text is blank', async () => {
+            await setUp([stored]);
+
+            await spectator.service.saveChange({ ...change, text: '' });
+
+            expect(storage.deleteByRoute).toHaveBeenCalledWith(ROUTE);
+        });
+
+        it('is deleted once it is saved to the forum', async () => {
+            await setUp([stored]);
+            storage.getByRoute.mockResolvedValue(stored);
+
+            await spectator.service.discardSentChange(change);
+
+            expect(storage.deleteByRoute).toHaveBeenCalledWith(ROUTE);
+        });
+
+        it('outlives the save when the reader has written on since', async () => {
+            await setUp([stored]);
+            storage.getByRoute.mockResolvedValue({ ...stored, text: 'Стало иначе' });
+
+            await spectator.service.discardSentChange(change);
+
+            expect(storage.deleteByRoute).not.toHaveBeenCalled();
         });
     });
 });
