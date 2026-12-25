@@ -82,6 +82,15 @@
         >
             Цитировать
         </ui-dropdown-menu-item>
+        @if (message().editable) {
+            <ui-dropdown-menu-item
+                icon="edit"
+                data-testid="message-edit"
+                (clicked)="edit.emit()"
+            >
+                Редактировать
+            </ui-dropdown-menu-item>
+        }
         <ui-dropdown-menu-item
             icon="link"
             data-testid="message-copy-link"

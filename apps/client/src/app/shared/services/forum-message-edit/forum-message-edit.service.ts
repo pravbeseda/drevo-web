@@ -7,7 +7,7 @@ import { LoggerService } from '@drevo-web/core';
 import { ForumMessage } from '@drevo-web/shared';
 import { ConfirmationService } from '@drevo-web/ui/confirmation';
 import { forkJoin, Observable, of } from 'rxjs';
-import { filter, map } from 'rxjs/operators';
+import { filter, map, tap } from 'rxjs/operators';
 
 /** A posted message whose text is being edited. */
 export interface EditedMessage {
@@ -25,8 +25,8 @@ export interface LoadedEdit {
 }
 
 /**
- * The edit of a posted message in a topic's composer: which message it is, and
- * the change left unfinished between visits to the topic. The text itself
+ * The edit of a posted message in a topic's composer: which message it is, its
+ * text, and the change left unfinished between visits to the topic. The reply
  * stays with the composer, which provides this service for itself.
  */
 @Injectable()
@@ -38,9 +38,11 @@ export class ForumMessageEditService {
     private readonly logger = inject(LoggerService).withContext('ForumMessageEdit');
 
     private readonly _message = signal<EditedMessage | undefined>(undefined);
+    private readonly _text = signal('');
 
     /** The message being edited; absent while the composer writes a reply. */
     readonly message = this._message.asReadonly();
+    readonly text = this._text.asReadonly();
 
     /** A change left unfinished goes before the posted text. */
     load(topicId: number, message: ForumMessage): Observable<LoadedEdit> {
@@ -55,26 +57,73 @@ export class ForumMessageEditService {
         );
     }
 
-    start(message: EditedMessage): void {
+    start({ message, text }: LoadedEdit): void {
         this._message.set(message);
+        this._text.set(text);
         this.logger.info('Message opened for editing', { messageId: message.id });
     }
 
     /** Brings back a change left unfinished. */
-    resume({ messageId, excerpt }: ForumMessageChange): void {
-        this.start({ id: messageId, excerpt, source: undefined });
+    resume({ messageId, excerpt, text }: ForumMessageChange): void {
+        this.start({ message: { id: messageId, excerpt, source: undefined }, text });
     }
 
     stop(): void {
         this._message.set(undefined);
+        this._text.set('');
     }
 
-    /** Emits once the edit may be left: a change is dropped only on the reader's word. */
-    confirmLeaving(text: string): Observable<undefined> {
-        if (text.trim().length === 0 || text === this._message()?.source) {
-            return of(undefined);
+    /** The reader is typing: the change is stored once they pause. */
+    type(topicId: number, text: string): void {
+        this._text.set(text);
+        const change = this.change(topicId);
+        if (change) {
+            this.drafts.editChange(change);
         }
+    }
 
+    /** Stores the change at once. */
+    store(topicId: number): void {
+        const change = this.change(topicId);
+        if (change) {
+            void this.drafts.saveChange(change);
+        }
+    }
+
+    /** Emits once nothing is edited any more: a change is dropped only on the reader's word. */
+    leave(topicId: number): Observable<undefined> {
+        return (this.isChanged() ? this.confirmLeaving() : of(undefined)).pipe(
+            tap(() => {
+                this._text.set('');
+                // A blank text deletes what is stored of the change.
+                this.store(topicId);
+                this.stop();
+            }),
+        );
+    }
+
+    /**
+     * The forum took `text`, and the message is now `posted`. That ends the
+     * edit, unless the reader has written on since: they are then changing what
+     * was just saved.
+     */
+    settle(topicId: number, { id, excerpt }: EditedMessage, text: string, posted: ForumMessage): void {
+        void this.drafts.discardSentChange({ topicId, messageId: id, excerpt, text });
+        if (this._message()?.id !== id) {
+            return;
+        }
+        if (this._text() === text) {
+            this.stop();
+        } else {
+            this._message.set({ id, excerpt: messageExcerpt(posted, this.document), source: text });
+        }
+    }
+
+    private isChanged(): boolean {
+        return this._text().trim().length > 0 && this._text() !== this._message()?.source;
+    }
+
+    private confirmLeaving(): Observable<undefined> {
         return this.confirmation
             .open({
                 title: 'Отменить редактирование?',
@@ -90,22 +139,17 @@ export class ForumMessageEditService {
             );
     }
 
-    /** The reader is typing: the change is stored once they pause. */
-    keepDraft(topicId: number, message: EditedMessage, text: string): void {
-        this.drafts.editChange(this.changeOf(topicId, message, text));
-    }
-
-    storeDraft(topicId: number, message: EditedMessage, text: string): void {
-        void this.drafts.saveChange(this.changeOf(topicId, message, text));
-    }
-
-    /** The change is saved: its draft goes, unless the reader has written on since. */
-    discardSentDraft(topicId: number, { id, excerpt }: EditedMessage, sentText: string): void {
-        void this.drafts.discardSentChange({ topicId, messageId: id, excerpt, text: sentText });
-    }
-
-    /** A text the forum already holds is no change: stored blank, it deletes the draft. */
-    private changeOf(topicId: number, { id, excerpt, source }: EditedMessage, text: string): ForumMessageChange {
-        return { topicId, messageId: id, excerpt, text: text === source ? '' : text };
+    /** What is stored of the edit: a text the forum already holds is no change, and stored blank it deletes the draft. */
+    private change(topicId: number): ForumMessageChange | undefined {
+        const message = this._message();
+        const text = this._text();
+        return (
+            message && {
+                topicId,
+                messageId: message.id,
+                excerpt: message.excerpt,
+                text: text === message.source ? '' : text,
+            }
+        );
     }
 }

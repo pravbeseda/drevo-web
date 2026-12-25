@@ -89,6 +89,7 @@ export class MessageCardComponent {
 
     readonly reply = output();
     readonly quote = output();
+    readonly edit = output();
 
     /** A screen without hover shows the actions on a tap on the message instead. */
     readonly actionsShown = this._actionsShown.asReadonly();

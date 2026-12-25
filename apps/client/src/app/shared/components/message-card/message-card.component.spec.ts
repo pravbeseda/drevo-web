@@ -275,6 +275,23 @@ describe('MessageCardComponent', () => {
             expect(replies).toHaveLength(1);
         });
 
+        it('offers an edit in the menu of a message the reader may edit', () => {
+            const edits: unknown[] = [];
+            render(createMessage({ id: 7, editable: true }));
+            spectator.output('edit').subscribe(() => edits.push(true));
+
+            openMenu();
+            menuItem('message-edit').click();
+
+            expect(edits).toHaveLength(1);
+        });
+
+        it('offers no edit of a message the reader may not edit', () => {
+            openMenu();
+
+            expect(() => menuItem('message-edit')).toThrow();
+        });
+
         it('quotes the message from its menu', () => {
             const quotes: unknown[] = [];
             spectator.output('quote').subscribe(() => quotes.push(true));
