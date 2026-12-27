@@ -1,7 +1,8 @@
 /** A row of the topic list shows one line; the rest of a long draft is never on screen. */
 const EXCERPT_MAX_LENGTH = 200;
 
-const QUOTE_ONLY_EXCERPT = 'цитата';
+/** Stands for a text in which the author only quotes somebody else. */
+export const QUOTE_ONLY_EXCERPT = 'цитата';
 
 /** The reader's own words in a reply draft as one line, the quoted lines left out. */
 export function draftExcerpt(text: string): string {
