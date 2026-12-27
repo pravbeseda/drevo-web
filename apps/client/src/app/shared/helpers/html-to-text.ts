@@ -5,6 +5,7 @@ const BLOCK_TAGS = new Set(['P', 'DIV', 'LI', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H
 const QUOTE_SELECTOR = 'blockquote.quote';
 
 interface TextLine {
+    /** How many quotes the line is inside; 0 for the author's own. */
     readonly depth: number;
     readonly text: string;
 }
@@ -25,7 +26,7 @@ export function htmlToLines(html: string, document: Document): string {
  * fresh inert document rather than the page's own, so nothing in it runs or
  * loads — an `<img onerror>` would in a detached element of the live page.
  */
-function readLines(html: string, document: Document): readonly TextLine[] {
+export function readLines(html: string, document: Document): readonly TextLine[] {
     const inert = document.implementation.createHTMLDocument('');
     inert.body.innerHTML = html;
 

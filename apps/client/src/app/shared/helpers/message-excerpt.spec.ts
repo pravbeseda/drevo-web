@@ -25,6 +25,10 @@ describe('messageExcerpt', () => {
         expect(messageExcerpt(createMessage(html), document)).toBe('Ответ и ещё');
     });
 
+    it('keeps the author’s own line that opens with a `>`, which is no quote', () => {
+        expect(messageExcerpt(createMessage('<p><b>&gt; 18 лет</b></p>'), document)).toBe('> 18 лет');
+    });
+
     it('names a message that holds only a quote', () => {
         expect(messageExcerpt(createMessage('<blockquote class="quote">чужое</blockquote>'), document)).toBe('цитата');
     });
