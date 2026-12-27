@@ -1,8 +1,8 @@
 import { AuthService } from '../../../services/auth/auth.service';
 import { ForumDraftService } from '../../../services/forum/forum-draft.service';
 import { ForumReadService } from '../../../services/forum/forum-read.service';
-import { draftExcerpt } from '../../helpers/draft-excerpt';
 import { forumOwnerPrefix } from '../../helpers/forum-owner';
+import { forumTextExcerpt } from '../../helpers/forum-text-excerpt';
 import { TopicListLoadState } from '../../services/topic-list-pages/topic-list-pages.service';
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -84,7 +84,7 @@ export class TopicListComponent {
 
     /** The excerpt of the unsent reply, by topic id. */
     protected readonly draftExcerpts = computed(
-        () => new Map([...this.drafts()].map(([topicId, text]) => [topicId, draftExcerpt(text)])),
+        () => new Map([...this.drafts()].map(([topicId, text]) => [topicId, forumTextExcerpt(text)])),
     );
 
     protected readonly trackById = (_index: number, topic: ForumTopic): number => topic.id;

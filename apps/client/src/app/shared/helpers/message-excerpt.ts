@@ -1,10 +1,9 @@
-import { htmlToText } from './html-to-text';
+import { forumTextExcerpt } from './forum-text-excerpt';
+import { htmlToLines } from './html-to-text';
 import { ForumMessage } from '@drevo-web/shared';
 
-/** A quote shows one line; the rest of a long message is never on screen. */
-const EXCERPT_MAX_LENGTH = 200;
-
-/** The start of a message as one line of text, for a quote of it. */
+/** The start of what the message's author wrote as one line, for a quote of it; empty when the message has no text. */
 export function messageExcerpt(message: ForumMessage, document: Document): string {
-    return htmlToText(message.html, document).slice(0, EXCERPT_MAX_LENGTH);
+    const text = htmlToLines(message.html, document);
+    return text && forumTextExcerpt(text);
 }

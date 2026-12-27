@@ -9,16 +9,10 @@ interface TextLine {
     readonly text: string;
 }
 
-/** The readable text of server-rendered HTML, on one line. */
-export function htmlToText(html: string, document: Document): string {
-    return readLines(html, document)
-        .map(line => line.text)
-        .join(' ');
-}
-
 /**
- * The text as the forum's source writes it: a line per block and per `<br>`,
- * and a quoted line led by one `> ` per level of quote around it.
+ * The text of server-rendered HTML as the forum's source writes it: a line per
+ * block and per `<br>`, and a quoted line led by one `> ` per level of quote
+ * around it.
  */
 export function htmlToLines(html: string, document: Document): string {
     return readLines(html, document)

@@ -236,6 +236,15 @@ describe('ForumComposerComponent', () => {
             expect(spectator.query('[data-testid="composer-target-text"]')).toHaveText('Первая строка Вторая');
         });
 
+        it('shows the words of its author, not the ones the message quotes', () => {
+            spectator.component.replyTo(
+                createMessage({ html: '<blockquote class="quote">Чужие слова</blockquote>\n<p>Свои слова</p>' }),
+            );
+            spectator.detectChanges();
+
+            expect(spectator.query('[data-testid="composer-target-text"]')).toHaveExactTrimmedText('Свои слова');
+        });
+
         it('sends the reply to that message', () => {
             forumService.reply.mockReturnValue(posted(true));
             type('Ответ');
