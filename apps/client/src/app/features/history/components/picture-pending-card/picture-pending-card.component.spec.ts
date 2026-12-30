@@ -17,6 +17,7 @@ const picture: Picture = {
     height: 600,
     imageUrl: '/images/folder/000010.jpg',
     thumbnailUrl: '/images/thumbs/folder/000010.jpg',
+    canEdit: false,
 };
 
 const createPending = (overrides: Partial<PicturePending> = {}): PicturePending => ({

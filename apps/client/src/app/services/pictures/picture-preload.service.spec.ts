@@ -17,6 +17,7 @@ const makePicture = (id: number): Picture => ({
     height: 600,
     imageUrl: `/images/001/${id}.jpg`,
     thumbnailUrl: `/images/thumbs/001/${id}.jpg`,
+    canEdit: false,
 });
 
 describe('PicturePreloadService', () => {

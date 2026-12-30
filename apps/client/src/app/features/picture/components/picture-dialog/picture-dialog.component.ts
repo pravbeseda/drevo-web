@@ -19,6 +19,8 @@ export class PictureDialogComponent {
     readonly confirmLabel = input.required<string>();
     readonly testId = input.required<string>();
     readonly accent = input<ButtonAccent>('primary');
+    /** Why the last try was refused, when no field answers for it. */
+    readonly error = input<string | undefined>(undefined);
 
     readonly confirmed = output();
     readonly cancelled = output();

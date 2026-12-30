@@ -19,6 +19,7 @@ describe('PictureLightboxComponent', () => {
         height: 600,
         imageUrl: '/images/004/000123.jpg',
         thumbnailUrl: '/images/thumbs/004/000123.jpg',
+        canEdit: false,
     };
 
     const isOpen = signal(false);

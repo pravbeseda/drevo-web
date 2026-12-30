@@ -6,20 +6,16 @@ import {
     mockPicturePending,
     mockPicturesApi,
     mockPictureDelete,
-    mockPictureDeletePending,
-    mockPictureDeleteConflict,
+    mockPictureChangeRequest,
+    refusePictureWrites,
     mockPictureImages,
     mockAuthApi,
     bypassSsr,
 } from '../../fixtures';
-import {
-    createPictureDto,
-    createPictureShowingPageDto,
-    createPictureV1Dto,
-    mockPictureData,
-    mockUsers,
-} from '../../mocks';
+import { createPictureDto, createPictureShowingPageDto, mockPictureData, mockUsers } from '../../mocks';
+import { readFormField } from '../../helpers/form-data';
 import { getNotification } from '../../helpers/notification';
+import { watchSentMethods } from '../../helpers/sent-methods';
 import { PictureDetailPage } from '../../pages/picture-detail.page';
 import { PictureUsageDto } from '@drevo-web/shared';
 import { Page } from '@playwright/test';
@@ -29,6 +25,10 @@ const PICTURE = createPictureDto({ id: PICTURE_ID, title: 'Тестовая ил
 
 test.describe('Picture detail — deletion', () => {
     let detail: PictureDetailPage;
+
+    test.beforeEach(async ({ page }) => {
+        await refusePictureWrites(page);
+    });
 
     test.describe('with articles', () => {
         test.beforeEach(async ({ authenticatedPage: page }) => {
@@ -45,11 +45,9 @@ test.describe('Picture detail — deletion', () => {
     });
 
     test.describe('without articles and news', () => {
-        let sentMethods: string[];
+        let sentMethods: readonly string[];
 
         test.beforeEach(async ({ authenticatedPage: page }) => {
-            // Also where nothing should be sent, so that a broken scenario writes to no live backend.
-            await mockPictureDeletePending(page, PICTURE_ID);
             detail = await openPicture(page, mockPictureData.noUsage);
             sentMethods = watchSentMethods(page);
         });
@@ -66,7 +64,7 @@ test.describe('Picture detail — deletion', () => {
             await expect(detail.deleteDialogHeading).toContainText('Удаление иллюстрации');
             await detail.deleteDialogConfirm.click();
             await expect(detail.deleteDialogReasonError).toHaveText('Укажите причину удаления');
-            expect(sentMethods).not.toContain('DELETE');
+            expect(sentMethods).not.toContain('POST');
         });
 
         test('cancel does not delete', async ({ authenticatedPage: page }) => {
@@ -75,17 +73,21 @@ test.describe('Picture detail — deletion', () => {
             await detail.deleteDialogCancel.click();
 
             await expect(detail.deleteDialogHeading).toBeHidden();
-            expect(sentMethods).not.toContain('DELETE');
+            expect(sentMethods).not.toContain('POST');
             await expect(getNotification(page)).toBeHidden();
         });
 
         test('a request carries the reason and leaves the reader on the page', async ({ authenticatedPage: page }) => {
+            await mockPictureChangeRequest(page, PICTURE_ID);
+
             const [request] = await Promise.all([
-                page.waitForRequest(sent => sent.method() === 'DELETE'),
+                page.waitForRequest(`**/api/v2/pictures/${PICTURE_ID}/requests`),
                 detail.requestDeletion('Повтор другой иллюстрации'),
             ]);
 
-            expect(request.postDataJSON()).toEqual({ pp_reason: 'Повтор другой иллюстрации' });
+            expect(request.method()).toBe('POST');
+            expect(readFormField(request, 'type')).toBe('delete');
+            expect(readFormField(request, 'reason')).toBe('Повтор другой иллюстрации');
             await expect(getNotification(page, 'info')).toContainText('Запрос на удаление отправлен на модерацию');
             await expect(page).toHaveURL(new RegExp(`/pictures/${PICTURE_ID}`));
         });
@@ -94,10 +96,11 @@ test.describe('Picture detail — deletion', () => {
             authenticatedPage: page,
         }) => {
             await expect(detail.articlesEmpty).toBeVisible();
-            await mockPictureDeleteConflict(page, PICTURE_ID);
-            await mockPictureUsage(page, PICTURE_ID, {
-                articles: [],
-                news: [createPictureShowingPageDto({ id: 30, title: 'Свежая новость' })],
+            // The usage stays mocked without the news, so only the refusal can name it.
+            await mockPictureChangeRequest(page, PICTURE_ID, {
+                refused: 409,
+                type: 'picture-in-use',
+                details: { articles: [], news: [createPictureShowingPageDto({ id: 30, title: 'Свежая новость' })] },
             });
 
             await detail.requestDeletion('Повтор другой иллюстрации');
@@ -106,17 +109,27 @@ test.describe('Picture detail — deletion', () => {
                 'Иллюстрация используется в статьях или новостях и не может быть удалена',
             );
             await expect(detail.newsLinks).toHaveText('Свежая новость');
+            await expect(detail.dialog).toHaveCount(0);
             await detail.openMobileMenu();
             await expect(detail.deleteAction).toBeDisabled();
+        });
+
+        test('a restricted account gets the reason back and learns why', async ({ authenticatedPage: page }) => {
+            await mockPictureChangeRequest(page, PICTURE_ID, { refused: 403, type: 'account-restricted' });
+
+            await detail.requestDeletion('Повтор другой иллюстрации');
+
+            await expect(detail.deleteDialogError).toHaveText('Ваш аккаунт ограничен: изменять иллюстрации нельзя.');
+            await expect(detail.deleteDialogReason).toHaveValue('Повтор другой иллюстрации');
         });
     });
 
     test.describe('by a moderator', () => {
-        let sentMethods: string[];
+        let sentMethods: readonly string[];
 
         test.beforeEach(async ({ page }) => {
             await mockAuthApi(page, mockUsers.moderator);
-            await mockPictureDelete(page, PICTURE_ID, createPictureV1Dto({ pic_id: PICTURE_ID }));
+            await mockPictureDelete(page, PICTURE_ID);
             // A deletion opens the gallery.
             await mockPicturesApi(page);
             detail = await openPicture(page, mockPictureData.noUsage);
@@ -153,11 +166,4 @@ async function openPicture(page: Page, usage: PictureUsageDto): Promise<PictureD
     await page.goto(`/pictures/${PICTURE_ID}`);
     await detail.waitForReady();
     return detail;
-}
-
-/** The methods of the requests the page sends from now on. */
-function watchSentMethods(page: Page): string[] {
-    const methods: string[] = [];
-    page.on('request', request => methods.push(request.method()));
-    return methods;
 }

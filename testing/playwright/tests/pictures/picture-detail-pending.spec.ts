@@ -4,20 +4,23 @@ import {
     bypassSsr,
     mockAuthApi,
     mockPictureApprovePending,
-    mockPictureApprovePendingNotFound,
-    mockPictureCancelPending,
-    mockPictureCancelPendingNotFound,
+    mockPictureWithdrawPending,
     mockPictureDetail,
     mockPicturePending,
-    mockPictureRejectPending,
-    mockPictureRejectPendingNotFound,
+    refusePictureWrites,
     mockPictureImages,
     mockPictureUsage,
     mockPicturesEmpty,
     mockPicturesPendingEmpty,
 } from '../../fixtures';
 import { getNotification, watchForNotification } from '../../helpers/notification';
-import { createPictureDto, createPictureRequestDto, mockPictureData, mockUsers } from '../../mocks';
+import {
+    createPictureDto,
+    createPictureRequestDto,
+    createPictureShowingPageDto,
+    mockPictureData,
+    mockUsers,
+} from '../../mocks';
 import { PictureDetailPage } from '../../pages/picture-detail.page';
 import { PictureRequestDto, PictureRequestType } from '@drevo-web/shared';
 import { Locator, Page } from '@playwright/test';
@@ -39,6 +42,10 @@ const PENDING_TYPES: readonly { type: PictureRequestType; label: string }[] = [
     { type: 'edit', label: 'Изменение описания' },
     { type: 'replace', label: 'Замена файла' },
 ];
+
+test.beforeEach(async ({ page }) => {
+    await refusePictureWrites(page);
+});
 
 test.describe('Picture detail pending banners', () => {
     test('shows cancel button for own pending', async ({ authenticatedPage: page }) => {
@@ -111,7 +118,7 @@ test.describe('Picture detail pending banners', () => {
     test('removes own pending banner after cancel refresh', async ({ authenticatedPage: page }) => {
         const own = createRequest('edit', { id: 16, requester: READER });
         const foreign = createRequest('edit', { id: 17 });
-        await mockPictureCancelPending(page, 16);
+        await mockPictureWithdrawPending(page, 16);
         const detail = await openPicture(page, [own, foreign]);
         await mockPicturePending(page, PICTURE_ID, [foreign]);
 
@@ -166,22 +173,19 @@ test.describe('Pending banner labels and previews', () => {
 const MODERATOR_ACTIONS: readonly {
     label: string;
     successMessage: string;
-    mockSuccess: (page: Page, pendingId: number) => Promise<void>;
-    mockNotFound: (page: Page, pendingId: number) => Promise<void>;
+    mockDecision: typeof mockPictureApprovePending;
     button: (detail: PictureDetailPage) => Locator;
 }[] = [
     {
         label: 'принять',
         successMessage: 'Изменение одобрено',
-        mockSuccess: mockPictureApprovePending,
-        mockNotFound: mockPictureApprovePendingNotFound,
+        mockDecision: mockPictureApprovePending,
         button: detail => detail.pendingApprove,
     },
     {
         label: 'отклонить',
         successMessage: 'Изменение отклонено',
-        mockSuccess: mockPictureRejectPending,
-        mockNotFound: mockPictureRejectPendingNotFound,
+        mockDecision: mockPictureWithdrawPending,
         button: detail => detail.pendingReject,
     },
 ];
@@ -193,9 +197,9 @@ test.describe('Moderator resolves pending', () => {
     });
 
     for (const { type, label: typeLabel } of PENDING_TYPES) {
-        for (const { label: actionLabel, successMessage, mockSuccess, button } of MODERATOR_ACTIONS) {
+        for (const { label: actionLabel, successMessage, mockDecision, button } of MODERATOR_ACTIONS) {
             test(`${typeLabel} — ${actionLabel}: opens pictures history`, async ({ page }) => {
-                await mockSuccess(page, 50);
+                await mockDecision(page, 50);
                 const detail = await openPicture(page, [createRequest(type, { id: 50 })]);
 
                 await button(detail).click();
@@ -209,7 +213,7 @@ test.describe('Moderator resolves pending', () => {
     test('отклонить: stays on the picture while another foreign pending remains', async ({ page }) => {
         const rejected = createRequest('edit', { id: 60 });
         const remaining = createRequest('edit', { id: 61, requester: OTHER_MEMBER });
-        await mockPictureRejectPending(page, 60);
+        await mockPictureWithdrawPending(page, 60);
         const detail = await openPicture(page, [rejected, remaining]);
         await mockPicturePending(page, PICTURE_ID, [remaining]);
 
@@ -235,6 +239,33 @@ test.describe('Moderator resolves pending', () => {
         await expect(getNotification(page, 'success')).toContainText('Изменение одобрено');
         await expect(page).toHaveURL('/history/pictures');
     });
+
+    test('принять: a deletion refused because pages show the picture leaves the request and names them', async ({
+        page,
+    }) => {
+        // The usage stays mocked as empty, so only the refusal can name the pages.
+        await mockPictureApprovePending(page, 70, {
+            refused: 409,
+            type: 'picture-in-use',
+            details: {
+                articles: [createPictureShowingPageDto({ id: 10, title: 'Свежая статья' })],
+                news: [createPictureShowingPageDto({ id: 30, title: 'Свежая новость' })],
+            },
+        });
+        const detail = await openPicture(page, [createRequest('delete', { id: 70 })]);
+        await expect(detail.articlesEmpty).toBeVisible();
+
+        await detail.pendingApprove.click();
+
+        await expect(getNotification(page, 'error')).toContainText(
+            'Иллюстрация используется в статьях или новостях и не может быть удалена',
+        );
+        await expect(detail.articleLinks).toHaveText('Свежая статья');
+        await expect(detail.newsLinks).toHaveText('Свежая новость');
+        await expect(detail.pendingBanners).toHaveCount(1);
+        await expect(detail.pendingReject).toBeEnabled();
+        await expect(page).toHaveURL(`/pictures/${PICTURE_ID}`);
+    });
 });
 
 test.describe('Moderator pending action returns 404', () => {
@@ -244,11 +275,11 @@ test.describe('Moderator pending action returns 404', () => {
     });
 
     for (const { type, label: typeLabel } of PENDING_TYPES) {
-        for (const { label: actionLabel, mockNotFound, button } of MODERATOR_ACTIONS) {
+        for (const { label: actionLabel, mockDecision, button } of MODERATOR_ACTIONS) {
             test(`${typeLabel} — ${actionLabel}: shows info notification on 404 and opens pictures history`, async ({
                 page,
             }) => {
-                await mockNotFound(page, 100);
+                await mockDecision(page, 100, { refused: 404 });
                 const detail = await openPicture(page, [createRequest(type, { id: 100 })]);
 
                 const didErrorAppear = await watchForNotification(page, 'error');
@@ -270,7 +301,7 @@ test.describe('User cancel pending returns 404', () => {
         test(`${typeLabel}: shows info notification and removes banner on 404`, async ({ authenticatedPage: page }) => {
             const own = createRequest(type, { id: 200, requester: READER });
             const foreign = createRequest('edit', { id: 201 });
-            await mockPictureCancelPendingNotFound(page, 200);
+            await mockPictureWithdrawPending(page, 200, { refused: 404 });
             const detail = await openPicture(page, [own, foreign]);
             await mockPicturePending(page, PICTURE_ID, [foreign]);
 

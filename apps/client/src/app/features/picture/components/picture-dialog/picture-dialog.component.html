@@ -10,6 +10,15 @@
         >
             {{ heading() }}
         </h2>
+        @if (error(); as error) {
+            <p
+                class="picture-dialog__error"
+                role="alert"
+                [attr.data-testid]="testId() + '-error'"
+            >
+                {{ error }}
+            </p>
+        }
         <ng-content />
     </div>
 </div>

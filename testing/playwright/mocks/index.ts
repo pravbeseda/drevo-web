@@ -13,7 +13,6 @@ export {
     createPicturesListResponse,
     createPictureRequestDto,
     createPictureShowingPageDto,
-    createPictureV1Dto,
     mockPictureData,
 } from './pictures';
 export { createCalendarYearDto } from './calendar';

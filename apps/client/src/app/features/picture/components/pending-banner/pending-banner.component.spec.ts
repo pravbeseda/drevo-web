@@ -17,6 +17,7 @@ describe('PendingBannerComponent', () => {
         height: 600,
         imageUrl: '/images/0000/000042.jpg?v=1',
         thumbnailUrl: '/images/thumbs/0000/000042.jpg?v=1',
+        canEdit: false,
     };
 
     const mockPending: PicturePending = {

@@ -1,32 +1,41 @@
 import { CountsInvalidationService } from '../counts/counts-invalidation.service';
 import { PictureApiService } from './picture-api.service';
 import { DEFAULT_PICTURES_PAGE_SIZE, MAX_PICTURE_ID } from './picture.constants';
-import { HttpContext } from '@angular/common/http';
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
+import { ACCOUNT_RESTRICTED_PROBLEM, readApiErrorBody, readApiRefusal } from '@drevo-web/core';
 import {
     Picture,
     PictureBatchResponse,
-    PictureChangeSentV1Dto,
+    PictureDecisionOutcome,
+    PictureDeletionOutcome,
     PictureDto,
     PictureEdit,
+    PictureEditOutcome,
+    PictureInUse,
     PictureListParams,
     PictureListResponse,
     PicturePending,
     PicturePendingListResponse,
+    PictureRefused,
     PictureRequestDto,
     PicturesListResponseDto,
     PictureUsage,
-    PictureV1Dto,
+    PictureUsageDto,
     parseDate,
 } from '@drevo-web/shared';
-import { Observable, of } from 'rxjs';
-import { map, tap } from 'rxjs/operators';
+import { Observable, of, throwError } from 'rxjs';
+import { catchError, map, tap } from 'rxjs/operators';
 
-const MS_PER_SECOND = 1000;
+const NOT_EDITABLE_PROBLEM = 'https://drevo-info.ru/problems/picture-not-editable';
+const IN_USE_PROBLEM = 'https://drevo-info.ru/problems/picture-in-use';
+/** What to tell the reader about a 403, by its problem type. */
+const FORBIDDEN_MESSAGES: ReadonlyMap<string, string> = new Map([
+    [ACCOUNT_RESTRICTED_PROBLEM, 'Ваш аккаунт ограничен: изменять иллюстрации нельзя.'],
+]);
 
-export interface PictureEditResult {
-    /** Absent when the change went to a moderator. */
-    readonly picture: Picture | undefined;
+function isProblem(error: unknown, type: string): error is HttpErrorResponse {
+    return error instanceof HttpErrorResponse && readApiErrorBody(error)?.type === type;
 }
 
 /**
@@ -80,27 +89,44 @@ export class PictureService {
     }
 
     /**
-     * Update picture title and source.
-     * A moderator's change is made at once; anyone else's goes to a moderator.
+     * Change the title and the source at once. A change the API refuses is an
+     * outcome the page shows, not a failure; anything else still fails the stream.
      */
-    updatePicture(id: number, edit: PictureEdit): Observable<PictureEditResult> {
-        return this.pictureApiService.updatePicture(id, edit).pipe(map(dto => this.mapEditResponse(dto)));
+    updatePicture(id: number, { title, source }: PictureEdit): Observable<PictureEditOutcome> {
+        return this.changed(this.pictureApiService.updatePicture(id, { title, source }));
     }
 
     /**
-     * Replace picture file, title and source.
-     * A moderator's change is made at once; anyone else's goes to a moderator.
+     * Replace the file at once, with the title and the source. Refusals are outcomes, as in `updatePicture`.
      */
-    replaceFile(id: number, file: File, edit: PictureEdit): Observable<PictureEditResult> {
-        return this.pictureApiService.replaceFile(id, file, edit).pipe(map(dto => this.mapEditResponse(dto)));
+    replaceFile(id: number, file: File, { title, source }: PictureEdit): Observable<PictureEditOutcome> {
+        return this.changed(this.pictureApiService.replaceFile(id, file, { title, source }));
     }
 
     /**
-     * Delete picture.
-     * A moderator's change is made at once; anyone else's goes to a moderator.
+     * Ask a moderator for new texts, and for a new file when there is one. Refusals are outcomes, as in `updatePicture`.
      */
-    deletePicture(id: number, reason?: string): Observable<PictureEditResult> {
-        return this.pictureApiService.deletePicture(id, reason).pipe(map(dto => this.mapEditResponse(dto)));
+    requestEdit(id: number, edit: PictureEdit, file?: File): Observable<PictureEditOutcome> {
+        return this.pictureApiService
+            .requestChange(id, file ? { ...edit, type: 'replace', file } : { ...edit, type: 'edit' })
+            .pipe(
+                map((): PictureEditOutcome => ({ status: 'requested' })),
+                catchError((error: unknown) => this.refused(error)),
+            );
+    }
+
+    /**
+     * Delete a picture at once. Refusals are outcomes, as in `updatePicture`.
+     */
+    deletePicture(id: number): Observable<PictureDeletionOutcome> {
+        return this.deletion(this.pictureApiService.deletePicture(id), 'deleted');
+    }
+
+    /**
+     * Ask a moderator to delete a picture. Refusals are outcomes, as in `updatePicture`.
+     */
+    requestDeletion(id: number, reason: string): Observable<PictureDeletionOutcome> {
+        return this.deletion(this.pictureApiService.requestChange(id, { type: 'delete', reason }), 'requested');
     }
 
     /**
@@ -118,26 +144,21 @@ export class PictureService {
         );
     }
 
-    getPicturePending(pictureId: number): Observable<readonly PicturePending[]> {
+    getPicturePending(pictureId: number, context?: HttpContext): Observable<readonly PicturePending[]> {
         return this.pictureApiService
-            .getPicturePending(pictureId)
+            .getPicturePending(pictureId, context)
             .pipe(map(dtos => dtos.map(dto => this.mapPicturePending(dto))));
     }
 
-    approvePending(pendingId: number): Observable<void> {
-        return this.invalidatingCounts(this.pictureApiService.approvePending(pendingId));
+    approvePending(pendingId: number): Observable<PictureDecisionOutcome> {
+        return this.decision(this.pictureApiService.approvePending(pendingId));
     }
 
-    rejectPending(pendingId: number): Observable<void> {
-        return this.invalidatingCounts(this.pictureApiService.rejectPending(pendingId));
-    }
-
-    cancelPending(pendingId: number): Observable<void> {
-        return this.invalidatingCounts(this.pictureApiService.cancelPending(pendingId));
-    }
-
-    private invalidatingCounts(decision$: Observable<void>): Observable<void> {
-        return decision$.pipe(tap(() => this.countsInvalidationService.invalidate()));
+    /**
+     * Turn a request down, as a moderator, or take back one's own.
+     */
+    withdrawPending(pendingId: number): Observable<PictureDecisionOutcome> {
+        return this.decision(this.pictureApiService.withdrawPending(pendingId));
     }
 
     /**
@@ -147,8 +168,42 @@ export class PictureService {
         return this.pictureApiService.getPictureUsage(pictureId);
     }
 
-    private mapEditResponse(dto: PictureV1Dto | PictureChangeSentV1Dto): PictureEditResult {
-        return { picture: 'pending' in dto ? undefined : this.mapPictureV1(dto) };
+    private changed(picture$: Observable<PictureDto>): Observable<PictureEditOutcome> {
+        return picture$.pipe(
+            map((dto): PictureEditOutcome => ({ status: 'changed', picture: this.mapPicture(dto) })),
+            catchError((error: unknown): Observable<PictureEditOutcome> =>
+                isProblem(error, NOT_EDITABLE_PROBLEM) ? of({ status: 'not-editable' }) : this.refused(error),
+            ),
+        );
+    }
+
+    private deletion(sent$: Observable<unknown>, status: 'deleted' | 'requested'): Observable<PictureDeletionOutcome> {
+        return sent$.pipe(
+            map((): PictureDeletionOutcome => ({ status })),
+            catchError((error: unknown) => this.inUse(error)),
+            catchError((error: unknown) => this.refused(error)),
+        );
+    }
+
+    private decision(sent$: Observable<void>): Observable<PictureDecisionOutcome> {
+        return sent$.pipe(
+            tap(() => this.countsInvalidationService.invalidate()),
+            map((): PictureDecisionOutcome => ({ status: 'done' })),
+            catchError((error: unknown) => this.inUse(error)),
+        );
+    }
+
+    private refused(error: unknown): Observable<PictureRefused> {
+        const errors = readApiRefusal(error, ['title', 'source', 'reason'], FORBIDDEN_MESSAGES);
+        return errors ? of({ status: 'refused', errors }) : throwError(() => error);
+    }
+
+    private inUse(error: unknown): Observable<PictureInUse> {
+        if (!isProblem(error, IN_USE_PROBLEM)) {
+            return throwError(() => error);
+        }
+        const { articles, news } = error.error as PictureUsageDto;
+        return of({ status: 'in-use', usage: { articles, news } });
     }
 
     private mapListResponse(response: PicturesListResponseDto): PictureListResponse {
@@ -173,23 +228,7 @@ export class PictureService {
             height: dto.height,
             imageUrl: dto.imageUrl,
             thumbnailUrl: dto.thumbnailUrl,
-        };
-    }
-
-    /** The addresses are the ones /api/v2 gives the same file, so that the browser does not load it twice. */
-    private mapPictureV1(dto: PictureV1Dto): Picture {
-        const date = parseDate(dto.pic_date);
-        const file = `${dto.pic_folder}/${String(dto.pic_id).padStart(6, '0')}.jpg?v=${date.getTime() / MS_PER_SECOND}`;
-        return {
-            id: dto.pic_id,
-            title: dto.pic_title,
-            source: dto.pic_source ?? undefined,
-            user: dto.pic_user ?? '',
-            date,
-            width: dto.pic_width,
-            height: dto.pic_height,
-            imageUrl: `/images/${file}`,
-            thumbnailUrl: `/images/thumbs/${file}`,
+            canEdit: dto.canEdit,
         };
     }
 

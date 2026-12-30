@@ -11,6 +11,7 @@ const makePicture = (id: number, width: number, height: number): Picture => ({
     height,
     imageUrl: `/images/001/${String(id).padStart(6, '0')}.jpg`,
     thumbnailUrl: `/images/thumbs/001/${String(id).padStart(6, '0')}.jpg`,
+    canEdit: false,
 });
 
 describe('buildRows', () => {

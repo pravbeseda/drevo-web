@@ -1,14 +1,15 @@
-import { TEXT_MAX_LENGTH } from '../../constants/picture.constants';
-import { trimmedLength } from '../../helpers/trimmed-length';
+import { textControl } from '../../helpers/text-control';
 import { PictureDialogComponent } from '../picture-dialog/picture-dialog.component';
 import { PictureTextFieldComponent } from '../picture-text-field/picture-text-field.component';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { FormControl } from '@angular/forms';
+import { PictureChangeErrors } from '@drevo-web/shared';
 import { MODAL_DATA, ModalData } from '@drevo-web/ui/modal';
 
 export interface PictureDeleteDialogData {
     /** Typed before a request that failed. */
     readonly reason: string | undefined;
+    /** Why that request was refused. */
+    readonly errors: PictureChangeErrors;
 }
 
 /** Asks a non-moderator why a picture should be deleted; closes with the reason. */
@@ -22,10 +23,8 @@ export interface PictureDeleteDialogData {
 export class PictureDeleteDialogComponent {
     private readonly modalData = inject<ModalData<PictureDeleteDialogData, string>>(MODAL_DATA);
 
-    protected readonly reason = new FormControl(this.modalData.data.reason ?? '', {
-        nonNullable: true,
-        validators: trimmedLength(1, TEXT_MAX_LENGTH),
-    });
+    protected readonly errors = this.modalData.data.errors;
+    protected readonly reason = textControl(this.modalData.data.reason ?? '', 1, this.errors.reason);
 
     confirm(): void {
         this.modalData.close(this.reason.value.trim());

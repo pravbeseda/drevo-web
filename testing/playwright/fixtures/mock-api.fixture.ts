@@ -3,6 +3,7 @@ import {
     apiSuccess,
     createCalendarYearDto,
     createInworkItemDto,
+    createPictureRequestDto,
     createPicturesListResponse,
     createUserProfileDto,
     mockPictureData,
@@ -43,13 +44,11 @@ import {
     NewsListSource,
     NewsMetaResponseDto,
     NewsTopicDto,
-    PictureChangeSentV1Dto,
     PictureDto,
     PictureRequestDto,
     PictureRequestListResponseDto,
     PicturesListResponseDto,
     PictureUsageDto,
-    PictureV1Dto,
     ReviewDto,
     ReviewSummaryDto,
     SaveArticleVersionResponseDto,
@@ -195,9 +194,11 @@ function pictureRe(id: number): RegExp {
     return new RegExp(`/api/v2/pictures/${id}$`);
 }
 
-/** Mock GET /api/v2/pictures/:id — single picture detail */
+/** Mock GET /api/v2/pictures/:id — single picture detail; the writes of the same URL have mocks of their own */
 export async function mockPictureDetail(page: Page, id: number, picture: PictureDto): Promise<void> {
-    await page.route(pictureRe(id), route => route.fulfill({ json: picture }));
+    await page.route(pictureRe(id), route =>
+        route.request().method() === 'GET' ? route.fulfill({ json: picture }) : route.fallback(),
+    );
 }
 
 /** Mock GET /api/v2/pictures/:id — 404 */
@@ -272,136 +273,81 @@ export async function mockPicturesPendingError(page: Page, status = 500): Promis
     );
 }
 
-/** What a v1 write answers when the change went to a moderator. */
-const CHANGE_SENT_V1: PictureChangeSentV1Dto = { pending: true };
-
-/** Mock PATCH /api/pictures/:id — direct edit (moderator response) */
-export async function mockPictureUpdate(page: Page, id: number, updatedPicture: PictureV1Dto): Promise<void> {
-    await page.route(`**/api/pictures/${id}`, route => {
-        const method = route.request().method();
-        if (method !== 'PATCH') return route.fallback();
-        return route.fulfill({ json: apiSuccess(updatedPicture) });
-    });
+/** Why the API refuses a picture write: the status, and the problem it answers with. */
+export interface PictureRefusal {
+    readonly refused: number;
+    /** The last part of the problem's type; a problem without one is `about:blank`. */
+    readonly type?: 'account-restricted' | 'picture-in-use' | 'picture-not-editable' | 'picture-refused';
+    /** What the problem carries beside the title: `errors`, or `articles` and `news`. */
+    readonly details?: object;
 }
 
-/** Mock PATCH /api/pictures/:id — returns pending (regular user) */
-export async function mockPictureUpdatePending(page: Page, id: number): Promise<void> {
-    await page.route(`**/api/pictures/${id}`, route => {
-        const method = route.request().method();
-        if (method !== 'PATCH') return route.fallback();
-        return route.fulfill({ json: apiSuccess(CHANGE_SENT_V1) });
-    });
+/** Matches every URL that takes a picture write; the lists end before the second slash. */
+const PICTURE_WRITE_RE = /\/api\/v2\/(pictures|picture-requests)\/\d+/;
+
+/**
+ * Answer every picture write with a 500. Register it before the mocks of the writes a test expects: any other
+ * one fails here, where the dev server's proxy would hand it to a live backend.
+ */
+export async function refusePictureWrites(page: Page): Promise<void> {
+    await page.route(PICTURE_WRITE_RE, route =>
+        route.request().method() === 'GET' ? route.fallback() : fulfillProblem(route, 500, 'Not mocked'),
+    );
 }
 
-/** Mock POST /api/pictures/:id/file — file replacement (moderator, direct edit) */
-export async function mockPictureReplaceFile(page: Page, id: number, updatedPicture: PictureV1Dto): Promise<void> {
-    await page.route(`**/api/pictures/${id}/file`, route => {
-        const method = route.request().method();
-        if (method !== 'POST') return route.fallback();
-        return route.fulfill({ json: apiSuccess(updatedPicture) });
-    });
-}
-
-/** Mock POST /api/pictures/:id/file — file replacement returns pending (regular user) */
-export async function mockPictureReplaceFilePending(page: Page, id: number): Promise<void> {
-    await page.route(`**/api/pictures/${id}/file`, route => {
-        const method = route.request().method();
-        if (method !== 'POST') return route.fallback();
-        return route.fulfill({ json: apiSuccess(CHANGE_SENT_V1) });
-    });
-}
-
-/** Mock POST /api/pictures/:id/file — server error */
-export async function mockPictureReplaceFileError(page: Page, id: number, status = 500): Promise<void> {
-    await page.route(`**/api/pictures/${id}/file`, route => {
-        const method = route.request().method();
-        if (method !== 'POST') return route.fallback();
-        return route.fulfill({ status, json: apiError('Upload failed') });
-    });
-}
-
-/** Mock DELETE /api/pictures/:id — successful deletion (moderator) */
-export async function mockPictureDelete(page: Page, id: number, picture: PictureV1Dto): Promise<void> {
-    await page.route(`**/api/pictures/${id}`, route => {
-        const method = route.request().method();
-        if (method !== 'DELETE') return route.fallback();
-        return route.fulfill({ json: apiSuccess(picture) });
-    });
-}
-
-/** Mock DELETE /api/pictures/:id — pending deletion (regular user) */
-export async function mockPictureDeletePending(page: Page, id: number): Promise<void> {
-    await page.route(`**/api/pictures/${id}`, route => {
-        const method = route.request().method();
-        if (method !== 'DELETE') return route.fallback();
-        return route.fulfill({ json: apiSuccess(CHANGE_SENT_V1) });
-    });
-}
-
-/** Mock DELETE /api/pictures/:id — 409 conflict (an article or a news item shows the picture) */
-export async function mockPictureDeleteConflict(page: Page, id: number): Promise<void> {
-    await page.route(`**/api/pictures/${id}`, route => {
-        const method = route.request().method();
-        if (method !== 'DELETE') return route.fallback();
-        return route.fulfill({
-            status: 409,
-            json: apiError('Иллюстрация используется в статьях или новостях'),
+/** Mock one write under /api/v2/; the other methods of its URL go on to the mocks before it. */
+async function mockPictureWrite(
+    page: Page,
+    [method, path, status]: readonly ['PATCH' | 'POST' | 'DELETE', string, number],
+    reply?: PictureDto | PictureRequestDto | PictureRefusal,
+): Promise<void> {
+    await page.route(new RegExp(`/api/v2/${path}$`), route => {
+        if (route.request().method() !== method) return route.fallback();
+        if (!reply || !('refused' in reply)) return route.fulfill({ status, json: reply });
+        const { refused, type, details } = reply;
+        return fulfillProblem(route, refused, 'Refused', {
+            ...(type ? { type: `https://drevo-info.ru/problems/${type}` } : {}),
+            ...details,
         });
     });
 }
 
-/** Mock POST /api/pictures/pending/:id/cancel */
-export async function mockPictureCancelPending(page: Page, pendingId: number): Promise<void> {
-    await page.route(`**/api/pictures/pending/${pendingId}/cancel`, route => {
-        const method = route.request().method();
-        if (method !== 'POST') return route.fallback();
-        return route.fulfill({ json: apiSuccess(null) });
-    });
+/** Mock PATCH /api/v2/pictures/:id — the texts changed at once */
+export async function mockPictureUpdate(page: Page, id: number, reply: PictureDto | PictureRefusal): Promise<void> {
+    await mockPictureWrite(page, ['PATCH', `pictures/${id}`, 200], reply);
 }
 
-/** Mock POST /api/pictures/pending/:id/approve */
-export async function mockPictureApprovePending(page: Page, pendingId: number): Promise<void> {
-    await page.route(`**/api/pictures/pending/${pendingId}/approve`, route => {
-        const method = route.request().method();
-        if (method !== 'POST') return route.fallback();
-        return route.fulfill({ json: apiSuccess(null) });
-    });
+/** Mock POST /api/v2/pictures/:id/file — the file replaced at once */
+export async function mockPictureReplaceFile(
+    page: Page,
+    id: number,
+    reply: PictureDto | PictureRefusal,
+): Promise<void> {
+    await mockPictureWrite(page, ['POST', `pictures/${id}/file`, 200], reply);
 }
 
-/** Mock POST /api/pictures/pending/:id/reject */
-export async function mockPictureRejectPending(page: Page, pendingId: number): Promise<void> {
-    await page.route(`**/api/pictures/pending/${pendingId}/reject`, route => {
-        const method = route.request().method();
-        if (method !== 'POST') return route.fallback();
-        return route.fulfill({ json: apiSuccess(null) });
-    });
+/** Mock DELETE /api/v2/pictures/:id */
+export async function mockPictureDelete(page: Page, id: number, refusal?: PictureRefusal): Promise<void> {
+    await mockPictureWrite(page, ['DELETE', `pictures/${id}`, 204], refusal);
 }
 
-/** Mock POST /api/pictures/pending/:id/cancel returning 404 */
-export async function mockPictureCancelPendingNotFound(page: Page, pendingId: number): Promise<void> {
-    await page.route(`**/api/pictures/pending/${pendingId}/cancel`, route => {
-        const method = route.request().method();
-        if (method !== 'POST') return route.fallback();
-        return route.fulfill({ status: 404, json: apiError('Not found') });
-    });
+/** Mock POST /api/v2/pictures/:id/requests — whatever a member asks a moderator for */
+export async function mockPictureChangeRequest(
+    page: Page,
+    id: number,
+    reply: PictureRequestDto | PictureRefusal = createPictureRequestDto(),
+): Promise<void> {
+    await mockPictureWrite(page, ['POST', `pictures/${id}/requests`, 201], reply);
 }
 
-/** Mock POST /api/pictures/pending/:id/approve returning 404 */
-export async function mockPictureApprovePendingNotFound(page: Page, pendingId: number): Promise<void> {
-    await page.route(`**/api/pictures/pending/${pendingId}/approve`, route => {
-        const method = route.request().method();
-        if (method !== 'POST') return route.fallback();
-        return route.fulfill({ status: 404, json: apiError('Not found') });
-    });
+/** Mock POST /api/v2/picture-requests/:id/approval */
+export async function mockPictureApprovePending(page: Page, id: number, refusal?: PictureRefusal): Promise<void> {
+    await mockPictureWrite(page, ['POST', `picture-requests/${id}/approval`, 204], refusal);
 }
 
-/** Mock POST /api/pictures/pending/:id/reject returning 404 */
-export async function mockPictureRejectPendingNotFound(page: Page, pendingId: number): Promise<void> {
-    await page.route(`**/api/pictures/pending/${pendingId}/reject`, route => {
-        const method = route.request().method();
-        if (method !== 'POST') return route.fallback();
-        return route.fulfill({ status: 404, json: apiError('Not found') });
-    });
+/** Mock DELETE /api/v2/picture-requests/:id — turned down by a moderator, or taken back by its member */
+export async function mockPictureWithdrawPending(page: Page, id: number, refusal?: PictureRefusal): Promise<void> {
+    await mockPictureWrite(page, ['DELETE', `picture-requests/${id}`, 204], refusal);
 }
 
 /** Mock /images/**\/*.jpg — return a 1x1 transparent PNG placeholder (covers thumbs, full, pending) */

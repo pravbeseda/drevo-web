@@ -1,7 +1,7 @@
 import { AuthService } from '../../../../services/auth/auth.service';
 import { ClipboardService } from '../../../../services/clipboard/clipboard.service';
 import { PictureLightboxService } from '../../../../services/pictures/picture-lightbox.service';
-import { PictureEditResult, PictureService } from '../../../../services/pictures/picture.service';
+import { PictureService } from '../../../../services/pictures/picture.service';
 import { ErrorComponent } from '../../../../shared/components/error/error.component';
 import { SidebarActionComponent } from '../../../../shared/components/sidebar-action/sidebar-action.component';
 import { UserLinkComponent } from '../../../../shared/components/user-link/user-link.component';
@@ -11,7 +11,7 @@ import { PictureEditDialogData } from '../../components/picture-edit-dialog/pict
 import { PendingAction } from '../../models/pending.model';
 import { PictureResolveResult } from '../../resolvers/picture.resolver';
 import { isPlatformBrowser } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import {
     ChangeDetectionStrategy,
     Component,
@@ -26,31 +26,49 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { LoggerService, NotificationService, WINDOW } from '@drevo-web/core';
-import { Picture, PictureEdit, PicturePending } from '@drevo-web/shared';
+import { LoggerService, NotificationService, SKIP_ERROR_NOTIFICATION, WINDOW } from '@drevo-web/core';
+import {
+    Picture,
+    PictureChangeErrors,
+    PictureDecisionOutcome,
+    PictureDeletionOutcome,
+    PictureEdit,
+    PictureEditOutcome,
+    PicturePending,
+    PictureUsage,
+} from '@drevo-web/shared';
 import { ConfirmationService } from '@drevo-web/ui/confirmation';
 import { FormatDatePipe } from '@drevo-web/ui/format-date';
 import { ModalService } from '@drevo-web/ui/modal';
 import { SpinnerComponent } from '@drevo-web/ui/spinner';
-import { defer, EMPTY, merge, Observable, of, startWith, Subject, switchMap } from 'rxjs';
-import { catchError, filter, finalize, map, tap } from 'rxjs/operators';
+import { defer, EMPTY, merge, Observable, of, startWith, Subject, switchAll, switchMap } from 'rxjs';
+import { catchError, filter, finalize, map } from 'rxjs/operators';
 
 const MAX_FILE_SIZE_BYTES = 500 * 1024;
 const ALLOWED_FILE_TYPE = 'image/jpeg';
 
-interface EditAction extends Pick<PictureEditDialogData, 'heading' | 'confirmLabel' | 'previewUrl'> {
-    readonly send: (edit: PictureEdit) => Observable<PictureEditResult>;
+const NO_ERRORS: PictureChangeErrors = { title: undefined, source: undefined, reason: undefined, other: undefined };
+const DELETION_FAILED_MESSAGE = 'Не удалось удалить иллюстрацию';
+const ONLY_BY_MODERATOR_MESSAGE =
+    'Теперь изменить иллюстрацию можно только через модератора. Сохраните ещё раз, чтобы отправить изменение на модерацию.';
+
+interface EditAction extends Pick<PictureEditDialogData, 'heading' | 'confirmLabel' | 'previewUrl' | 'asksReason'> {
+    readonly send: (edit: PictureEdit) => Observable<PictureEditOutcome>;
     readonly successMessage: string;
     readonly errorMessage: string;
 }
 
-function isNotFound(error: unknown): boolean {
-    return error instanceof HttpErrorResponse && error.status === 404;
+function hasStatus(error: unknown, ...statuses: readonly number[]): boolean {
+    return error instanceof HttpErrorResponse && statuses.includes(error.status);
 }
 
-/** The refusal of a deletion: an article or a news item shows the picture. */
-function isInUse(error: unknown): boolean {
-    return error instanceof HttpErrorResponse && error.status === 409;
+function isNotFound(error: unknown): boolean {
+    return hasStatus(error, 404);
+}
+
+/** Another try is no use: the picture is gone, or the reader is signed out and on the way to the login form. */
+function isFinal(error: unknown): boolean {
+    return hasStatus(error, 404, 401);
 }
 
 @Component({
@@ -129,40 +147,32 @@ export class PictureDetailComponent {
 
     private readonly pictureId = computed(() => this.picture()?.id);
     private readonly _refreshPendingSubject = new Subject<void>();
-    private readonly _refreshUsageSubject = new Subject<void>();
+    private readonly _usageFromRefusalSubject = new Subject<PictureUsage>();
     private readonly _pendingActionInProgress = signal<number | undefined>(undefined);
     readonly pendingActionInProgress = this._pendingActionInProgress.asReadonly();
 
     readonly pendingChanges = toSignal(
-        merge(toObservable(this.pictureId), this._refreshPendingSubject.pipe(map(() => this.pictureId()))).pipe(
+        toObservable(this.pictureId).pipe(
             switchMap(id =>
                 id
-                    ? this.pictureService.getPicturePending(id).pipe(
-                          catchError((error: unknown) => {
-                              this.logger.error('Failed to load picture pending changes', error);
-                              return of([] as readonly PicturePending[]);
-                          }),
+                    ? this._refreshPendingSubject.pipe(
+                          map(() => this.reloadPending(id)),
+                          startWith(this.loadPending(id)),
+                          switchAll(),
                       )
-                    : of([] as readonly PicturePending[]),
+                    : of([]),
             ),
         ),
         { initialValue: [] as readonly PicturePending[] },
     );
 
-    /** Absent when it could not be loaded. */
+    /** Absent when it could not be loaded. A refused deletion names the pages anew, and drops a load still on its way. */
     private readonly usageResult = toSignal(
-        merge(toObservable(this.pictureId), this._refreshUsageSubject.pipe(map(() => this.pictureId()))).pipe(
-            switchMap(id =>
-                id
-                    ? this.pictureService.getPictureUsage(id).pipe(
-                          startWith('loading' as const),
-                          catchError((error: unknown) => {
-                              this.logger.error('Failed to load picture usage', error);
-                              return of(undefined);
-                          }),
-                      )
-                    : of(undefined),
-            ),
+        merge(toObservable(this.pictureId), this._usageFromRefusalSubject).pipe(
+            switchMap(source => {
+                if (typeof source === 'object') return of(source);
+                return source ? this.loadUsage(source) : of(undefined);
+            }),
         ),
         { initialValue: 'loading' as const },
     );
@@ -200,6 +210,35 @@ export class PictureDetailComponent {
         return !this._isSubmitting() && usage?.articles.length === 0 && usage.news.length === 0;
     });
 
+    private loadPending(id: number): Observable<readonly PicturePending[]> {
+        return this.pictureService.getPicturePending(id).pipe(
+            catchError((error: unknown) => {
+                this.logger.error('Failed to load picture pending changes', error);
+                return of([]);
+            }),
+        );
+    }
+
+    /** After a change that was made: a failure leaves the list as it is and does not cover the change's own toast. */
+    private reloadPending(id: number): Observable<readonly PicturePending[]> {
+        return this.pictureService.getPicturePending(id, new HttpContext().set(SKIP_ERROR_NOTIFICATION, true)).pipe(
+            catchError((error: unknown) => {
+                this.logger.error('Failed to reload picture pending changes', error);
+                return EMPTY;
+            }),
+        );
+    }
+
+    private loadUsage(id: number): Observable<PictureUsage | 'loading' | undefined> {
+        return this.pictureService.getPictureUsage(id).pipe(
+            startWith('loading' as const),
+            catchError((error: unknown) => {
+                this.logger.error('Failed to load picture usage', error);
+                return of(undefined);
+            }),
+        );
+    }
+
     /** A drag that selects a text to copy ends in a click too. */
     onTextClick(): void {
         const selection = this.window?.getSelection();
@@ -211,19 +250,26 @@ export class PictureDetailComponent {
         const pic = this.picture();
         if (!pic || !this.canEdit() || this._isSubmitting()) return;
 
-        this.requestEdit(pic, {
+        this.runEdit(pic, this.textEdit(pic, this.canModerate() || pic.canEdit))
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe();
+    }
+
+    private textEdit(pic: Picture, isDirect: boolean): EditAction {
+        return {
             heading: 'Изменение описания',
             confirmLabel: 'Сохранить',
             previewUrl: pic.imageUrl,
-            send: edit =>
-                edit.title === pic.title && edit.source === pic.source
-                    ? EMPTY
-                    : this.pictureService.updatePicture(pic.id, edit),
+            asksReason: !isDirect,
+            send: edit => {
+                if (edit.title === pic.title && edit.source === pic.source) return EMPTY;
+                return isDirect
+                    ? this.pictureService.updatePicture(pic.id, edit)
+                    : this.pictureService.requestEdit(pic.id, edit);
+            },
             successMessage: 'Изменения сохранены',
             errorMessage: 'Не удалось сохранить изменения',
-        })
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe();
+        };
     }
 
     onImageClick(): void {
@@ -266,12 +312,17 @@ export class PictureDetailComponent {
         if (!pic) return;
 
         const previewUrl = URL.createObjectURL(file);
+        const isDirect = this.canModerate();
 
-        this.requestEdit(pic, {
+        this.runEdit(pic, {
             heading: 'Замена файла',
             confirmLabel: 'Заменить',
             previewUrl,
-            send: edit => this.pictureService.replaceFile(pic.id, file, edit),
+            asksReason: !isDirect,
+            send: edit =>
+                isDirect
+                    ? this.pictureService.replaceFile(pic.id, file, edit)
+                    : this.pictureService.requestEdit(pic.id, edit, file),
             successMessage: 'Файл заменён',
             errorMessage: 'Не удалось заменить файл',
         })
@@ -282,13 +333,14 @@ export class PictureDetailComponent {
             .subscribe();
     }
 
-    /** Asks for the texts and sends them; a failure gives them back in the same dialog, unless the picture is gone. */
-    private requestEdit(
+    /** Asks for the texts and sends them; a refusal or a failure gives them back in the same dialog. */
+    private runEdit(
         pic: Picture,
         action: EditAction,
         draft: Pick<Picture, 'title' | 'source'> & Partial<PictureEdit> = pic,
-    ): Observable<PictureEditResult> {
-        const { heading, confirmLabel, previewUrl } = action;
+        errors = NO_ERRORS,
+    ): Observable<never> {
+        const { heading, confirmLabel, previewUrl, asksReason } = action;
         const { title, source, reason } = draft;
 
         return this.modalService
@@ -298,15 +350,7 @@ export class PictureDetailComponent {
                         m => m.PictureEditDialogComponent,
                     ),
                 {
-                    data: {
-                        heading,
-                        confirmLabel,
-                        previewUrl,
-                        title,
-                        source,
-                        reason,
-                        asksReason: !this.canModerate(),
-                    },
+                    data: { heading, confirmLabel, previewUrl, title, source, reason, asksReason, errors },
                     disableClose: true,
                 },
             )
@@ -314,28 +358,58 @@ export class PictureDetailComponent {
                 filter(edit => edit !== undefined),
                 switchMap(edit =>
                     this.submitting(action.send(edit)).pipe(
-                        tap(result => {
-                            this.applyEdit(result, action.successMessage);
-                            this.logger.info('Picture edit submitted', { id: pic.id, action: heading });
-                        }),
+                        switchMap(outcome => this.applyEdit(outcome, pic, action, edit)),
                         catchError((error: unknown) => {
                             this.logger.error('Failed to edit picture', error);
                             this.notificationService.error(action.errorMessage);
-                            return isNotFound(error) ? EMPTY : this.requestEdit(pic, action, edit);
+                            return isFinal(error) ? EMPTY : this.runEdit(pic, action, edit);
                         }),
                     ),
                 ),
             );
     }
 
-    private applyEdit({ picture }: PictureEditResult, successMessage: string): void {
-        if (picture) {
-            this._picture.update(current => (current?.id === picture.id ? picture : current));
-            this.notificationService.success(successMessage);
-        } else {
-            this.refreshPending();
-            this.notificationService.info('Изменение отправлено на модерацию');
+    private applyEdit(
+        outcome: PictureEditOutcome,
+        pic: Picture,
+        action: EditAction,
+        edit: PictureEdit,
+    ): Observable<never> {
+        const details = { id: pic.id, action: action.heading };
+
+        switch (outcome.status) {
+            case 'changed':
+                this.logger.info('Picture changed', details);
+                this.updateShown(pic.id, () => outcome.picture);
+                // What the waiting requests would change is told by comparing them with the picture.
+                this.refreshPending();
+                this.notificationService.success(action.successMessage);
+                return EMPTY;
+            case 'requested':
+                this.logger.info('Picture change requested', details);
+                this.refreshPending();
+                this.notificationService.info('Изменение отправлено на модерацию');
+                return EMPTY;
+            case 'not-editable':
+                this.logger.info('Picture is no longer editable', details);
+                this.updateShown(pic.id, shown => ({ ...shown, canEdit: false }));
+                return this.runEdit(pic, this.textEdit(pic, false), edit, {
+                    ...NO_ERRORS,
+                    other: ONLY_BY_MODERATOR_MESSAGE,
+                });
+            case 'refused':
+                this.logger.warn('Picture change refused', { ...details, errors: outcome.errors });
+                return this.runEdit(pic, action, edit, outcome.errors);
         }
+    }
+
+    /** The reader may have opened another picture while the answer was on its way. */
+    private isShown(id: number): boolean {
+        return this.pictureId() === id;
+    }
+
+    private updateShown(id: number, change: (shown: Picture) => Picture): void {
+        this._picture.update(shown => (shown?.id === id ? change(shown) : shown));
     }
 
     private submitting<T>(request$: Observable<T>): Observable<T> {
@@ -349,50 +423,66 @@ export class PictureDetailComponent {
         const pic = this.picture();
         if (!pic || !this.canDelete()) return;
 
-        this.requestDeletion(pic).pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+        this.runDeletion(pic).pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
     }
 
-    /** A failure gives a typed reason back in the same dialog, unless the picture cannot be deleted at all. */
-    private requestDeletion(pic: Picture, draft?: string): Observable<PictureEditResult> {
+    /** A refusal or a failure gives a typed reason back in the same dialog, unless the picture cannot be deleted at all. */
+    private runDeletion(pic: Picture, draft?: string, errors = NO_ERRORS): Observable<never> {
         const reason$: Observable<string | undefined> = this.canModerate()
             ? this.confirmDeletion()
-            : this.askDeletionReason(draft);
+            : this.askDeletionReason(draft, errors);
 
         return reason$.pipe(
             switchMap(reason =>
-                this.submitting(this.pictureService.deletePicture(pic.id, reason)).pipe(
-                    tap(result => {
-                        this.applyDeletion(result);
-                        this.logger.info('Delete submitted', { id: pic.id });
-                    }),
+                this.submitting(
+                    reason === undefined
+                        ? this.pictureService.deletePicture(pic.id)
+                        : this.pictureService.requestDeletion(pic.id, reason),
+                ).pipe(
+                    switchMap(outcome => this.applyDeletion(outcome, pic, reason)),
                     catchError((error: unknown) => {
                         this.logger.error('Failed to delete picture', error);
-                        if (isInUse(error)) {
-                            this.explainInUse();
-                            return EMPTY;
-                        }
-                        this.notificationService.error('Не удалось удалить иллюстрацию');
-                        return isNotFound(error) || reason === undefined ? EMPTY : this.requestDeletion(pic, reason);
+                        this.notificationService.error(DELETION_FAILED_MESSAGE);
+                        return isFinal(error) || reason === undefined ? EMPTY : this.runDeletion(pic, reason);
                     }),
                 ),
             ),
         );
     }
 
-    /** The page that came to show the picture is not among the ones loaded, so they are loaded again. */
-    private explainInUse(): void {
-        this.notificationService.error('Иллюстрация используется в статьях или новостях и не может быть удалена');
-        this._refreshUsageSubject.next();
+    private applyDeletion(
+        outcome: PictureDeletionOutcome,
+        pic: Picture,
+        reason: string | undefined,
+    ): Observable<never> {
+        switch (outcome.status) {
+            case 'deleted':
+                this.logger.info('Picture deleted', { id: pic.id });
+                this.notificationService.success('Иллюстрация удалена');
+                if (this.isShown(pic.id)) void this.router.navigate(['/pictures']);
+                return EMPTY;
+            case 'requested':
+                this.logger.info('Picture deletion requested', { id: pic.id });
+                this.refreshPending();
+                this.notificationService.info('Запрос на удаление отправлен на модерацию');
+                return EMPTY;
+            case 'in-use':
+                this.explainInUse(pic.id, outcome.usage);
+                return EMPTY;
+            case 'refused':
+                this.logger.warn('Picture deletion refused', { id: pic.id, errors: outcome.errors });
+                if (reason !== undefined) return this.runDeletion(pic, reason, outcome.errors);
+                // The confirmation of a moderator has no place for the refusal.
+                this.notificationService.error(outcome.errors.other ?? DELETION_FAILED_MESSAGE);
+                return EMPTY;
+        }
     }
 
-    private applyDeletion({ picture }: PictureEditResult): void {
-        if (picture) {
-            this.notificationService.success('Иллюстрация удалена');
-            void this.router.navigate(['/pictures']);
-        } else {
-            this.refreshPending();
-            this.notificationService.info('Запрос на удаление отправлен на модерацию');
-        }
+    /** The page that came to show the picture is not among the ones loaded; the refusal names it. */
+    private explainInUse(id: number, usage: PictureUsage): void {
+        this.logger.info('Picture is in use, not deleted', { id });
+        this.notificationService.error('Иллюстрация используется в статьях или новостях и не может быть удалена');
+        if (this.isShown(id)) this._usageFromRefusalSubject.next(usage);
     }
 
     /** A moderator deletes directly, so there is no reason to pass on. */
@@ -413,16 +503,16 @@ export class PictureDetailComponent {
             );
     }
 
-    private askDeletionReason(draft: string | undefined): Observable<string> {
+    private askDeletionReason(reason: string | undefined, errors: PictureChangeErrors): Observable<string> {
         return this.modalService
             .open<PictureDeleteDialogData, string>(
                 () =>
                     import('../../components/picture-delete-dialog/picture-delete-dialog.component').then(
                         m => m.PictureDeleteDialogComponent,
                     ),
-                { data: { reason: draft }, disableClose: true },
+                { data: { reason, errors }, disableClose: true },
             )
-            .pipe(filter(reason => reason !== undefined));
+            .pipe(filter(typed => typed !== undefined));
     }
 
     openPendingImage(pending: PicturePending): void {
@@ -491,14 +581,14 @@ export class PictureDetailComponent {
     runPendingAction(pending: PicturePending, pendingAction: PendingAction): void {
         if (this._pendingActionInProgress() === pending.id) return;
 
-        let request$: Observable<void>;
+        let request$: Observable<PictureDecisionOutcome>;
         let successMessage: string;
         let errorMessage: string;
         let logMessage: string;
 
         switch (pendingAction) {
             case 'cancel':
-                request$ = this.pictureService.cancelPending(pending.id);
+                request$ = this.pictureService.withdrawPending(pending.id);
                 successMessage = 'Изменение отменено';
                 errorMessage = 'Не удалось отменить изменение';
                 logMessage = 'Pending cancellation submitted';
@@ -510,7 +600,7 @@ export class PictureDetailComponent {
                 logMessage = 'Pending approval submitted';
                 break;
             case 'reject':
-                request$ = this.pictureService.rejectPending(pending.id);
+                request$ = this.pictureService.withdrawPending(pending.id);
                 successMessage = 'Изменение отклонено';
                 errorMessage = 'Не удалось отклонить изменение';
                 logMessage = 'Pending rejection submitted';
@@ -524,10 +614,14 @@ export class PictureDetailComponent {
                 finalize(() => this._pendingActionInProgress.set(undefined)),
             )
             .subscribe({
-                next: () => {
+                next: outcome => {
+                    if (outcome.status === 'in-use') {
+                        this.explainInUse(pending.picture.id, outcome.usage);
+                        return;
+                    }
                     this.notificationService.success(successMessage);
                     this.logger.info(logMessage, { pendingId: pending.id, pictureId: pending.picture.id });
-                    this.afterPendingResolved(pending, pendingAction);
+                    if (this.isShown(pending.picture.id)) this.afterPendingResolved(pending, pendingAction);
                 },
                 error: (error: unknown) => {
                     if (isNotFound(error)) {
@@ -536,23 +630,20 @@ export class PictureDetailComponent {
                                 ? 'Решение по этому предложению уже принято'
                                 : 'Решение по этому предложению уже принято, либо пользователь отменил предложение';
                         this.notificationService.info(notFoundMessage);
+                        this.logger.info('Pending action returned 404', {
+                            pendingId: pending.id,
+                            action: pendingAction,
+                        });
+                        if (!this.isShown(pending.picture.id)) return;
                         // After a 404 the loaded list is stale, so the fresh queue shows what is left.
                         if (pendingAction === 'cancel') {
                             this.reloadCurrentPage();
                         } else {
                             this.openPicturesHistory();
                         }
-                        this.logger.info('Pending action returned 404', {
-                            pendingId: pending.id,
-                            action: pendingAction,
-                        });
                         return;
                     }
                     this.logger.error(logMessage, error);
-                    if (isInUse(error)) {
-                        this.explainInUse();
-                        return;
-                    }
                     this.notificationService.error(errorMessage);
                 },
             });

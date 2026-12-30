@@ -20,6 +20,7 @@ describe('PictureEditDialogComponent', () => {
         source: 'Открытка 1912 года',
         reason: undefined,
         asksReason: true,
+        errors: { title: undefined, source: undefined, reason: undefined, other: undefined },
     };
 
     const createComponent = createComponentFactory({ component: PictureEditDialogComponent });
@@ -147,5 +148,55 @@ describe('PictureEditDialogComponent', () => {
         spectator.click('[data-testid="picture-edit-dialog-cancel"]');
 
         expect(closeFn).toHaveBeenCalledWith();
+    });
+
+    describe('when the last try was refused', () => {
+        const errors = {
+            ...defaultData.errors,
+            source: 'Источник слишком длинный',
+            other: 'Не удалось прочитать изображение',
+        };
+        const sourceError = '[data-testid="picture-edit-dialog-source-error"]';
+
+        it('should say why under the field and, with no field for it, above them', () => {
+            setup({ errors });
+
+            expect(spectator.query(sourceError)).toHaveExactTrimmedText('Источник слишком длинный');
+            expect(spectator.query(sourceInput)).toHaveAttribute('aria-invalid', 'true');
+            expect(spectator.query('[data-testid="picture-edit-dialog-title-error"]')).toBeNull();
+            expect(spectator.query('[data-testid="picture-edit-dialog-error"]')).toHaveExactTrimmedText(
+                'Не удалось прочитать изображение',
+            );
+        });
+
+        it.each(['title', 'source', 'reason'] as const)('should put what is said of the %s under it alone', field => {
+            setup({ errors: { ...defaultData.errors, [field]: 'Так нельзя' } });
+
+            const explained = ['title', 'source', 'reason'].filter(name =>
+                spectator.query(`[data-testid="picture-edit-dialog-${name}-error"]`),
+            );
+            expect(explained).toEqual([field]);
+        });
+
+        it('should not send a refused text again until it is changed', () => {
+            setup({ errors });
+
+            spectator.click(confirmButton);
+            expect(closeFn).not.toHaveBeenCalled();
+            expect(spectator.query(sourceInput)).toBeFocused();
+
+            spectator.typeInElement('Архив музея', sourceInput);
+            expect(spectator.query(sourceError)).toBeNull();
+            spectator.click(confirmButton);
+            expect(closeFn).toHaveBeenCalledTimes(1);
+        });
+
+        it('should let the same texts go when no field was refused', () => {
+            setup({ errors: { ...defaultData.errors, other: 'Не удалось прочитать изображение' } });
+
+            spectator.click(confirmButton);
+
+            expect(closeFn).toHaveBeenCalledTimes(1);
+        });
     });
 });

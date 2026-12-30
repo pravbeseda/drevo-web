@@ -14,6 +14,7 @@ const MOCK_PICTURE: Picture = {
     height: 600,
     imageUrl: '/images/folder1/000123.jpg',
     thumbnailUrl: '/images/thumbs/folder1/000123.jpg',
+    canEdit: false,
 };
 
 describe('findPictureCodeAtPosition', () => {

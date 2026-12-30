@@ -2,6 +2,7 @@
     heading="Удаление иллюстрации"
     confirmLabel="Отправить"
     accent="danger"
+    [error]="errors.other"
     testId="picture-delete-dialog"
     (confirmed)="confirm()"
     (cancelled)="cancel()"

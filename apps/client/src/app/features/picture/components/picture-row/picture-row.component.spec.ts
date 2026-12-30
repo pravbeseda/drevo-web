@@ -16,6 +16,7 @@ describe('PictureRowComponent', () => {
         height: 600,
         imageUrl: `/images/001/${String(id).padStart(6, '0')}.jpg`,
         thumbnailUrl: `/images/thumbs/001/${String(id).padStart(6, '0')}.jpg`,
+        canEdit: false,
     });
 
     const mockRow: PictureRow = {

@@ -5,7 +5,6 @@ import {
     PictureShowingPageDto,
     PicturesListResponseDto,
     PictureUsageDto,
-    PictureV1Dto,
 } from '@drevo-web/shared';
 
 /** Nobody of `mockUsers`, so a picture or a request is the reader's own only where a test says so. */
@@ -25,6 +24,7 @@ export function createPictureDto(overrides: Partial<PictureDto> = {}, index = 1)
         height: 600,
         uploader: mockPictureMember,
         uploadedAt: '2025-01-15T12:00:00+00:00',
+        canEdit: false,
         ...overrides,
     };
 }
@@ -75,21 +75,6 @@ export function createPictureRequestDto(overrides: Partial<PictureRequestDto> = 
         reason: null,
         requester: mockPictureMember,
         requestedAt: '2025-01-15T12:00:00+00:00',
-        ...overrides,
-    };
-}
-
-/** Create a picture as the v1 writes answer it (#673) */
-export function createPictureV1Dto(overrides: Partial<PictureV1Dto> = {}): PictureV1Dto {
-    return {
-        pic_id: 1,
-        pic_folder: 'folder1',
-        pic_title: 'Иллюстрация 1',
-        pic_source: 'Источник 1',
-        pic_user: mockPictureMember.name,
-        pic_date: '2025-01-15T12:00:00+00:00',
-        pic_width: 800,
-        pic_height: 600,
         ...overrides,
     };
 }
