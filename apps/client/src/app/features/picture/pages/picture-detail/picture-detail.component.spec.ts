@@ -22,7 +22,7 @@ import { createMockUser } from '@drevo-web/shared/testing';
 import { ConfirmationService } from '@drevo-web/ui/confirmation';
 import { ModalService } from '@drevo-web/ui/modal';
 import { createComponentFactory, mockProvider, Spectator, SpyObject } from '@ngneat/spectator/jest';
-import { BehaviorSubject, EMPTY, NEVER, of, Subject, throwError } from 'rxjs';
+import { BehaviorSubject, EMPTY, NEVER, Observable, of, Subject, switchMap, throwError } from 'rxjs';
 
 const mockPicture: Picture = {
     id: 42,
@@ -1185,6 +1185,65 @@ describe('PictureDetailComponent', () => {
                 expect(spectator.component.picture()).toEqual(anotherPicture);
             });
 
+            it.each<readonly [string, Observable<PictureEditOutcome>]>([
+                ['is no longer editable', of({ status: 'not-editable' })],
+                ['is refused', of({ status: 'refused', errors: { ...noErrors, title: 'Мало' } })],
+                ['fails', throwError(() => new HttpErrorResponse({ status: 500 }))],
+            ])('should not open the dialog of the first one over it when that one %s', (_outcome, answer) => {
+                const opened = new Subject<void>();
+                modalService.open.mockReturnValueOnce(of(mockDirectEdit)).mockReturnValueOnce(of(undefined));
+                pictureService.updatePicture.mockReturnValue(opened.pipe(switchMap(() => answer)));
+                spectator.click('[data-testid="detail-title"]');
+
+                openAnotherPicture();
+                opened.next();
+
+                expect(modalService.open).toHaveBeenCalledTimes(1);
+                expect(notification.error).toHaveBeenCalledTimes(1);
+                expect(notification.error).toHaveBeenCalledWith('Не удалось сохранить изменения');
+            });
+
+            it.each<readonly [string, Observable<PictureDeletionOutcome>]>([
+                ['is refused', of({ status: 'refused', errors: { ...noErrors, reason: 'Мало' } })],
+                ['fails', throwError(() => new HttpErrorResponse({ status: 500 }))],
+            ])('should not ask over it for a reason again when the deletion %s', (_outcome, answer) => {
+                const opened = new Subject<void>();
+                modalService.open.mockReturnValueOnce(of('Повтор')).mockReturnValueOnce(of(undefined));
+                pictureService.requestDeletion.mockReturnValue(opened.pipe(switchMap(() => answer)));
+                spectator.component.deletePicture();
+
+                openAnotherPicture();
+                opened.next();
+
+                expect(modalService.open).toHaveBeenCalledTimes(1);
+                expect(notification.error).toHaveBeenCalledTimes(1);
+                expect(notification.error).toHaveBeenCalledWith('Не удалось удалить иллюстрацию');
+            });
+
+            it('should show its own requests only, whenever the answer about the first one comes', () => {
+                const answer = new Subject<PictureEditOutcome>();
+                const ownRequests = new Subject<readonly PicturePending[]>();
+                pictureService.getPicturePending
+                    .mockReturnValueOnce(of([createPending(), createPending({ id: 2 })]))
+                    .mockReturnValueOnce(ownRequests)
+                    .mockReturnValue(throwError(() => new Error('Pending failed')));
+                openAnotherPicture();
+                expect(spectator.queryAll('[data-testid="pending-banner"]')).toHaveLength(2);
+                modalService.open.mockReturnValue(of(mockDirectEdit));
+                pictureService.updatePicture.mockReturnValue(answer);
+                spectator.click('[data-testid="detail-title"]');
+
+                routeData.next({ picture: { ...anotherPicture, id: 44 } });
+                spectator.detectChanges();
+                expect(spectator.queryAll('[data-testid="pending-banner"]')).toHaveLength(0);
+
+                answer.next({ status: 'changed', picture: anotherPicture });
+                ownRequests.next([createPending({ id: 3 })]);
+                spectator.detectChanges();
+
+                expect(spectator.queryAll('[data-testid="pending-banner"]')).toHaveLength(1);
+            });
+
             it('should not keep the requests of the first one when its own fail to load', () => {
                 pictureService.getPicturePending
                     .mockReturnValueOnce(of([createPending()]))
@@ -1395,17 +1454,29 @@ describe('PictureDetailComponent', () => {
                 expect(pictureService.requestEdit).not.toHaveBeenCalled();
             });
 
-            it('should send requests instead from the moment the rank is lost', () => {
-                modalService.open.mockReturnValueOnce(of(mockDirectEdit)).mockReturnValue(of(mockEdit));
+            it('should save them at once also when the API took the moderator for a guest', () => {
+                routeData.next({ picture: mockPicture });
+                spectator.detectChanges();
+                modalService.open.mockReturnValue(of(mockDirectEdit));
+                pictureService.updatePicture.mockReturnValue(of({ status: 'changed', picture: editablePicture }));
+
+                spectator.click('[data-testid="detail-title"]');
+
+                expect(lastDialogData()).toMatchObject({ asksReason: false });
+                expect(pictureService.updatePicture).toHaveBeenCalledWith(42, mockDirectEdit);
+                expect(pictureService.requestEdit).not.toHaveBeenCalled();
+            });
+
+            it('should send a request instead after losing the rank', () => {
+                modalService.open.mockReturnValueOnce(of(mockDirectEdit)).mockReturnValueOnce(of(mockEdit));
                 pictureService.updatePicture.mockReturnValue(of({ status: 'not-editable' }));
                 pictureService.requestEdit.mockReturnValue(of({ status: 'requested' }));
 
                 spectator.click('[data-testid="detail-title"]');
-                spectator.click('[data-testid="detail-title"]');
 
-                expect(lastDialogData()).toMatchObject({ asksReason: true, errors: noErrors });
+                expect(lastDialogData()).toMatchObject({ asksReason: true });
                 expect(pictureService.updatePicture).toHaveBeenCalledTimes(1);
-                expect(pictureService.requestEdit).toHaveBeenCalledTimes(2);
+                expect(pictureService.requestEdit).toHaveBeenCalledWith(42, mockEdit);
             });
         });
 

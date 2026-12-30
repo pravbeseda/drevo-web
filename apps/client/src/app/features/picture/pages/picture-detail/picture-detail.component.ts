@@ -212,9 +212,11 @@ export class PictureDetailComponent {
 
     private loadPending(id: number): Observable<readonly PicturePending[]> {
         return this.pictureService.getPicturePending(id).pipe(
+            // The requests on the page until now are another picture's, and their buttons work.
+            startWith([]),
             catchError((error: unknown) => {
                 this.logger.error('Failed to load picture pending changes', error);
-                return of([]);
+                return EMPTY;
             }),
         );
     }
@@ -250,7 +252,10 @@ export class PictureDetailComponent {
         const pic = this.picture();
         if (!pic || !this.canEdit() || this._isSubmitting()) return;
 
-        this.runEdit(pic, this.textEdit(pic, pic.canEdit)).pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+        // The rank as well: a server that could not check who is reading answers as to a guest, with `canEdit: false`.
+        this.runEdit(pic, this.textEdit(pic, this.canModerate() || pic.canEdit))
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe();
     }
 
     private textEdit(pic: Picture, isDirect: boolean): EditAction {
@@ -360,7 +365,7 @@ export class PictureDetailComponent {
                         catchError((error: unknown) => {
                             this.logger.error('Failed to edit picture', error);
                             this.notificationService.error(action.errorMessage);
-                            return isFinal(error) ? EMPTY : this.runEdit(pic, action, edit);
+                            return isFinal(error) || !this.isShown(pic.id) ? EMPTY : this.runEdit(pic, action, edit);
                         }),
                     ),
                 ),
@@ -380,25 +385,36 @@ export class PictureDetailComponent {
                 this.logger.info('Picture changed', details);
                 this.updateShown(pic.id, () => outcome.picture);
                 // What the waiting requests would change is told by comparing them with the picture.
-                this.refreshPending();
+                this.refreshPending(pic.id);
                 this.notificationService.success(action.successMessage);
                 return EMPTY;
             case 'requested':
                 this.logger.info('Picture change requested', details);
-                this.refreshPending();
+                this.refreshPending(pic.id);
                 this.notificationService.info('Изменение отправлено на модерацию');
                 return EMPTY;
             case 'not-editable':
                 this.logger.info('Picture is no longer editable', details);
                 this.updateShown(pic.id, shown => ({ ...shown, canEdit: false }));
-                return this.runEdit(pic, this.textEdit(pic, false), edit, {
-                    ...NO_ERRORS,
-                    other: ONLY_BY_MODERATOR_MESSAGE,
-                });
+                return this.askAgain(pic.id, action.errorMessage, () =>
+                    this.runEdit(pic, this.textEdit(pic, false), edit, {
+                        ...NO_ERRORS,
+                        other: ONLY_BY_MODERATOR_MESSAGE,
+                    }),
+                );
             case 'refused':
                 this.logger.warn('Picture change refused', { ...details, errors: outcome.errors });
-                return this.runEdit(pic, action, edit, outcome.errors);
+                return this.askAgain(pic.id, action.errorMessage, () =>
+                    this.runEdit(pic, action, edit, outcome.errors),
+                );
         }
+    }
+
+    /** No dialog opens over another picture; there a refusal is told as a failure is. */
+    private askAgain(id: number, failureMessage: string, ask: () => Observable<never>): Observable<never> {
+        if (this.isShown(id)) return ask();
+        this.notificationService.error(failureMessage);
+        return EMPTY;
     }
 
     /** The reader may have opened another picture while the answer was on its way. */
@@ -441,7 +457,9 @@ export class PictureDetailComponent {
                     catchError((error: unknown) => {
                         this.logger.error('Failed to delete picture', error);
                         this.notificationService.error(DELETION_FAILED_MESSAGE);
-                        return isFinal(error) || reason === undefined ? EMPTY : this.runDeletion(pic, reason);
+                        return isFinal(error) || reason === undefined || !this.isShown(pic.id)
+                            ? EMPTY
+                            : this.runDeletion(pic, reason);
                     }),
                 ),
             ),
@@ -461,7 +479,7 @@ export class PictureDetailComponent {
                 return EMPTY;
             case 'requested':
                 this.logger.info('Picture deletion requested', { id: pic.id });
-                this.refreshPending();
+                this.refreshPending(pic.id);
                 this.notificationService.info('Запрос на удаление отправлен на модерацию');
                 return EMPTY;
             case 'in-use':
@@ -469,7 +487,11 @@ export class PictureDetailComponent {
                 return EMPTY;
             case 'refused':
                 this.logger.warn('Picture deletion refused', { id: pic.id, errors: outcome.errors });
-                if (reason !== undefined) return this.runDeletion(pic, reason, outcome.errors);
+                if (reason !== undefined) {
+                    return this.askAgain(pic.id, DELETION_FAILED_MESSAGE, () =>
+                        this.runDeletion(pic, reason, outcome.errors),
+                    );
+                }
                 // The confirmation of a moderator has no place for the refusal.
                 this.notificationService.error(outcome.errors.other ?? DELETION_FAILED_MESSAGE);
                 return EMPTY;
@@ -537,8 +559,8 @@ export class PictureDetailComponent {
         this.clipboard.copy(code, { success: 'Код скопирован', failure: `Не удалось скопировать код ${code}` });
     }
 
-    private refreshPending(): void {
-        this._refreshPendingSubject.next();
+    private refreshPending(id: number): void {
+        if (this.isShown(id)) this._refreshPendingSubject.next();
     }
 
     private afterPendingResolved(resolved: PicturePending, pendingAction: PendingAction): void {
