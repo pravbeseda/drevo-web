@@ -222,16 +222,11 @@ export class TopicPageComponent {
 
     /**
      * Every message below the one taken out moves up by one, so while there
-     * are pages to load the last loaded one is due again, for the message that moved onto it.
+     * are pages to load the last loaded one is due again, for the message that
+     * moved onto it. It does so for a message above the loaded pages as well.
      */
     private takeOut(messageId: number): void {
-        const messages = this._messages();
-        const left = messages.filter(({ id }) => id !== messageId);
-        if (left.length === messages.length) {
-            return;
-        }
-
-        this._messages.set(left);
+        this._messages.update(messages => messages.filter(({ id }) => id !== messageId));
         if (this.hasNext()) {
             this._lastPage.update(page => Math.max(this._firstPage(), page) - 1);
         }
@@ -310,7 +305,7 @@ export class TopicPageComponent {
 
         if (direction === 'previous') {
             this.keepInPlace(this._messages()[0]);
-            this._messages.set([...page.messages.items, ...this._messages()]);
+            this._messages.set(mergePage(page.messages.items, this._messages(), message => message.id));
             this._firstPage.set(page.messages.page);
         } else {
             this._messages.set(mergePage(this._messages(), page.messages.items, message => message.id));

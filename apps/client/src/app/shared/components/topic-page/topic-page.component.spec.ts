@@ -762,6 +762,23 @@ describe('TopicPageComponent', () => {
             expect(cardIds()).toEqual(['message-1', 'message-3', 'message-4']);
         });
 
+        it('repeats and misses nothing around the loaded pages when the message was above them', () => {
+            open(createTopicPage([createMessage(4), createMessage(5), createMessage(6)], 2, 3));
+            spectator.inject(ForumMessageRemovalService).delete({ topicId: 42, messageId: 2, opensTopic: false });
+
+            forumService.getTopic.mockReturnValue(
+                of(createTopicPage([createMessage(5), createMessage(6), createMessage(7)], 2, 3)),
+            );
+            reach('next');
+            expect(forumService.getTopic).toHaveBeenLastCalledWith(42, 2);
+
+            forumService.getTopic.mockReturnValue(
+                of(createTopicPage([createMessage(1), createMessage(3), createMessage(4)], 1, 3)),
+            );
+            reach('previous');
+            expect(cardIds()).toEqual([1, 3, 4, 5, 6, 7].map(id => `message-${id}`));
+        });
+
         it.each([
             ['the section', ['forum', 'common', 'topic', '42'], ['/', 'forum', 'common']],
             ['the article', ['articles', '7', 'forum', 'topic', '42'], ['/', 'articles', '7', 'forum']],
