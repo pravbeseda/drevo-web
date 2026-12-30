@@ -16,6 +16,7 @@ const createPicture = (overrides: Partial<Picture> = {}): Picture => ({
     height: 600,
     imageUrl: '/images/folder/000010.jpg',
     thumbnailUrl: '/images/thumbs/folder/000010.jpg',
+    canEdit: false,
     ...overrides,
 });
 
@@ -465,6 +466,7 @@ describe('trackByFn', () => {
             height: 600,
             imageUrl: '',
             thumbnailUrl: '',
+            canEdit: false,
         };
         expect(trackByFn(0, { type: 'picture', data: picture })).toBe('picture-5');
     });
@@ -489,6 +491,7 @@ describe('buildDisplayItems', () => {
                 height: 600,
                 imageUrl: '',
                 thumbnailUrl: '',
+                canEdit: false,
             },
             {
                 id: 2,
@@ -500,6 +503,7 @@ describe('buildDisplayItems', () => {
                 height: 600,
                 imageUrl: '',
                 thumbnailUrl: '',
+                canEdit: false,
             },
         ];
 

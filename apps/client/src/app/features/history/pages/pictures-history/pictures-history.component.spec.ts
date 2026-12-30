@@ -19,6 +19,7 @@ const picture: Picture = {
     height: 600,
     imageUrl: '/images/001/42.jpg',
     thumbnailUrl: '/images/001/42-thumb.jpg',
+    canEdit: false,
 };
 
 describe('PicturesHistoryComponent', () => {

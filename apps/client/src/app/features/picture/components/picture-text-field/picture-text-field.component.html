@@ -24,7 +24,9 @@
         [id]="testId() + '-error'"
         [attr.data-testid]="testId() + '-error'"
     >
-        @if (control().hasError('tooLong')) {
+        @if (control().getError('refused'); as refusal) {
+            {{ refusal }}
+        } @else if (control().hasError('tooLong')) {
             Максимум {{ maxLength }} символов
         } @else {
             {{ tooShortMessage() }}

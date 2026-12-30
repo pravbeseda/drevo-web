@@ -19,6 +19,8 @@ export interface PictureDto {
     readonly height: number;
     readonly uploader: PictureMemberDto;
     readonly uploadedAt: string;
+    /** Whether the reader may change the title and the source without a moderator. False for a guest. */
+    readonly canEdit: boolean;
 }
 
 export interface PicturesListResponseDto {
@@ -66,19 +68,14 @@ export interface PictureUsageDto {
     readonly news: readonly PictureShowingPageDto[];
 }
 
-/** A picture as the v1 writes answer it, until they move to /api/v2 too (#673). */
-export interface PictureV1Dto {
-    readonly pic_id: number;
-    readonly pic_folder: string;
-    readonly pic_title: string;
-    readonly pic_source: string | null;
-    readonly pic_user: string | null;
-    readonly pic_date: string;
-    readonly pic_width: number;
-    readonly pic_height: number;
+/** The title and the source, as a change made at once sends them: both, whichever of them is new. */
+export interface PictureTextsDto {
+    readonly title: string;
+    readonly source: string;
 }
 
-/** What the v1 writes answer when the change went to a moderator; nobody reads the rest of it. */
-export interface PictureChangeSentV1Dto {
-    readonly pending: true;
-}
+/** What a member asks a moderator for: the fields of a form, whose `reason` only a deletion has to have. */
+export type PictureChangeRequestDto =
+    | (PictureTextsDto & { readonly type: 'edit'; readonly reason?: string })
+    | (PictureTextsDto & { readonly type: 'replace'; readonly reason?: string; readonly file: File })
+    | { readonly type: 'delete'; readonly reason: string };

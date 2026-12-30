@@ -18,6 +18,7 @@ const mockPicture: Picture = {
     height: 600,
     imageUrl: '/images/0000/0042.jpg',
     thumbnailUrl: '/images/thumbs/0000/0042.jpg',
+    canEdit: false,
 };
 
 describe('resolvePicture', () => {

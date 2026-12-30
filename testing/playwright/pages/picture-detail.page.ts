@@ -40,8 +40,10 @@ export class PictureDetailPage extends BasePage {
 
     // Dialog of a text edit and of a file replacement
     readonly editDialogHeading = this.page.getByTestId('picture-edit-dialog-heading');
+    readonly editDialogError = this.page.getByTestId('picture-edit-dialog-error');
     readonly editDialogPreview = this.page.getByTestId('picture-edit-dialog-preview');
     readonly editDialogTitle = this.page.getByTestId('picture-edit-dialog-title');
+    readonly editDialogTitleError = this.page.getByTestId('picture-edit-dialog-title-error');
     readonly editDialogSource = this.page.getByTestId('picture-edit-dialog-source');
     readonly editDialogSourceError = this.page.getByTestId('picture-edit-dialog-source-error');
     readonly editDialogReason = this.page.getByTestId('picture-edit-dialog-reason');
@@ -53,6 +55,7 @@ export class PictureDetailPage extends BasePage {
 
     // Dialog that asks a non-moderator why to delete
     readonly deleteDialogHeading = this.page.getByTestId('picture-delete-dialog-heading');
+    readonly deleteDialogError = this.page.getByTestId('picture-delete-dialog-error');
     readonly deleteDialogReason = this.page.getByTestId('picture-delete-dialog-reason');
     readonly deleteDialogReasonError = this.page.getByTestId('picture-delete-dialog-reason-error');
     readonly deleteDialogConfirm = this.page.getByTestId('picture-delete-dialog-confirm');

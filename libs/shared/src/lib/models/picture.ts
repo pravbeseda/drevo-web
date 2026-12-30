@@ -12,12 +12,14 @@ export interface Picture {
     readonly height: number;
     readonly imageUrl: string;
     readonly thumbnailUrl: string;
+    /** Whether the reader may change the title and the source at once, without a moderator. */
+    readonly canEdit: boolean;
 }
 
 export interface PictureEdit {
     readonly title: string;
     readonly source: string;
-    /** Why a non-moderator asks for the change. */
+    /** Why a moderator is asked for the change; a change made at once has none. */
     readonly reason: string | undefined;
 }
 
@@ -79,3 +81,37 @@ export interface PictureUsage {
     readonly articles: readonly PictureShowingPage[];
     readonly news: readonly PictureShowingPage[];
 }
+
+/** Why the API refused a change: the first message for each field the dialogs show, and the rest. */
+export interface PictureChangeErrors {
+    readonly title: string | undefined;
+    readonly source: string | undefined;
+    readonly reason: string | undefined;
+    /** About the file, or a refusal no field answers for. */
+    readonly other: string | undefined;
+}
+
+export interface PictureRefused {
+    readonly status: 'refused';
+    readonly errors: PictureChangeErrors;
+}
+
+/** A deletion refused because of the pages that show the picture. */
+export interface PictureInUse {
+    readonly status: 'in-use';
+    readonly usage: PictureUsage;
+}
+
+/** What became of new texts or a new file; `requested` is a change that waits for a moderator. */
+export type PictureEditOutcome =
+    | { readonly status: 'changed'; readonly picture: Picture }
+    | { readonly status: 'requested' }
+    /** The uploader's time to change the texts at once is over; a moderator can still be asked. */
+    | { readonly status: 'not-editable' }
+    | PictureRefused;
+
+export type PictureDeletionOutcome =
+    { readonly status: 'deleted' } | { readonly status: 'requested' } | PictureInUse | PictureRefused;
+
+/** What became of a decision on a request; only the approval of a deletion can find the picture in use. */
+export type PictureDecisionOutcome = { readonly status: 'done' } | PictureInUse;

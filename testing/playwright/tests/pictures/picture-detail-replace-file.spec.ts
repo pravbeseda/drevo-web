@@ -5,14 +5,18 @@ import {
     mockPictureUsage,
     mockPicturePending,
     mockPictureReplaceFile,
-    mockPictureReplaceFilePending,
-    mockPictureReplaceFileError,
+    mockPictureChangeRequest,
+    refusePictureWrites,
+    mockAuthApi,
     mockPictureImages,
     bypassSsr,
 } from '../../fixtures';
-import { createPictureDto, createPictureV1Dto, mockPictureData } from '../../mocks';
+import { createPictureDto, mockPictureData, mockUsers } from '../../mocks';
+import { readFormField } from '../../helpers/form-data';
 import { getNotification } from '../../helpers/notification';
+import { watchSentMethods } from '../../helpers/sent-methods';
 import { PictureDetailPage } from '../../pages/picture-detail.page';
+import { Page } from '@playwright/test';
 
 const PICTURE_ID = 42;
 const PICTURE = createPictureDto({
@@ -24,7 +28,11 @@ const PICTURE = createPictureDto({
 });
 
 /** Minimal buffer — mimeType determines file.type, not magic bytes */
-const JPEG_BUFFER = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+const NEW_PHOTO = {
+    name: 'new-photo.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]),
+};
 
 /** Helper: select a file via the hidden input (bypasses native file dialog) */
 async function selectFile(
@@ -38,16 +46,7 @@ test.describe('Picture detail — file replacement', () => {
     let detail: PictureDetailPage;
 
     test.beforeEach(async ({ authenticatedPage: page }) => {
-        await bypassSsr(page, `**/pictures/${PICTURE_ID}`);
-        await mockPictureImages(page);
-        await mockPictureDetail(page, PICTURE_ID, PICTURE);
-        await mockPictureUsage(page, PICTURE_ID, mockPictureData.noUsage);
-        await mockPicturePending(page, PICTURE_ID);
-        // Also where nothing should be sent, so that a broken scenario writes to no live backend.
-        await mockPictureReplaceFilePending(page, PICTURE_ID);
-        detail = new PictureDetailPage(page);
-        await page.goto(`/pictures/${PICTURE_ID}`);
-        await detail.waitForReady();
+        detail = await openPicture(page);
     });
 
     test('shows replace file action button', async () => {
@@ -94,11 +93,7 @@ test.describe('Picture detail — file replacement', () => {
 
     test.describe('Dialog', () => {
         test('opens dialog with preview and pre-filled texts', async () => {
-            await selectFile(detail, {
-                name: 'new-photo.jpg',
-                mimeType: 'image/jpeg',
-                buffer: JPEG_BUFFER,
-            });
+            await selectFile(detail, NEW_PHOTO);
 
             await expect(detail.editDialogHeading).toBeVisible();
             await expect(detail.editDialogPreview).toBeVisible();
@@ -107,50 +102,24 @@ test.describe('Picture detail — file replacement', () => {
         });
 
         test('closes dialog on cancel without uploading', async ({ authenticatedPage: page }) => {
-            const sent: string[] = [];
-            page.on('request', request => sent.push(request.method()));
+            const sentMethods = watchSentMethods(page);
 
-            await selectFile(detail, {
-                name: 'new-photo.jpg',
-                mimeType: 'image/jpeg',
-                buffer: JPEG_BUFFER,
-            });
+            await selectFile(detail, NEW_PHOTO);
 
             await detail.editDialogCancel.click();
 
             await expect(detail.editDialogHeading).toBeHidden();
-            expect(sent).not.toContain('POST');
+            expect(sentMethods).not.toContain('POST');
             const notification = getNotification(page);
             await expect(notification).toBeHidden();
         });
     });
 
     test.describe('Upload', () => {
-        test('successful upload by moderator shows success notification', async ({ authenticatedPage: page }) => {
-            const updatedPicture = createPictureV1Dto({ pic_id: PICTURE_ID, pic_title: 'Новое описание' });
-            await mockPictureReplaceFile(page, PICTURE_ID, updatedPicture);
-
-            await selectFile(detail, {
-                name: 'new-photo.jpg',
-                mimeType: 'image/jpeg',
-                buffer: JPEG_BUFFER,
-            });
-
-            await detail.waitForEditDialog();
-            await detail.editDialogTitle.clear();
-            await detail.editDialogTitle.fill('Новое описание');
-            await detail.editDialogConfirm.click();
-
-            const notification = getNotification(page, 'success');
-            await expect(notification).toContainText('Файл заменён');
-        });
-
         test('pending upload shows info notification', async ({ authenticatedPage: page }) => {
-            await selectFile(detail, {
-                name: 'new-photo.jpg',
-                mimeType: 'image/jpeg',
-                buffer: JPEG_BUFFER,
-            });
+            await mockPictureChangeRequest(page, PICTURE_ID);
+
+            await selectFile(detail, NEW_PHOTO);
 
             await detail.editDialogConfirm.click();
 
@@ -159,15 +128,14 @@ test.describe('Picture detail — file replacement', () => {
         });
 
         test('upload error shows error notification', async ({ authenticatedPage: page }) => {
-            await mockPictureReplaceFileError(page, PICTURE_ID);
+            await mockPictureChangeRequest(page, PICTURE_ID, { refused: 500 });
 
-            await selectFile(detail, {
-                name: 'new-photo.jpg',
-                mimeType: 'image/jpeg',
-                buffer: JPEG_BUFFER,
-            });
+            await selectFile(detail, NEW_PHOTO);
 
-            await detail.editDialogConfirm.click();
+            await Promise.all([
+                page.waitForRequest(`**/api/v2/pictures/${PICTURE_ID}/requests`),
+                detail.editDialogConfirm.click(),
+            ]);
 
             const notification = getNotification(page, 'error').filter({
                 hasText: 'Не удалось заменить файл',
@@ -175,28 +143,77 @@ test.describe('Picture detail — file replacement', () => {
             await expect(notification).toBeVisible();
         });
 
-        test('sends the file and the texts in FormData', async ({ authenticatedPage: page }) => {
-            await selectFile(detail, {
-                name: 'new-photo.jpg',
-                mimeType: 'image/jpeg',
-                buffer: JPEG_BUFFER,
+        test('a refused file is explained under the heading', async ({ authenticatedPage: page }) => {
+            const refusal = 'Недопустимый формат файла. Разрешён только JPEG';
+            await mockPictureChangeRequest(page, PICTURE_ID, {
+                refused: 422,
+                type: 'picture-refused',
+                details: { errors: { file: [refusal] } },
             });
+
+            await selectFile(detail, NEW_PHOTO);
+            await detail.waitForEditDialog();
+            await detail.editDialogTitle.fill('Новое описание');
+            await detail.editDialogConfirm.click();
+
+            await expect(detail.editDialogError).toHaveText(refusal);
+            await expect(detail.editDialogTitle).toHaveValue('Новое описание');
+        });
+
+        test('sends the file and the texts to a moderator', async ({ authenticatedPage: page }) => {
+            await mockPictureChangeRequest(page, PICTURE_ID);
+
+            await selectFile(detail, NEW_PHOTO);
             await detail.waitForEditDialog();
             await detail.editDialogTitle.fill('Новое описание');
             await detail.editDialogSource.fill('Архив музея');
             await detail.editDialogReason.fill('Нашёлся оригинал');
             const [request] = await Promise.all([
-                page.waitForRequest(`**/api/pictures/${PICTURE_ID}/file`),
+                page.waitForRequest(`**/api/v2/pictures/${PICTURE_ID}/requests`),
                 detail.editDialogConfirm.click(),
             ]);
 
-            const body = request.postDataBuffer()?.toString('utf8') ?? '';
-            const field = (name: string): string | undefined =>
-                new RegExp(`name="${name}"\\r\\n\\r\\n(.*)\\r\\n`).exec(body)?.[1];
-            expect(body).toContain('name="file"; filename="new-photo.jpg"');
-            expect(field('pic_title')).toBe('Новое описание');
-            expect(field('pic_source')).toBe('Архив музея');
-            expect(field('pp_reason')).toBe('Нашёлся оригинал');
+            expect(request.postDataBuffer()?.toString()).toContain('name="file"; filename="new-photo.jpg"');
+            expect(readFormField(request, 'type')).toBe('replace');
+            expect(readFormField(request, 'title')).toBe('Новое описание');
+            expect(readFormField(request, 'source')).toBe('Архив музея');
+            expect(readFormField(request, 'reason')).toBe('Нашёлся оригинал');
         });
     });
 });
+
+test.describe('Picture detail — file replacement by a moderator', () => {
+    test('takes effect at once', async ({ page }) => {
+        await mockAuthApi(page, mockUsers.moderator);
+        const detail = await openPicture(page);
+        await mockPictureReplaceFile(page, PICTURE_ID, { ...PICTURE, title: 'Новое описание' });
+
+        await selectFile(detail, NEW_PHOTO);
+        await detail.waitForEditDialog();
+        await expect(detail.editDialogReason).toBeHidden();
+        await detail.editDialogTitle.fill('Новое описание');
+        const [request] = await Promise.all([
+            page.waitForRequest(`**/api/v2/pictures/${PICTURE_ID}/file`),
+            detail.editDialogConfirm.click(),
+        ]);
+
+        expect(request.postDataBuffer()?.toString()).toContain('name="file"; filename="new-photo.jpg"');
+        expect(readFormField(request, 'title')).toBe('Новое описание');
+        expect(readFormField(request, 'source')).toBe('Открытка 1912 года');
+        await expect(getNotification(page, 'success')).toContainText('Файл заменён');
+        await expect(detail.title).toHaveText('Новое описание');
+    });
+});
+
+async function openPicture(page: Page): Promise<PictureDetailPage> {
+    await bypassSsr(page, `**/pictures/${PICTURE_ID}`);
+    await refusePictureWrites(page);
+    await mockPictureImages(page);
+    await mockPictureDetail(page, PICTURE_ID, PICTURE);
+    await mockPictureUsage(page, PICTURE_ID, mockPictureData.noUsage);
+    await mockPicturePending(page, PICTURE_ID);
+    const detail = new PictureDetailPage(page);
+    await page.goto(`/pictures/${PICTURE_ID}`);
+    await detail.waitForReady();
+    return detail;
+}

@@ -33,7 +33,7 @@ export function pendingTexts(pending: PicturePending): readonly PendingText[] {
 }
 
 function hasNewTitle({ title, picture }: PicturePending): boolean {
-    // The API trims what it is sent, and an old title may still carry blanks nobody sees on the page.
+    // The API puts the blanks of what it is sent in order, and an old title may still carry some nobody sees.
     return title !== undefined && collapseBlanks(title) !== collapseBlanks(picture.title);
 }
 

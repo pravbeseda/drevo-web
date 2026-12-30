@@ -1,10 +1,10 @@
-import { TEXT_MAX_LENGTH, TITLE_MIN_LENGTH } from '../../constants/picture.constants';
-import { trimmedLength } from '../../helpers/trimmed-length';
+import { TITLE_MIN_LENGTH } from '../../constants/picture.constants';
+import { textControl } from '../../helpers/text-control';
 import { PictureDialogComponent } from '../picture-dialog/picture-dialog.component';
 import { PictureTextFieldComponent } from '../picture-text-field/picture-text-field.component';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { FormControl, FormGroup } from '@angular/forms';
-import { PictureEdit } from '@drevo-web/shared';
+import { FormGroup } from '@angular/forms';
+import { PictureChangeErrors, PictureEdit } from '@drevo-web/shared';
 import { MODAL_DATA, ModalData } from '@drevo-web/ui/modal';
 
 export interface PictureEditDialogData {
@@ -14,8 +14,10 @@ export interface PictureEditDialogData {
     readonly title: string;
     readonly source: string | undefined;
     readonly reason: string | undefined;
-    /** A moderator's change is direct, so nobody reads a reason for it. */
+    /** Nobody reads a reason for a change made at once. */
     readonly asksReason: boolean;
+    /** Why the last try was refused. */
+    readonly errors: PictureChangeErrors;
 }
 
 @Component({
@@ -31,18 +33,9 @@ export class PictureEditDialogComponent {
     protected readonly data = this.modalData.data;
 
     protected readonly form = new FormGroup({
-        title: new FormControl(this.data.title, {
-            nonNullable: true,
-            validators: trimmedLength(TITLE_MIN_LENGTH, TEXT_MAX_LENGTH),
-        }),
-        source: new FormControl(this.data.source ?? '', {
-            nonNullable: true,
-            validators: trimmedLength(1, TEXT_MAX_LENGTH),
-        }),
-        reason: new FormControl(this.data.reason ?? '', {
-            nonNullable: true,
-            validators: trimmedLength(0, TEXT_MAX_LENGTH),
-        }),
+        title: textControl(this.data.title, TITLE_MIN_LENGTH, this.data.errors.title),
+        source: textControl(this.data.source ?? '', 1, this.data.errors.source),
+        reason: textControl(this.data.reason ?? '', 0, this.data.errors.reason),
     });
 
     protected readonly titleTooShortMessage = `Минимум ${TITLE_MIN_LENGTH} символов`;

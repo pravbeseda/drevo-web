@@ -1,6 +1,7 @@
 <app-picture-dialog
     [heading]="data.heading"
     [confirmLabel]="data.confirmLabel"
+    [error]="data.errors.other"
     testId="picture-edit-dialog"
     (confirmed)="confirm()"
     (cancelled)="cancel()"

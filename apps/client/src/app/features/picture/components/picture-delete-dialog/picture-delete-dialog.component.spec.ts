@@ -1,4 +1,5 @@
 import { PictureDeleteDialogComponent, PictureDeleteDialogData } from './picture-delete-dialog.component';
+import { PictureChangeErrors } from '@drevo-web/shared';
 import { MODAL_DATA, ModalData } from '@drevo-web/ui/modal';
 import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
 
@@ -9,11 +10,16 @@ describe('PictureDeleteDialogComponent', () => {
     const reasonInput = '[data-testid="picture-delete-dialog-reason"]';
     const confirmButton = '[data-testid="picture-delete-dialog-confirm"]';
 
+    const noErrors: PictureChangeErrors = { title: undefined, source: undefined, reason: undefined, other: undefined };
+
     const createComponent = createComponentFactory({ component: PictureDeleteDialogComponent });
 
-    function setup(reason?: string): void {
+    function setup(reason?: string, errors: Partial<PictureChangeErrors> = {}): void {
         closeFn = jest.fn();
-        const modalData: ModalData<PictureDeleteDialogData, string> = { data: { reason }, close: closeFn };
+        const modalData: ModalData<PictureDeleteDialogData, string> = {
+            data: { reason, errors: { ...noErrors, ...errors } },
+            close: closeFn,
+        };
         spectator = createComponent({ providers: [{ provide: MODAL_DATA, useValue: modalData }] });
     }
 
@@ -53,5 +59,16 @@ describe('PictureDeleteDialogComponent', () => {
         spectator.click('[data-testid="picture-delete-dialog-cancel"]');
 
         expect(closeFn).toHaveBeenCalledWith();
+    });
+
+    it('should say why the last try was refused', () => {
+        setup('Повтор', { reason: 'Причина слишком длинная', other: 'Ваш аккаунт ограничен' });
+
+        expect(spectator.query('[data-testid="picture-delete-dialog-reason-error"]')).toHaveExactTrimmedText(
+            'Причина слишком длинная',
+        );
+        expect(spectator.query('[data-testid="picture-delete-dialog-error"]')).toHaveExactTrimmedText(
+            'Ваш аккаунт ограничен',
+        );
     });
 });

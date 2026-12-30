@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 
-/** One text of a picture. Its control is validated with `trimmedLength`. */
+/** One text of a picture. Its control is a `textControl`. */
 @Component({
     selector: 'app-picture-text-field',
     imports: [ReactiveFormsModule],

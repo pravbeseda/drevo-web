@@ -2,19 +2,16 @@ import { environment } from '../../../environments/environment';
 import { DEFAULT_PICTURES_PAGE_SIZE, MAX_PICTURES_BATCH_SIZE, MAX_PICTURES_PAGE_SIZE } from './picture.constants';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { SKIP_ERROR_FOR_STATUSES } from '@drevo-web/core';
+import { SKIP_ERROR_NOTIFICATION } from '@drevo-web/core';
 import {
-    ApiResponse,
-    PictureChangeSentV1Dto,
+    PictureChangeRequestDto,
     PictureDto,
-    PictureEdit,
     PictureRequestDto,
     PictureRequestListResponseDto,
     PicturesListResponseDto,
+    PictureTextsDto,
     PictureUsageDto,
-    PictureV1Dto,
     assert,
-    assertIsDefined,
 } from '@drevo-web/shared';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
@@ -22,8 +19,7 @@ import { map } from 'rxjs/operators';
 /**
  * Low-level API service for picture-related HTTP requests.
  *
- * The reads go to /api/v2; the writes still go to v1 (#673), whose requests
- * have the same ids.
+ * No failure of a write reaches the error toast: whoever sends it says what came of it.
  *
  * @internal Use PictureService instead
  */
@@ -83,73 +79,39 @@ export class PictureApiService {
     }
 
     /**
-     * Update picture title and source (PATCH).
-     * A moderator's edit answers the picture; anyone else's goes to a moderator.
+     * Change the title and the source at once. A moderator may do it to any picture, an uploader to their own for 24 hours.
      */
-    updatePicture(id: number, edit: PictureEdit): Observable<PictureV1Dto | PictureChangeSentV1Dto> {
-        return this.http
-            .patch<ApiResponse<PictureV1Dto | PictureChangeSentV1Dto>>(
-                `${this.apiUrl}/api/pictures/${id}`,
-                { pic_title: edit.title, pic_source: edit.source, pp_reason: edit.reason },
-                { withCredentials: true },
-            )
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+    updatePicture(id: number, texts: PictureTextsDto): Observable<PictureDto> {
+        return this.http.patch<PictureDto>(`${this.apiUrl}/api/v2/pictures/${id}`, texts, this.writeOptions());
     }
 
     /**
-     * Replace picture file, title and source.
-     * Answers as `updatePicture` does.
+     * Replace the file at once, with the title and the source (moderator only)
      */
-    replaceFile(id: number, file: File, edit: PictureEdit): Observable<PictureV1Dto | PictureChangeSentV1Dto> {
-        const formData = new FormData();
-        formData.append('file', file);
-        formData.append('pic_title', edit.title);
-        formData.append('pic_source', edit.source);
-        if (edit.reason) {
-            formData.append('pp_reason', edit.reason);
-        }
-
-        return this.http
-            .post<ApiResponse<PictureV1Dto | PictureChangeSentV1Dto>>(
-                `${this.apiUrl}/api/pictures/${id}/file`,
-                formData,
-                {
-                    withCredentials: true,
-                },
-            )
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+    replaceFile(id: number, file: File, texts: PictureTextsDto): Observable<PictureDto> {
+        return this.http.post<PictureDto>(
+            `${this.apiUrl}/api/v2/pictures/${id}/file`,
+            this.toFormData({ ...texts, file }),
+            this.writeOptions(),
+        );
     }
 
     /**
-     * Delete picture.
-     * Answers as `updatePicture` does.
-     * May return 409 if an article or a news item shows the picture.
-     *
-     * @param reason - Why a regular user asks for the deletion; a moderator deletes directly and gives none
+     * Delete at once a picture that no page shows (moderator only)
      */
-    deletePicture(id: number, reason?: string): Observable<PictureV1Dto | PictureChangeSentV1Dto> {
-        return this.http
-            .delete<ApiResponse<PictureV1Dto | PictureChangeSentV1Dto>>(`${this.apiUrl}/api/pictures/${id}`, {
-                body: reason ? { pp_reason: reason } : undefined,
-                withCredentials: true,
-                context: new HttpContext().set(SKIP_ERROR_FOR_STATUSES, [409]),
-            })
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+    deletePicture(id: number): Observable<void> {
+        return this.http.delete<void>(`${this.apiUrl}/api/v2/pictures/${id}`, this.writeOptions());
+    }
+
+    /**
+     * Ask a moderator for a change. It takes the place of the reader's earlier request about the picture.
+     */
+    requestChange(id: number, request: PictureChangeRequestDto): Observable<PictureRequestDto> {
+        return this.http.post<PictureRequestDto>(
+            `${this.apiUrl}/api/v2/pictures/${id}/requests`,
+            this.toFormData({ ...request }),
+            this.writeOptions(),
+        );
     }
 
     /**
@@ -165,52 +127,32 @@ export class PictureApiService {
     /**
      * Get the changes to one picture that wait for a moderator
      */
-    getPicturePending(pictureId: number): Observable<readonly PictureRequestDto[]> {
+    getPicturePending(pictureId: number, context?: HttpContext): Observable<readonly PictureRequestDto[]> {
         return this.http
             .get<PictureRequestListResponseDto>(`${this.apiUrl}/api/v2/picture-requests`, {
                 params: new HttpParams().set('pictureId', pictureId).set('size', MAX_PICTURES_PAGE_SIZE),
                 withCredentials: true,
+                context,
             })
             .pipe(map(response => response.items));
     }
 
     /**
-     * Approve a pending picture change (moderator only)
+     * Do what a request asks for (moderator only)
      */
     approvePending(pendingId: number): Observable<void> {
-        return this.http
-            .post<ApiResponse<null>>(
-                `${this.apiUrl}/api/pictures/pending/${pendingId}/approve`,
-                {},
-                { withCredentials: true, context: new HttpContext().set(SKIP_ERROR_FOR_STATUSES, [404, 409]) },
-            )
-            .pipe(map(() => undefined));
+        return this.http.post<void>(
+            `${this.apiUrl}/api/v2/picture-requests/${pendingId}/approval`,
+            {},
+            this.writeOptions(),
+        );
     }
 
     /**
-     * Reject a pending picture change (moderator only)
+     * Turn a request down, as a moderator, or take back one's own
      */
-    rejectPending(pendingId: number): Observable<void> {
-        return this.http
-            .post<ApiResponse<null>>(
-                `${this.apiUrl}/api/pictures/pending/${pendingId}/reject`,
-                {},
-                { withCredentials: true, context: new HttpContext().set(SKIP_ERROR_FOR_STATUSES, [404]) },
-            )
-            .pipe(map(() => undefined));
-    }
-
-    /**
-     * Cancel own pending picture change
-     */
-    cancelPending(pendingId: number): Observable<void> {
-        return this.http
-            .post<ApiResponse<null>>(
-                `${this.apiUrl}/api/pictures/pending/${pendingId}/cancel`,
-                {},
-                { withCredentials: true, context: new HttpContext().set(SKIP_ERROR_FOR_STATUSES, [404]) },
-            )
-            .pipe(map(() => undefined));
+    withdrawPending(pendingId: number): Observable<void> {
+        return this.http.delete<void>(`${this.apiUrl}/api/v2/picture-requests/${pendingId}`, this.writeOptions());
     }
 
     /**
@@ -220,5 +162,20 @@ export class PictureApiService {
         return this.http.get<PictureUsageDto>(`${this.apiUrl}/api/v2/pictures/${pictureId}/usage`, {
             withCredentials: true,
         });
+    }
+
+    private writeOptions(): { readonly withCredentials: boolean; readonly context: HttpContext } {
+        return { withCredentials: true, context: new HttpContext().set(SKIP_ERROR_NOTIFICATION, true) };
+    }
+
+    /** A field without a value is left out. */
+    private toFormData(fields: Readonly<Record<string, string | File | undefined>>): FormData {
+        const formData = new FormData();
+        Object.entries(fields).forEach(([name, value]) => {
+            if (value !== undefined) {
+                formData.append(name, value);
+            }
+        });
+        return formData;
     }
 }

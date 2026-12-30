@@ -1,3 +1,4 @@
+import { textControl } from '../../helpers/text-control';
 import { trimmedLength } from '../../helpers/trimmed-length';
 import { PictureTextFieldComponent } from './picture-text-field.component';
 import { FormControl } from '@angular/forms';
@@ -55,6 +56,24 @@ describe('PictureTextFieldComponent', () => {
         spectator.typeInElement('я'.repeat(501), input);
 
         expect(spectator.query(error)).toHaveExactTrimmedText('Максимум 500 символов');
+    });
+
+    it('should repeat what the API said of the text until it is another one', () => {
+        spectator = createComponent({
+            props: {
+                control: textControl('Открытка', 1, 'Укажите архив'),
+                label: 'Источник',
+                tooShortMessage: 'Укажите источник',
+                testId: 'field',
+            },
+        });
+        expect(spectator.query(error)).toHaveExactTrimmedText('Укажите архив');
+
+        spectator.typeInElement('Архив музея', input);
+        expect(spectator.query(error)).toBeNull();
+
+        spectator.typeInElement(' ', input);
+        expect(spectator.query(error)).toHaveExactTrimmedText('Укажите источник');
     });
 
     it('should not complain before the reader types', () => {

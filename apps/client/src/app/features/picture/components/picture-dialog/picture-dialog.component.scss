@@ -25,6 +25,12 @@
     font-weight: 500;
 }
 
+.picture-dialog__error {
+    margin: 0;
+    font-size: $font-size-sm;
+    color: var(--themed-text-error);
+}
+
 .picture-dialog__actions {
     display: flex;
     gap: 8px;

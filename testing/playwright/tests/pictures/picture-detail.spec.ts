@@ -8,19 +8,17 @@ import {
     mockPictureUsageError,
     mockPicturePending,
     mockPictureUpdate,
-    mockPictureUpdatePending,
+    mockPictureChangeRequest,
+    refusePictureWrites,
     mockAuthApi,
     mockPictureImages,
     bypassSsr,
 } from '../../fixtures';
+import { readFormField } from '../../helpers/form-data';
 import { getNotification } from '../../helpers/notification';
-import {
-    createPictureDto,
-    createPictureShowingPageDto,
-    createPictureV1Dto,
-    mockPictureData,
-    mockUsers,
-} from '../../mocks';
+import { watchSentMethods } from '../../helpers/sent-methods';
+import { createPictureDto, createPictureShowingPageDto, mockPictureData, mockUsers } from '../../mocks';
+import { LoginPage } from '../../pages/login.page';
 import { PictureDetailPage } from '../../pages/picture-detail.page';
 import { Page } from '@playwright/test';
 
@@ -36,6 +34,10 @@ const PICTURE = createPictureDto({
 
 test.describe('Picture detail', () => {
     let detail: PictureDetailPage;
+
+    test.beforeEach(async ({ page }) => {
+        await refusePictureWrites(page);
+    });
 
     test.describe('Display', () => {
         test.beforeEach(async ({ authenticatedPage: page }) => {
@@ -147,29 +149,72 @@ test.describe('Picture detail', () => {
 
         test('a moderator changes the title and the source at once', async ({ page }) => {
             await mockAuthApi(page, mockUsers.moderator);
-            await mockPictureUpdate(
-                page,
-                PICTURE_ID,
-                createPictureV1Dto({
-                    pic_id: PICTURE_ID,
-                    pic_title: 'Обновлённое описание',
-                    pic_source: 'Архив музея',
-                }),
-            );
-            await openPicture(page);
+            await mockPictureUpdate(page, PICTURE_ID, {
+                ...PICTURE,
+                title: 'Обновлённое описание',
+                source: 'Архив музея',
+            });
+            await openPicture(page, { ...PICTURE, canEdit: true });
 
             await detail.openEditDialog();
             await expect(detail.editDialogReason).toBeHidden();
             await detail.editDialogTitle.fill('Обновлённое описание');
             await detail.editDialogSource.fill('Архив музея');
-            await detail.editDialogConfirm.click();
+            const [request] = await Promise.all([
+                page.waitForRequest(sent => sent.method() === 'PATCH'),
+                detail.editDialogConfirm.click(),
+            ]);
 
+            expect(request.postDataJSON()).toEqual({ title: 'Обновлённое описание', source: 'Архив музея' });
+            await expect(getNotification(page, 'success')).toContainText('Изменения сохранены');
             await expect(detail.title).toHaveText('Обновлённое описание');
             await expect(detail.source).toHaveText('Архив музея');
         });
 
+        test('an uploader changes a picture still open to them at once', async ({ authenticatedPage: page }) => {
+            await mockPictureUpdate(page, PICTURE_ID, { ...PICTURE, canEdit: true, title: 'Новое описание' });
+            await openPicture(page, { ...PICTURE, canEdit: true });
+
+            await detail.openEditDialog();
+            await expect(detail.editDialogReason).toBeHidden();
+            await detail.editDialogTitle.fill('Новое описание');
+            await detail.editDialogConfirm.click();
+
+            await expect(getNotification(page, 'success')).toContainText('Изменения сохранены');
+            await expect(detail.title).toHaveText('Новое описание');
+        });
+
+        test('an uploader whose time ran out gets the texts back and asks a moderator', async ({
+            authenticatedPage: page,
+        }) => {
+            await mockPictureUpdate(page, PICTURE_ID, { refused: 403, type: 'picture-not-editable' });
+            await mockPictureChangeRequest(page, PICTURE_ID);
+            await openPicture(page, { ...PICTURE, canEdit: true });
+            const sentMethods = watchSentMethods(page);
+
+            await detail.openEditDialog();
+            await detail.editDialogTitle.fill('Новое описание');
+            await detail.editDialogConfirm.click();
+
+            await expect(detail.editDialogError).toContainText('можно только через модератора');
+            await expect(detail.editDialogTitle).toHaveValue('Новое описание');
+            expect(sentMethods).not.toContain('POST');
+
+            await detail.waitForEditDialog();
+            await detail.editDialogReason.fill('Опечатка');
+            const [request] = await Promise.all([
+                page.waitForRequest(`**/api/v2/pictures/${PICTURE_ID}/requests`),
+                detail.editDialogConfirm.click(),
+            ]);
+
+            expect(readFormField(request, 'type')).toBe('edit');
+            expect(readFormField(request, 'title')).toBe('Новое описание');
+            expect(readFormField(request, 'reason')).toBe('Опечатка');
+            await expect(getNotification(page, 'info')).toContainText('Изменение отправлено на модерацию');
+        });
+
         test('a regular user sends both texts and the reason for moderation', async ({ authenticatedPage: page }) => {
-            await mockPictureUpdatePending(page, PICTURE_ID);
+            await mockPictureChangeRequest(page, PICTURE_ID);
             await openPicture(page);
 
             await detail.openEditDialog();
@@ -178,21 +223,21 @@ test.describe('Picture detail', () => {
             await detail.editDialogTitle.fill('Новое описание');
             await detail.editDialogReason.fill('Опечатка');
             const [request] = await Promise.all([
-                page.waitForRequest(sent => sent.method() === 'PATCH'),
+                page.waitForRequest(`**/api/v2/pictures/${PICTURE_ID}/requests`),
                 detail.editDialogConfirm.click(),
             ]);
 
-            expect(request.postDataJSON()).toEqual({
-                pic_title: 'Новое описание',
-                pic_source: 'Открытка 1912 года',
-                pp_reason: 'Опечатка',
-            });
+            expect(request.method()).toBe('POST');
+            expect(readFormField(request, 'type')).toBe('edit');
+            expect(readFormField(request, 'title')).toBe('Новое описание');
+            expect(readFormField(request, 'source')).toBe('Открытка 1912 года');
+            expect(readFormField(request, 'reason')).toBe('Опечатка');
             await expect(getNotification(page, 'info')).toContainText('Изменение отправлено на модерацию');
             await expect(detail.title).toHaveText('Тестовая иллюстрация');
         });
 
         test('a picture without a source asks for one', async ({ authenticatedPage: page }) => {
-            await mockPictureUpdatePending(page, PICTURE_ID);
+            await mockPictureChangeRequest(page, PICTURE_ID);
             await openPicture(page, { ...PICTURE, source: null });
             await expect(detail.source).toBeHidden();
 
@@ -217,22 +262,57 @@ test.describe('Picture detail', () => {
             expect(await detail.selectedText()).not.toBe('');
         });
 
+        test('a refusal stands under its field, with the typed texts', async ({ authenticatedPage: page }) => {
+            const refusal = 'Подпись слишком короткая. Минимальная длина: 5';
+            await mockPictureChangeRequest(page, PICTURE_ID, {
+                refused: 422,
+                type: 'picture-refused',
+                details: { errors: { title: [refusal] } },
+            });
+            await openPicture(page);
+
+            await detail.openEditDialog();
+            await detail.editDialogTitle.fill('Новое описание');
+            await detail.editDialogReason.fill('Опечатка');
+            await detail.editDialogConfirm.click();
+
+            await expect(detail.editDialogTitleError).toHaveText(refusal);
+            await expect(detail.editDialogTitle).toHaveValue('Новое описание');
+            await expect(detail.editDialogReason).toHaveValue('Опечатка');
+        });
+
         test('a failure gives the typed texts back', async ({ authenticatedPage: page }) => {
-            await page.route(`**/api/pictures/${PICTURE_ID}`, route =>
-                route.fulfill({ status: 500, json: { success: false, error: 'Server error' } }),
-            );
+            await mockPictureChangeRequest(page, PICTURE_ID, { refused: 500 });
             await openPicture(page);
 
             await detail.openEditDialog();
             await detail.editDialogSource.fill('Архив музея');
             await detail.editDialogReason.fill('Нашёлся оригинал');
-            await detail.editDialogConfirm.click();
+            await Promise.all([
+                page.waitForRequest(`**/api/v2/pictures/${PICTURE_ID}/requests`),
+                detail.editDialogConfirm.click(),
+            ]);
 
             await expect(
                 getNotification(page, 'error').filter({ hasText: 'Не удалось сохранить изменения' }),
             ).toBeVisible();
             await expect(detail.editDialogSource).toHaveValue('Архив музея');
             await expect(detail.editDialogReason).toHaveValue('Нашёлся оригинал');
+        });
+
+        test('an ended session leads to the login form, with no dialog over it', async ({
+            authenticatedPage: page,
+        }) => {
+            await mockPictureChangeRequest(page, PICTURE_ID, { refused: 401 });
+            await openPicture(page);
+
+            await detail.openEditDialog();
+            await detail.editDialogTitle.fill('Новое описание');
+            await detail.editDialogConfirm.click();
+
+            await expect(page).toHaveURL(/\/login\?returnUrl=/);
+            await new LoginPage(page).waitForReady();
+            await expect(detail.dialog).toHaveCount(0);
         });
 
         test('the fields do not scroll while there is room for them', async ({ authenticatedPage: page }) => {
