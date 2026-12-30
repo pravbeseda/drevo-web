@@ -19,7 +19,7 @@ import {
 } from '@angular/core';
 import { FormControl, FormGroup } from '@angular/forms';
 import { Router } from '@angular/router';
-import { LoggerService, NotificationService } from '@drevo-web/core';
+import { LoggerService, NotificationService, WINDOW } from '@drevo-web/core';
 import { PictureDescription, PictureUploadErrors, PictureUploadOutcome } from '@drevo-web/shared';
 import { ButtonComponent } from '@drevo-web/ui/button';
 import { IconComponent } from '@drevo-web/ui/icon';
@@ -63,6 +63,7 @@ export class PictureUploadComponent {
     private readonly router = inject(Router);
     private readonly destroyRef = inject(DestroyRef);
     private readonly injector = inject(Injector);
+    private readonly window = inject(WINDOW);
     private readonly logger = inject(LoggerService).withContext('PictureUpload');
 
     private readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('fileInput');
@@ -168,8 +169,17 @@ export class PictureUploadComponent {
         const { id } = outcome.picture;
         this.logger.info('Picture uploaded', { id });
         this.notification.success('Иллюстрация загружена');
-        // Back from the picture leads to where the reader came from, not to an empty form.
-        if (!this.isLeft()) void this.router.navigate(['/pictures', id], { replaceUrl: true });
+        if (!this.isLeft()) this.openPicture(id);
+    }
+
+    /** Opens the picture in place of the form, so that Back leads to where the reader came from. */
+    private openPicture(id: number): void {
+        const commands = ['/pictures', id];
+        this.router.navigate(commands, { replaceUrl: true }).catch((error: unknown) => {
+            // The code of that page is gone after a release, and the form has nothing left to do.
+            this.logger.warn('Failed to open the new picture, loading its page anew', { id, error });
+            this.window?.location.replace(this.router.serializeUrl(this.router.createUrlTree(commands)));
+        });
     }
 
     private applyRefusal(errors: PictureUploadErrors, texts: PictureDescription): void {

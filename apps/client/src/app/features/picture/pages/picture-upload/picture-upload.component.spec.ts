@@ -1,7 +1,7 @@
 import { PictureService } from '../../../../services/pictures/picture.service';
 import { PictureUploadComponent } from './picture-upload.component';
 import { provideRouter, Router } from '@angular/router';
-import { NotificationService } from '@drevo-web/core';
+import { NotificationService, WINDOW } from '@drevo-web/core';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { Picture, PictureUploadErrors, PictureUploadOutcome } from '@drevo-web/shared';
 import { createComponentFactory, mockProvider, Spectator, SpyObject } from '@ngneat/spectator/jest';
@@ -35,6 +35,7 @@ describe('PictureUploadComponent', () => {
     let pictureService: jest.Mocked<PictureService>;
     let notification: SpyObject<NotificationService>;
     let navigate: jest.SpyInstance;
+    const replaceLocation = jest.fn();
 
     const createComponent = createComponentFactory({
         component: PictureUploadComponent,
@@ -44,6 +45,7 @@ describe('PictureUploadComponent', () => {
             mockLoggerProvider(),
             mockProvider(PictureService),
             mockProvider(NotificationService),
+            { provide: WINDOW, useValue: { location: { replace: replaceLocation } } },
         ],
     });
 
@@ -51,6 +53,7 @@ describe('PictureUploadComponent', () => {
         let created = 0;
         URL.createObjectURL = jest.fn(() => `blob:preview-${++created}`);
         URL.revokeObjectURL = jest.fn();
+        replaceLocation.mockClear();
         spectator = createComponent();
         pictureService = spectator.inject(PictureService);
         notification = spectator.inject(NotificationService);
@@ -277,6 +280,27 @@ describe('PictureUploadComponent', () => {
 
             expect(navigate).toHaveBeenCalledWith(['/pictures', 777], { replaceUrl: true });
             expect(notification.success).toHaveBeenCalledWith('Иллюстрация загружена');
+        });
+
+        it('should load the page of the new picture anew when the router fails to open it', async () => {
+            pictureService.uploadPicture.mockReturnValue(of({ status: 'uploaded', picture: PICTURE }));
+            navigate.mockRejectedValue(new Error('Failed to fetch dynamically imported module'));
+            fillIn();
+
+            submit();
+            await Promise.resolve();
+
+            expect(replaceLocation).toHaveBeenCalledWith('/pictures/777');
+        });
+
+        it('should not load anything anew once the page of the new picture has opened', async () => {
+            pictureService.uploadPicture.mockReturnValue(of({ status: 'uploaded', picture: PICTURE }));
+            fillIn();
+
+            submit();
+            await Promise.resolve();
+
+            expect(replaceLocation).not.toHaveBeenCalled();
         });
 
         it('should not send the same picture again while its page is opening', () => {

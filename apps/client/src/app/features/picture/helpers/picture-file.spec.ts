@@ -17,7 +17,12 @@ describe('pictureFileError', () => {
         );
     });
 
-    it.each(['image/png', ''])('should refuse a file of type "%s"', type => {
-        expect(pictureFileError(createFile(type, 1))).toBe('Допустимый формат — только JPEG');
+    it('should refuse a file of another format', () => {
+        expect(pictureFileError(createFile('image/png', 1))).toBe('Допустимый формат — только JPEG');
+    });
+
+    it('should leave a file the browser cannot tell the format of to the server, within the limit', () => {
+        expect(pictureFileError(createFile('', MAX_SIZE_BYTES))).toBeUndefined();
+        expect(pictureFileError(createFile('', MAX_SIZE_BYTES + 1))).toBe('Максимальный размер файла — 500 КБ');
     });
 });

@@ -1,4 +1,5 @@
 import { BasePage } from './base.page';
+import { Locator } from '@playwright/test';
 
 /** A file as `setInputFiles` takes it; the browser reads its type from `mimeType`, not from the bytes. */
 export interface UploadedFile {
@@ -29,7 +30,7 @@ export class PictureUploadPage extends BasePage {
     }
 
     /** Drops a file on an element the way the browser does: a drag over it, then the drop. */
-    async dropFile(testId: string, { name, mimeType, buffer }: UploadedFile): Promise<void> {
+    async dropFile(target: Locator, { name, mimeType, buffer }: UploadedFile): Promise<void> {
         const dataTransfer = await this.page.evaluateHandle(
             ({ fileName, type, bytes }) => {
                 const transfer = new DataTransfer();
@@ -38,7 +39,6 @@ export class PictureUploadPage extends BasePage {
             },
             { fileName: name, type: mimeType, bytes: [...buffer] },
         );
-        const target = this.page.getByTestId(testId);
         await target.dispatchEvent('dragover', { dataTransfer });
         await target.dispatchEvent('drop', { dataTransfer });
     }

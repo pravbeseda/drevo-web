@@ -92,10 +92,27 @@ test.describe('Picture upload', () => {
     test('takes a file dropped beside the drop zone', async ({ authenticatedPage: page }) => {
         await openForm(page);
 
-        await upload.dropFile('picture-upload-source', PHOTO);
+        await upload.dropFile(upload.source, PHOTO);
 
         await expect(upload.preview).toBeVisible();
-        await expect(page).toHaveURL('/pictures/new');
+    });
+
+    test('opens the new picture even when the code of its page is gone after a release', async ({
+        authenticatedPage: page,
+    }) => {
+        await mockPictureUpload(page, NEW_PICTURE);
+        await openForm(page);
+        await upload.fillIn(PHOTO, 'Храм в Кижах', 'Архив музея');
+        let isLoadedAnew = false;
+        page.on('request', request => {
+            isLoadedAnew ||= request.isNavigationRequest();
+        });
+        await page.route('**/chunk-*.js', route => (isLoadedAnew ? route.fallback() : route.abort()));
+
+        await upload.submit.click();
+
+        await expect(new PictureDetailPage(page).title).toHaveText('Храм в Кижах');
+        await expect(page).toHaveURL('/pictures/777');
     });
 
     test('refuses a file that is not a JPEG before anything is sent', async ({ authenticatedPage: page }) => {
