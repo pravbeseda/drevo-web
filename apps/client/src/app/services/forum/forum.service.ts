@@ -2,14 +2,13 @@ import { ForumApiService } from './forum-api.service';
 import { pageIdField } from './forum-section-ids';
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { readApiErrorBody } from '@drevo-web/core';
+import { ACCOUNT_RESTRICTED_PROBLEM, readApiRefusal } from '@drevo-web/core';
 import {
     ForumMessage,
     ForumMessageDto,
     ForumNewTopic,
     ForumPostedMessage,
     ForumPostedMessageDto,
-    ForumPostErrors,
     ForumPostOutcome,
     ForumReadState,
     ForumReadStateDto,
@@ -25,22 +24,12 @@ import {
 import { Observable, of, throwError } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 
-/** The status the forum answers a post its rules refuse with. */
-const REFUSED_STATUS = 422;
-/**
- * The status of a post refused before the forum's rules — the toast stays
- * silent for it, so every cause gets a message under the form.
- */
-const FORBIDDEN_STATUS = 403;
 const NOT_FOUND_STATUS = 404;
 /** What to tell the reader about a 403, by its problem type. */
-const FORBIDDEN_MESSAGES: ReadonlyMap<string | undefined, string> = new Map([
-    // A `readonly` — banned — account.
-    ['https://drevo-info.ru/problems/account-restricted', 'Ваш аккаунт ограничен: писать на форуме нельзя.'],
+const FORBIDDEN_MESSAGES: ReadonlyMap<string, string> = new Map([
+    [ACCOUNT_RESTRICTED_PROBLEM, 'Ваш аккаунт ограничен: писать на форуме нельзя.'],
     ['https://drevo-info.ru/problems/forum-message-not-editable', 'Это сообщение больше нельзя редактировать.'],
 ]);
-/** A request the API turned down without a word for the reader: it and this version of the site disagree. */
-const NOT_SENT_MESSAGE = 'Не удалось отправить. Обновите страницу и попробуйте снова.';
 
 /**
  * Domain service for the forum.
@@ -161,47 +150,8 @@ export class ForumService {
     }
 
     private refused(error: unknown): Observable<ForumPostOutcome> {
-        if (!(error instanceof HttpErrorResponse)) {
-            return throwError(() => error);
-        }
-        if (error.status === FORBIDDEN_STATUS) {
-            const other = FORBIDDEN_MESSAGES.get(readApiErrorBody(error)?.type) ?? NOT_SENT_MESSAGE;
-            return of({ status: 'rejected', errors: { title: undefined, text: undefined, other } });
-        }
-        if (error.status !== REFUSED_STATUS) {
-            return throwError(() => error);
-        }
-
-        return of({ status: 'rejected', errors: this.mapPostErrors(error) });
-    }
-
-    /**
-     * `errors` is keyed by the request's field names, a list of messages each;
-     * a refusal without it is a body outside the contract.
-     */
-    private mapPostErrors(response: HttpErrorResponse): ForumPostErrors {
-        const { title, text, ...others } = this.readFieldErrors(response.error);
-        const other = Object.values(others).find(message => message !== undefined);
-
-        return {
-            title,
-            text,
-            other: other ?? (title === undefined && text === undefined ? NOT_SENT_MESSAGE : undefined),
-        };
-    }
-
-    private readFieldErrors(body: unknown): Readonly<Record<string, string | undefined>> {
-        const errors: unknown = typeof body === 'object' && body && 'errors' in body ? body.errors : undefined;
-        if (typeof errors !== 'object' || !errors) {
-            return {};
-        }
-
-        return Object.fromEntries(
-            Object.entries(errors).map(([field, messages]: [string, unknown]) => [
-                field,
-                Array.isArray(messages) && typeof messages[0] === 'string' ? messages[0] : undefined,
-            ]),
-        );
+        const errors = readApiRefusal(error, ['title', 'text'], FORBIDDEN_MESSAGES);
+        return errors ? of({ status: 'rejected', errors }) : throwError(() => error);
     }
 
     private mapPosted({ topicId, message, approved }: ForumPostedMessageDto): ForumPostedMessage {
