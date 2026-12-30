@@ -1,6 +1,7 @@
 import { AuthService } from '../../../services/auth/auth.service';
 import { ForumService } from '../../../services/forum/forum.service';
 import { mockForumDraftProvider } from '../../../services/forum/forum-draft.testing';
+import { ForumMessageRemovalService } from '../../../services/forum/forum-message-removal.service';
 import { ForumReadService } from '../../../services/forum/forum-read.service';
 import { mockForumReadProvider } from '../../../services/forum/forum-read.testing';
 import { createRouteSnapshot } from '../../testing/route-testing.helper';
@@ -666,7 +667,6 @@ describe('TopicPageComponent', () => {
         };
         const dialogTitle = (): string | undefined =>
             spectator.inject(ConfirmationService).open.mock.lastCall?.[0].title;
-        const pages = (): jest.Mocked<TopicListPagesService> => spectator.inject(TopicListPagesService);
         const spyOnNavigate = (): jest.SpyInstance =>
             jest.spyOn(spectator.inject(Router), 'navigate').mockResolvedValue(true);
 
@@ -688,7 +688,7 @@ describe('TopicPageComponent', () => {
             expect(offered()).toBe(true);
         });
 
-        it('takes the message out of the feed and has the topic list, which may quote it, loaded again', () => {
+        it('takes the message out of the feed', () => {
             open(createTopicPage([createMessage(1), createMessage(2), createMessage(3)], 1, 1));
 
             remove(2);
@@ -696,7 +696,6 @@ describe('TopicPageComponent', () => {
             expect(forumService.deleteMessage).toHaveBeenCalledWith(2);
             expect(dialogTitle()).toBe('Удалить сообщение?');
             expect(cardIds()).toEqual(['message-1', 'message-3']);
-            expect(pages().refresh).toHaveBeenCalledTimes(1);
         });
 
         it('leaves the feed alone when the moderator thinks better of it', () => {
@@ -773,7 +772,6 @@ describe('TopicPageComponent', () => {
             remove(1);
 
             expect(dialogTitle()).toBe('Удалить всю тему?');
-            expect(pages().remove).toHaveBeenCalledWith(42);
             expect(navigate).toHaveBeenCalledWith(list);
         });
 
@@ -786,6 +784,19 @@ describe('TopicPageComponent', () => {
             expect(dialogTitle()).toBe('Удалить сообщение?');
             expect(navigate).not.toHaveBeenCalled();
             expect(cardIds()).toEqual(['message-32']);
+        });
+
+        /** Asked for by a page of the same topic, closed and opened again before the server answered. */
+        it('follows a deletion it did not ask for itself', () => {
+            open(createTopicPage([createMessage(1), createMessage(2)], 1, 1));
+            const composer = spectator.query(ForumComposerComponent) as ForumComposerComponent;
+            composer.replyTo(createMessage(2));
+
+            spectator.inject(ForumMessageRemovalService).delete({ topicId: 42, messageId: 2, opensTopic: false });
+            spectator.detectChanges();
+
+            expect(cardIds()).toEqual(['message-1']);
+            expect(composer.replyTarget()).toBeUndefined();
         });
 
         describe('after the moderator has moved on', () => {
@@ -806,7 +817,6 @@ describe('TopicPageComponent', () => {
 
                 deleted.next();
 
-                expect(pages().remove).toHaveBeenCalledWith(42);
                 expect(navigate).not.toHaveBeenCalled();
             });
 
@@ -816,7 +826,6 @@ describe('TopicPageComponent', () => {
                 expect(deleted.observed).toBe(true);
                 deleted.next();
 
-                expect(pages().remove).toHaveBeenCalledWith(42);
                 expect(navigate).not.toHaveBeenCalled();
             });
         });

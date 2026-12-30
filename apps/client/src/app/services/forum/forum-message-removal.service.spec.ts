@@ -1,8 +1,8 @@
-import { ForumMessageRemovalService } from './forum-message-removal.service';
-import { CountsInvalidationService } from '../../../services/counts/counts-invalidation.service';
-import { ForumDraftService } from '../../../services/forum/forum-draft.service';
-import { mockForumDraftProvider } from '../../../services/forum/forum-draft.testing';
-import { ForumService } from '../../../services/forum/forum.service';
+import { ForumMessageRemovalService, RemovedMessage } from './forum-message-removal.service';
+import { CountsInvalidationService } from '../counts/counts-invalidation.service';
+import { ForumDraftService } from './forum-draft.service';
+import { mockForumDraftProvider } from './forum-draft.testing';
+import { ForumService } from './forum.service';
 import { LoggerService, NotificationService } from '@drevo-web/core';
 import { MockLogger, MockLoggerService, mockLoggerProvider } from '@drevo-web/core/testing';
 import { expectObjectLike } from '@drevo-web/shared/testing';
@@ -42,15 +42,16 @@ describe('ForumMessageRemovalService', () => {
         logger = (spectator.inject(LoggerService) as unknown as MockLoggerService).mockLogger;
     });
 
-    /** Whether the service said the message is gone. */
-    const remove = (opensTopic = false): boolean => {
-        let deleted = false;
-        spectator.service.delete(TOPIC_ID, MESSAGE_ID, opensTopic).subscribe(() => (deleted = true));
-        return deleted;
+    /** What the service announced as deleted. */
+    const remove = (opensTopic = false): readonly RemovedMessage[] => {
+        const removed: RemovedMessage[] = [];
+        spectator.service.removed$.subscribe(message => removed.push(message));
+        spectator.service.delete({ topicId: TOPIC_ID, messageId: MESSAGE_ID, opensTopic });
+        return removed;
     };
 
     it('deletes the message once the moderator has confirmed it', () => {
-        expect(remove()).toBe(true);
+        expect(remove()).toEqual([{ topicId: TOPIC_ID, messageId: MESSAGE_ID, opensTopic: false }]);
 
         expect(confirmation.open).toHaveBeenCalledWith(expectObjectLike({ title: 'Удалить сообщение?' }));
         expect(forumService.deleteMessage).toHaveBeenCalledWith(MESSAGE_ID);
@@ -58,7 +59,7 @@ describe('ForumMessageRemovalService', () => {
     });
 
     it('warns that the first message takes the whole topic with it', () => {
-        expect(remove(true)).toBe(true);
+        expect(remove(true)).toEqual([{ topicId: TOPIC_ID, messageId: MESSAGE_ID, opensTopic: true }]);
 
         expect(confirmation.open).toHaveBeenCalledWith(expectObjectLike({ title: 'Удалить всю тему?' }));
         expect(notification.success).toHaveBeenCalledWith('Тема удалена');
@@ -67,7 +68,7 @@ describe('ForumMessageRemovalService', () => {
     it.each(['cancel', undefined])('deletes nothing when the moderator answers %s', answer => {
         confirmation.open.mockReturnValue(of(answer));
 
-        expect(remove()).toBe(false);
+        expect(remove()).toEqual([]);
 
         expect(forumService.deleteMessage).not.toHaveBeenCalled();
     });
@@ -88,7 +89,7 @@ describe('ForumMessageRemovalService', () => {
         const failure = new Error('offline');
         forumService.deleteMessage.mockReturnValue(throwError(() => failure));
 
-        expect(remove()).toBe(false);
+        expect(remove()).toEqual([]);
 
         expect(notification.success).not.toHaveBeenCalled();
         expect(spectator.inject(ForumDraftService).discardChange).not.toHaveBeenCalled();

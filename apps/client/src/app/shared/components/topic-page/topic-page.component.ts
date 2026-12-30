@@ -1,13 +1,12 @@
 import { AuthService } from '../../../services/auth/auth.service';
+import { ForumMessageRemovalService, RemovedMessage } from '../../../services/forum/forum-message-removal.service';
 import { ForumReadService } from '../../../services/forum/forum-read.service';
 import { ForumService } from '../../../services/forum/forum.service';
 import { buildForumFeed } from '../../helpers/forum-feed';
 import { isMessageRead } from '../../helpers/forum-read';
 import { readForumAnchor } from '../../helpers/forum-route-params';
 import { mergePage } from '../../helpers/merge-page';
-import { ForumMessageRemovalService } from '../../services/forum-message-removal/forum-message-removal.service';
 import { ForumTopicResolveResult } from '../../services/forum-topic-page/forum-topic-page-data.service';
-import { TopicListPagesService } from '../../services/topic-list-pages/topic-list-pages.service';
 import { ErrorComponent } from '../error/error.component';
 import { ForumComposerComponent } from '../forum-composer/forum-composer.component';
 import { MessageCardComponent } from '../message-card/message-card.component';
@@ -52,7 +51,6 @@ const TOPIC_SEGMENTS = 2;
     templateUrl: './topic-page.component.html',
     styleUrl: './topic-page.component.scss',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    providers: [ForumMessageRemovalService],
 })
 export class TopicPageComponent {
     private readonly route = inject(ActivatedRoute);
@@ -60,10 +58,8 @@ export class TopicPageComponent {
     private readonly forumService = inject(ForumService);
     private readonly forumReadService = inject(ForumReadService);
     private readonly removal = inject(ForumMessageRemovalService);
-    private readonly pages = inject(TopicListPagesService);
     private readonly document = inject(DOCUMENT);
     private readonly injector = inject(Injector);
-    private readonly destroyRef = inject(DestroyRef);
     private readonly logger = inject(LoggerService).withContext('ForumTopicPage');
     private readonly loadMoreSubject = new Subject<LoadDirection>();
     private readonly takenOutSubject = new Subject<void>();
@@ -143,7 +139,13 @@ export class TopicPageComponent {
                 takeUntilDestroyed(),
             )
             .subscribe(({ direction, page }) => this.mergePage(direction, page));
-        this.destroyRef.onDestroy(() => this.releaseOpeningPosition?.());
+        this.removal.removed$
+            .pipe(
+                filter(({ topicId }) => topicId === this.topic()?.id),
+                takeUntilDestroyed(),
+            )
+            .subscribe(removed => this.applyRemoved(removed));
+        inject(DestroyRef).onDestroy(() => this.releaseOpeningPosition?.());
 
         afterRenderEffect(onCleanup => {
             const scroller = this.scroller()?.nativeElement;
@@ -192,29 +194,21 @@ export class TopicPageComponent {
         }
     }
 
-    /** Not tied to the life of the page: a deletion once confirmed goes through wherever the moderator is by then. */
     onDelete({ id }: ForumMessage): void {
         const topicId = this.topic()?.id;
         if (topicId === undefined) {
             return;
         }
         const opensTopic = !this.hasPrevious() && this._messages()[0]?.id === id;
+        this.removal.delete({ topicId, messageId: id, opensTopic });
+    }
 
-        this.removal.delete(topicId, id, opensTopic).subscribe(() => {
-            if (opensTopic) {
-                this.pages.remove(topicId);
-            } else {
-                this.pages.refresh();
-            }
-            if (this.destroyRef.destroyed || this.topic()?.id !== topicId) {
-                return;
-            }
-            if (opensTopic) {
-                void this.router.navigate(['/', ...this._topicPath().slice(0, -TOPIC_SEGMENTS)]);
-            } else {
-                this.forget(id);
-            }
-        });
+    private applyRemoved({ messageId, opensTopic }: RemovedMessage): void {
+        if (opensTopic) {
+            void this.router.navigate(['/', ...this._topicPath().slice(0, -TOPIC_SEGMENTS)]);
+        } else {
+            this.forget(messageId);
+        }
     }
 
     /** The answers to a deleted message answer the topic from now on, as the server has it. */
