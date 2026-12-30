@@ -15,7 +15,7 @@ export class PictureDetailPage extends BasePage {
     readonly articlesError = this.page.getByTestId('detail-articles-error');
 
     // News section, there only when some news show the picture
-    readonly newsLabel = this.page.getByText('Используется в новостях');
+    readonly newsSection = this.page.getByTestId('detail-news-section');
     readonly news = this.page.getByTestId('detail-news');
     readonly newsLinks = this.page.getByTestId('detail-news-link');
 

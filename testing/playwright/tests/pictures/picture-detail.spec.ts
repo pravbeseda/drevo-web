@@ -89,7 +89,7 @@ test.describe('Picture detail', () => {
             await expect(detail.articles).toBeVisible();
             await expect(detail.articleLinks).toHaveText(['Первая статья', 'Вторая статья']);
             await expect(detail.articleLinks.first()).toHaveAttribute('href', '/articles/10');
-            await expect(detail.newsLabel).toHaveCount(0);
+            await expect(detail.newsSection).toHaveCount(0);
         });
 
         test('shows empty message when no articles', async ({ authenticatedPage: page }) => {
@@ -99,7 +99,7 @@ test.describe('Picture detail', () => {
 
             await expect(detail.articlesEmpty).toBeVisible();
             await expect(detail.articlesEmpty).toHaveText('Нет');
-            await expect(detail.newsLabel).toHaveCount(0);
+            await expect(detail.newsSection).toHaveCount(0);
         });
 
         test('links the news and forbids the deletion when only news show it', async ({ authenticatedPage: page }) => {
@@ -113,7 +113,7 @@ test.describe('Picture detail', () => {
             await page.goto(`/pictures/${PICTURE_ID}`);
             await detail.waitForReady();
 
-            await expect(detail.newsLabel).toBeVisible();
+            await expect(detail.newsSection).toContainText('Используется в новостях');
             await expect(detail.news).toBeVisible();
             await expect(detail.newsLinks).toHaveText(['Первая новость', 'Вторая новость']);
             await expect(detail.newsLinks.first()).toHaveAttribute('href', '/news/30');
