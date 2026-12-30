@@ -1,4 +1,5 @@
 import { CountsInvalidationService } from '../../../services/counts/counts-invalidation.service';
+import { ForumDraftService } from '../../../services/forum/forum-draft.service';
 import { ForumService } from '../../../services/forum/forum.service';
 import { inject, Injectable } from '@angular/core';
 import { LoggerService, NotificationService } from '@drevo-web/core';
@@ -29,6 +30,7 @@ const TOPIC_TEXTS: RemovalTexts = {
 @Injectable()
 export class ForumMessageRemovalService {
     private readonly forumService = inject(ForumService);
+    private readonly drafts = inject(ForumDraftService);
     private readonly confirmation = inject(ConfirmationService);
     private readonly notification = inject(NotificationService);
     private readonly countsInvalidation = inject(CountsInvalidationService);
@@ -40,13 +42,15 @@ export class ForumMessageRemovalService {
      *
      * @param opensTopic - Whether it is the first message of its topic, which the server deletes with it
      */
-    delete(messageId: number, opensTopic: boolean): Observable<void> {
+    delete(topicId: number, messageId: number, opensTopic: boolean): Observable<void> {
         const texts = opensTopic ? TOPIC_TEXTS : MESSAGE_TEXTS;
 
         return this.confirm(texts).pipe(
             switchMap(() => this.forumService.deleteMessage(messageId)),
             tap(() => {
-                this.logger.info('Message deleted', { messageId, opensTopic });
+                this.logger.info('Message deleted', { topicId, messageId, opensTopic });
+                // The composer of a topic closed meanwhile has stored the edit it held.
+                void this.drafts.discardChange(topicId, messageId);
                 this.notification.success(texts.done);
                 this.countsInvalidation.invalidate();
             }),

@@ -1,5 +1,7 @@
 import { ForumMessageRemovalService } from './forum-message-removal.service';
 import { CountsInvalidationService } from '../../../services/counts/counts-invalidation.service';
+import { ForumDraftService } from '../../../services/forum/forum-draft.service';
+import { mockForumDraftProvider } from '../../../services/forum/forum-draft.testing';
 import { ForumService } from '../../../services/forum/forum.service';
 import { LoggerService, NotificationService } from '@drevo-web/core';
 import { MockLogger, MockLoggerService, mockLoggerProvider } from '@drevo-web/core/testing';
@@ -8,6 +10,7 @@ import { ConfirmationService } from '@drevo-web/ui/confirmation';
 import { createServiceFactory, mockProvider, SpectatorService, SpyObject } from '@ngneat/spectator/jest';
 import { of, throwError } from 'rxjs';
 
+const TOPIC_ID = 42;
 const MESSAGE_ID = 100;
 
 describe('ForumMessageRemovalService', () => {
@@ -21,6 +24,7 @@ describe('ForumMessageRemovalService', () => {
         service: ForumMessageRemovalService,
         providers: [
             mockLoggerProvider(),
+            mockForumDraftProvider(),
             mockProvider(ForumService),
             mockProvider(ConfirmationService),
             mockProvider(NotificationService),
@@ -41,7 +45,7 @@ describe('ForumMessageRemovalService', () => {
     /** Whether the service said the message is gone. */
     const remove = (opensTopic = false): boolean => {
         let deleted = false;
-        spectator.service.delete(MESSAGE_ID, opensTopic).subscribe(() => (deleted = true));
+        spectator.service.delete(TOPIC_ID, MESSAGE_ID, opensTopic).subscribe(() => (deleted = true));
         return deleted;
     };
 
@@ -68,6 +72,12 @@ describe('ForumMessageRemovalService', () => {
         expect(forumService.deleteMessage).not.toHaveBeenCalled();
     });
 
+    it('drops the stored edit of the message, which the topic would bring back', () => {
+        remove();
+
+        expect(spectator.inject(ForumDraftService).discardChange).toHaveBeenCalledWith(TOPIC_ID, MESSAGE_ID);
+    });
+
     it('has the unread badge counted again', () => {
         remove();
 
@@ -81,6 +91,7 @@ describe('ForumMessageRemovalService', () => {
         expect(remove()).toBe(false);
 
         expect(notification.success).not.toHaveBeenCalled();
+        expect(spectator.inject(ForumDraftService).discardChange).not.toHaveBeenCalled();
         expect(logger.error).toHaveBeenCalledWith('Failed to delete a message', failure);
     });
 });

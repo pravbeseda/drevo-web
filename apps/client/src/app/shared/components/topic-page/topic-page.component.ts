@@ -32,7 +32,7 @@ import { LoggerService } from '@drevo-web/core';
 import { ForumMessage, ForumPostedMessage, ForumTopicPage } from '@drevo-web/shared';
 import { ScrollbarDirective } from '@drevo-web/ui/scrollbar';
 import { EMPTY, Observable, Subject, of } from 'rxjs';
-import { catchError, filter, map, mergeMap, switchMap, tap } from 'rxjs/operators';
+import { catchError, filter, map, mergeMap, startWith, switchMap, take, tap } from 'rxjs/operators';
 
 /** Which way «load more» walks out of the page the resolver served. */
 type LoadDirection = 'previous' | 'next';
@@ -66,6 +66,7 @@ export class TopicPageComponent {
     private readonly destroyRef = inject(DestroyRef);
     private readonly logger = inject(LoggerService).withContext('ForumTopicPage');
     private readonly loadMoreSubject = new Subject<LoadDirection>();
+    private readonly takenOutSubject = new Subject<void>();
 
     private readonly _resolveResult = signal<ForumTopicResolveResult | undefined>(undefined);
     private readonly _messages = signal<readonly ForumMessage[]>([]);
@@ -199,7 +200,7 @@ export class TopicPageComponent {
         }
         const opensTopic = !this.hasPrevious() && this._messages()[0]?.id === id;
 
-        this.removal.delete(id, opensTopic).subscribe(() => {
+        this.removal.delete(topicId, id, opensTopic).subscribe(() => {
             if (opensTopic) {
                 this.pages.remove(topicId);
             } else {
@@ -240,6 +241,7 @@ export class TopicPageComponent {
         if (this.hasNext()) {
             this._lastPage.update(page => Math.max(this._firstPage(), page) - 1);
         }
+        this.takenOutSubject.next();
     }
 
     private applyResolved(result: ForumTopicResolveResult): void {
@@ -283,7 +285,15 @@ export class TopicPageComponent {
             // One direction must not cancel the other, so the two requests run
             // side by side; a second trigger in the same direction is already
             // refused by the loading state the `filter` reads.
-            mergeMap(direction => this.fetchPage(topicId, direction).pipe(map(page => ({ direction, page })))),
+            mergeMap(direction =>
+                this.takenOutSubject.pipe(
+                    startWith(undefined),
+                    // A message taken out shifts a page still on its way, so that page is asked for again.
+                    switchMap(() => this.fetchPage(topicId, direction)),
+                    take(1),
+                    map(page => ({ direction, page })),
+                ),
+            ),
         );
     }
 

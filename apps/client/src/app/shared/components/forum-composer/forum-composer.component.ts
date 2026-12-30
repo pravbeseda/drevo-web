@@ -213,7 +213,7 @@ export class ForumComposerComponent {
             this._replyTarget.set(undefined);
         }
         if (this.edit.message()?.id === messageId) {
-            this.edit.discard(this.textTopicId());
+            this.edit.stop();
             this.closeEdit();
         }
     }

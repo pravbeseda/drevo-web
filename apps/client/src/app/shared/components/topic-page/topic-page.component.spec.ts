@@ -661,13 +661,7 @@ describe('TopicPageComponent', () => {
         const segments = (...path: string[]): UrlSegment[] => path.map(segment => new UrlSegment(segment, {}));
         /** The moderator chose «Удалить» on a card. */
         const remove = (id: number): void => {
-            const card = spectator.debugElement
-                .queryAll(By.directive(MessageCardComponent))
-                .find(({ nativeElement }) => (nativeElement as HTMLElement).id === `message-${id}`);
-            if (!card) {
-                throw new Error(`No message ${id}`);
-            }
-            spectator.triggerEventHandler(card, 'delete', undefined);
+            spectator.triggerEventHandler(`[data-testid="message-${id}"]`, 'delete', undefined);
             spectator.detectChanges();
         };
         const dialogTitle = (): string | undefined =>
@@ -749,6 +743,24 @@ describe('TopicPageComponent', () => {
             reach('next');
             expect(forumService.getTopic).toHaveBeenLastCalledWith(42, 2);
             expect(cardIds()).toEqual(['message-1', 'message-4', 'message-5', 'message-6']);
+        });
+
+        it('asks again for the next page still on its way, which the deletion has shifted', () => {
+            const shifted = new Subject<ForumTopicPage>();
+            open(createTopicPage([createMessage(1), createMessage(2), createMessage(3)], 1, 3));
+            forumService.getTopic.mockReturnValueOnce(shifted);
+            reach('next');
+            expect(forumService.getTopic).toHaveBeenLastCalledWith(42, 2);
+
+            forumService.getTopic.mockReturnValue(
+                of(createTopicPage([createMessage(1), createMessage(3), createMessage(4)], 1, 3)),
+            );
+            remove(2);
+            shifted.next(createTopicPage([createMessage(5), createMessage(6), createMessage(7)], 2, 3));
+            spectator.detectChanges();
+
+            expect(forumService.getTopic).toHaveBeenLastCalledWith(42, 1);
+            expect(cardIds()).toEqual(['message-1', 'message-3', 'message-4']);
         });
 
         it.each([

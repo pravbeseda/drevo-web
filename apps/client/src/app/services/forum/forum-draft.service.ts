@@ -147,6 +147,11 @@ export class ForumDraftService {
         return this.discard(changeDraft(change));
     }
 
+    /** The message is deleted, and there is nothing left to change. */
+    discardChange(topicId: number, messageId: number): Promise<void> {
+        return this.store(changeDraft({ topicId, messageId, excerpt: '', text: '' }));
+    }
+
     private async read(route: string): Promise<string | undefined> {
         try {
             const draft = await this.storage.getByRoute(route);

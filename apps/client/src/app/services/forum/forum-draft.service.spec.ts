@@ -341,6 +341,18 @@ describe('ForumDraftService', () => {
             expect(storage.deleteByRoute).toHaveBeenCalledWith(ROUTE);
         });
 
+        it('deletes the change to a message that is deleted, one still waiting for a pause included', async () => {
+            await setUp();
+            jest.useFakeTimers();
+            spectator.service.editChange(change);
+
+            await spectator.service.discardChange(change.topicId, change.messageId);
+            await jest.advanceTimersByTimeAsync(FORUM_DRAFT_SAVE_DEBOUNCE_MS);
+
+            expect(storage.deleteByRoute).toHaveBeenCalledWith(ROUTE);
+            expect(storage.save).not.toHaveBeenCalled();
+        });
+
         it('is deleted once it is saved to the forum', async () => {
             await setUp([stored]);
             storage.getByRoute.mockResolvedValue(stored);

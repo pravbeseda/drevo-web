@@ -92,15 +92,14 @@ export class ForumMessageEditService {
 
     /** Emits once nothing is edited any more: a change is dropped only on the reader's word. */
     leave(topicId: number): Observable<undefined> {
-        return (this.isChanged() ? this.confirmLeaving() : of(undefined)).pipe(tap(() => this.discard(topicId)));
-    }
-
-    /** Ends the edit and drops the change. */
-    discard(topicId: number): void {
-        this._text.set('');
-        // A blank text deletes what is stored of the change.
-        this.store(topicId);
-        this.stop();
+        return (this.isChanged() ? this.confirmLeaving() : of(undefined)).pipe(
+            tap(() => {
+                this._text.set('');
+                // A blank text deletes what is stored of the change.
+                this.store(topicId);
+                this.stop();
+            }),
+        );
     }
 
     /**
