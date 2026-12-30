@@ -138,19 +138,18 @@ describe('ForumMessageEditService', () => {
     describe('settle', () => {
         const SAVED: ForumMessage = { ...POSTED, html: '<p>Стало</p>' };
 
-        it('ends the edit whose text was saved, with its draft', () => {
+        it('ends the edit whose text was saved', () => {
             spectator.service.start({ message: EDITED, text: 'Стало' });
 
-            spectator.service.settle(TOPIC_ID, EDITED, 'Стало', SAVED);
+            spectator.service.settle('Стало', SAVED);
 
-            expect(drafts.discardSentChange).toHaveBeenCalledWith(CHANGE);
             expect(spectator.service.message()).toBeUndefined();
         });
 
         it('goes on from what was saved when the reader has written on since', () => {
             spectator.service.start({ message: EDITED, text: 'Стало иначе' });
 
-            spectator.service.settle(TOPIC_ID, EDITED, 'Стало', SAVED);
+            spectator.service.settle('Стало', SAVED);
 
             expect(spectator.service.message()).toEqual({ id: 100, excerpt: 'Стало', source: 'Стало' });
             expect(spectator.service.text()).toBe('Стало иначе');
@@ -160,7 +159,7 @@ describe('ForumMessageEditService', () => {
             const other: EditedMessage = { ...EDITED, id: 101 };
             spectator.service.start({ message: other, text: 'Стало' });
 
-            spectator.service.settle(TOPIC_ID, EDITED, 'Стало', SAVED);
+            spectator.service.settle('Стало', SAVED);
 
             expect(spectator.service.message()).toEqual(other);
         });

@@ -193,6 +193,78 @@ test.describe('Forum posting', () => {
             await expect(topic.composerText).toHaveText('Мой ответ и ещё');
         });
 
+        test.describe('when the topic is closed before the server answers', () => {
+            const ANSWERED_TOPIC = createForumTopicDto({
+                id: TOPIC_ID,
+                title: 'Первая тема',
+                lastMessage: createForumLastMessageDto({
+                    author: { id: mockUsers.authenticated.id, name: mockUsers.authenticated.name },
+                    excerpt: 'Мой ответ',
+                }),
+            });
+
+            /** A reply sent from a topic the reader then went back from, and what lets the server answer it. */
+            async function leaveWhileSending(page: Page): Promise<{
+                readonly topic: ForumTopicPage;
+                readonly topics: ForumTopicsPage;
+                readonly answer: () => void;
+            }> {
+                await mockForumReplyApi(page, TOPIC_ID, createForumPostedMessageDto(TOPIC_ID, POSTED_MESSAGE));
+                let answer: () => void = () => undefined;
+                const answered = new Promise<void>(resolve => (answer = resolve));
+                await page.route(/\/api\/v2\/forum\/topics\/7\/messages$/, async route => {
+                    await answered;
+                    return route.fallback();
+                });
+                await mockForumSectionsApi(page);
+                await mockForumTopicsApi(
+                    page,
+                    createForumTopicListResponse([createForumTopicDto({ id: TOPIC_ID, title: 'Первая тема' })]),
+                );
+                await mockForumTopicApi(page, TOPIC_ID, createForumTopicPage(TOPIC, MESSAGES));
+                const topic = new ForumTopicPage(page);
+                const topics = new ForumTopicsPage(page);
+                await page.goto('/forum');
+                await topics.link('Первая тема').click();
+                await topic.waitForReady();
+
+                await topic.write('Мой ответ');
+                const sent = nextPost(page, /\/api\/v2\/forum\/topics\/7\/messages$/);
+                await topic.send.click();
+                await sent;
+                await page.goBack();
+                await expect(topics.draftBadge('Первая тема')).toBeVisible();
+                await mockForumTopicsApi(page, createForumTopicListResponse([ANSWERED_TOPIC]));
+                return { topic, topics, answer };
+            }
+
+            test('still posts the reply, drops its draft and quotes it in the list', async ({
+                authenticatedPage: page,
+            }) => {
+                const { topics, answer } = await leaveWhileSending(page);
+
+                answer();
+
+                await expect(topics.excerpt('Первая тема')).toHaveText('Вы: Мой ответ');
+                await expect(topics.draftBadge('Первая тема')).toHaveCount(0);
+            });
+
+            test('does not let the reader send it twice from the topic opened again', async ({
+                authenticatedPage: page,
+            }) => {
+                const { topic, topics, answer } = await leaveWhileSending(page);
+                await topics.link('Первая тема').click();
+                await expect(topic.composerText).toHaveText('Мой ответ');
+                await topic.composerText.click();
+                await expect(topic.send).toBeDisabled();
+
+                answer();
+
+                await expect(topic.message(NEW_MESSAGE_ID)).toHaveCount(1);
+                await expect(topic.composerText).not.toContainText('Мой ответ');
+            });
+        });
+
         test('moves the answered topic to the top of the list and quotes the answer there', async ({
             authenticatedPage: page,
             isMobile,

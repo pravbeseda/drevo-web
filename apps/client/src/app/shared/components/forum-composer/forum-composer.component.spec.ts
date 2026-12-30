@@ -1,8 +1,8 @@
 import { ForumComposerComponent } from './forum-composer.component';
 import { ForumDraftService, ForumMessageChange } from '../../../services/forum/forum-draft.service';
 import { mockForumDraftProvider } from '../../../services/forum/forum-draft.testing';
+import { ForumPostingService } from '../../../services/forum/forum-posting.service';
 import { ForumService } from '../../../services/forum/forum.service';
-import { TopicListPagesService } from '../../services/topic-list-pages/topic-list-pages.service';
 import { runScopeHandlers, EditorView } from '@codemirror/view';
 import { HttpErrorResponse } from '@angular/common/http';
 import { LoggerService, NotificationService } from '@drevo-web/core';
@@ -11,7 +11,7 @@ import { EditorComponent } from '@drevo-web/editor';
 import { ForumMessage, ForumPostedMessage, ForumPostOutcome } from '@drevo-web/shared';
 import { ConfirmationService } from '@drevo-web/ui/confirmation';
 import { Spectator, createComponentFactory, mockProvider } from '@ngneat/spectator/jest';
-import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
+import { firstValueFrom, NEVER, Observable, of, Subject, throwError } from 'rxjs';
 
 function createMessage(overrides: Partial<ForumMessage> = {}): ForumMessage {
     return {
@@ -41,7 +41,6 @@ describe('ForumComposerComponent', () => {
             mockProvider(ForumService),
             mockProvider(NotificationService),
             mockProvider(ConfirmationService),
-            mockProvider(TopicListPagesService),
             mockForumDraftProvider(),
         ],
     });
@@ -313,15 +312,6 @@ describe('ForumComposerComponent', () => {
         expect(spectator.query('[data-testid="composer-target"]')).toBeNull();
     });
 
-    it('refreshes the topic list once a message is approved, since its topic now heads it', () => {
-        forumService.reply.mockReturnValue(posted(true));
-        type('Ответ');
-
-        spectator.click(sendButton() as HTMLElement);
-
-        expect(spectator.inject(TopicListPagesService).refresh).toHaveBeenCalledTimes(1);
-    });
-
     it('says a message waits for a moderator instead of handing it on', () => {
         forumService.reply.mockReturnValue(posted(false));
         const sent: ForumMessage[] = [];
@@ -334,7 +324,6 @@ describe('ForumComposerComponent', () => {
         expect(spectator.inject(NotificationService).info).toHaveBeenCalledWith(
             'Сообщение отправлено на модерацию и появится после проверки.',
         );
-        expect(spectator.inject(TopicListPagesService).refresh).not.toHaveBeenCalled();
         expect(spectator.query(EditorComponent)?.content()).toBe('');
     });
 
@@ -584,7 +573,87 @@ describe('ForumComposerComponent', () => {
             expect(drafts.discardSent).toHaveBeenCalledWith(42, 'Ответ');
             expect(sent).toEqual([]);
             expect(content()).toBe('Другой ответ');
-            expect(spectator.inject(TopicListPagesService).refresh).toHaveBeenCalledTimes(1);
+        });
+
+        it('lets the reader write in the next topic while a message is on its way', async () => {
+            forumService.reply.mockReturnValue(NEVER);
+            type('Ответ');
+            spectator.click(sendButton() as HTMLElement);
+
+            await openTopic(43, 'Другой ответ');
+
+            expect(sendButton()).not.toBeDisabled();
+        });
+
+        describe('when the topic is closed while a message is on its way', () => {
+            let outcome: Subject<ForumPostOutcome>;
+
+            beforeEach(async () => {
+                await spectator.fixture.whenStable();
+                outcome = new Subject();
+                forumService.reply.mockReturnValue(outcome);
+                type('Ответ');
+                spectator.click(sendButton() as HTMLElement);
+                spectator.fixture.destroy();
+            });
+
+            it('sees the message through and drops its draft', () => {
+                expect(outcome.observed).toBe(true);
+
+                outcome.next({ status: 'posted', result: { topicId: 42, message: createMessage(), approved: true } });
+
+                expect(drafts.discardSent).toHaveBeenCalledWith(42, 'Ответ');
+            });
+
+            it('tells about a refusal', () => {
+                outcome.next({
+                    status: 'rejected',
+                    errors: { title: undefined, text: 'Излишнее цитирование!', other: undefined },
+                });
+
+                expect(spectator.inject(NotificationService).error).toHaveBeenCalledWith(
+                    'Сообщение не отправлено (Излишнее цитирование!). Текст сохранён в черновике темы.',
+                );
+            });
+        });
+
+        it('does not bring back a text posted while the draft was being read', async () => {
+            const readBefore = new Subject<string>();
+            drafts.get.mockReturnValueOnce(firstValueFrom(readBefore));
+            drafts.get.mockResolvedValue(undefined);
+            spectator.setInput('topicId', 43);
+            spectator.detectChanges();
+            forumService.reply.mockReturnValue(
+                of({ status: 'posted', result: { topicId: 43, message: createMessage(), approved: true } }),
+            );
+
+            spectator.inject(ForumPostingService).reply(43, 'Ответ', undefined).subscribe();
+            readBefore.next('Ответ');
+            await spectator.fixture.whenStable();
+            spectator.detectChanges();
+
+            expect(content()).toBe('');
+        });
+
+        /** Sent before the topic was closed and opened again, which brought the text back as a draft. */
+        it('holds a text that is already on its way, and lets go of it once it is posted', async () => {
+            const outcome = new Subject<ForumPostOutcome>();
+            forumService.reply.mockReturnValue(outcome);
+            const message = createMessage({ id: 100 });
+            const sent: ForumMessage[] = [];
+            spectator.output<ForumMessage>('posted').subscribe(value => sent.push(value));
+            await openTopic(43, 'Ответ');
+
+            spectator.inject(ForumPostingService).reply(43, 'Ответ', undefined).subscribe();
+            spectator.detectChanges();
+            expect(sendButton()).toBeDisabled();
+
+            outcome.next({ status: 'posted', result: { topicId: 43, message, approved: true } });
+            outcome.complete();
+            spectator.detectChanges();
+
+            expect(content()).toBe('');
+            expect(sent).toEqual([message]);
         });
     });
 
@@ -812,15 +881,6 @@ describe('ForumComposerComponent', () => {
                 expect(heading()).toBeUndefined();
                 expect(drafts.discardSentChange).toHaveBeenCalledWith(CHANGE);
                 expect(drafts.discardSent).not.toHaveBeenCalled();
-            });
-
-            it('refreshes the topic list, which may quote the message', () => {
-                forumService.editMessage.mockReturnValue(posted(true));
-                typeText('Стало');
-
-                save();
-
-                expect(spectator.inject(TopicListPagesService).refresh).toHaveBeenCalledTimes(1);
             });
 
             it('says that an edit sent the message to a moderator', () => {

@@ -1,5 +1,6 @@
 import { TopicListPagesService } from './topic-list-pages.service';
 import { ForumMessageRemovalService, RemovedMessage } from '../../../services/forum/forum-message-removal.service';
+import { ForumPostingService, PostedText } from '../../../services/forum/forum-posting.service';
 import { ForumReadService } from '../../../services/forum/forum-read.service';
 import { LoggerService } from '@drevo-web/core';
 import { MockLogger, MockLoggerService, mockLoggerProvider } from '@drevo-web/core/testing';
@@ -33,6 +34,7 @@ describe('TopicListPagesService', () => {
     let fetchPage: jest.Mock;
     let logger: MockLogger;
     let removed: Subject<RemovedMessage>;
+    let posted: Subject<Pick<PostedText, 'edited' | 'approved'>>;
 
     const createService = createServiceFactory({
         service: TopicListPagesService,
@@ -42,13 +44,19 @@ describe('TopicListPagesService', () => {
 
     beforeEach(() => {
         removed = new Subject();
+        posted = new Subject();
         spectator = createService({
-            providers: [{ provide: ForumMessageRemovalService, useValue: { removed$: removed } }],
+            providers: [
+                { provide: ForumMessageRemovalService, useValue: { removed$: removed } },
+                { provide: ForumPostingService, useValue: { posted$: posted } },
+            ],
         });
         logger = (spectator.inject(LoggerService) as unknown as MockLoggerService).mockLogger;
         fetchPage = jest.fn().mockReturnValue(of(createPage(2, [2])));
     });
 
+    /** The reader's own reply, which moves its topic up to the first page. */
+    const post = (): void => posted.next({ edited: false, approved: true });
     const ids = (): number[] => spectator.service.items().map(item => item.id);
 
     it('holds the first page it is given', () => {
@@ -187,7 +195,7 @@ describe('TopicListPagesService', () => {
             spectator.service.loadMore();
             fetchPage.mockReturnValue(of({ ...createPage(1, [3, 1]), items: [answered, createItem(1)] }));
 
-            spectator.service.refresh();
+            post();
 
             expect(fetchPage).toHaveBeenLastCalledWith(1);
             expect(spectator.service.items()).toEqual([answered, createItem(1), createItem(2), createItem(4)]);
@@ -197,7 +205,7 @@ describe('TopicListPagesService', () => {
             spectator.service.reset(createPage(1, [1]), fetchPage);
             spectator.service.loadMore();
             fetchPage.mockReturnValue(of(createPage(1, [9])));
-            spectator.service.refresh();
+            post();
             fetchPage.mockReturnValue(of(createPage(3, [2, 3])));
 
             spectator.service.loadMore();
@@ -217,7 +225,7 @@ describe('TopicListPagesService', () => {
                 page === 1 ? of({ ...createPage(1, [2]), items: [answered] }) : askedAgain,
             );
 
-            spectator.service.refresh();
+            post();
             stale.next(createPage(2, [2, 3]));
 
             expect(spectator.service.items()).toEqual([answered, createItem(1)]);
@@ -232,7 +240,7 @@ describe('TopicListPagesService', () => {
         it('asks for no page below when none was in flight', () => {
             spectator.service.reset(createPage(1, [1]), fetchPage);
 
-            spectator.service.refresh();
+            post();
 
             expect(fetchPage.mock.calls).toEqual([[1]]);
         });
@@ -241,7 +249,7 @@ describe('TopicListPagesService', () => {
             spectator.service.reset({ ...createPage(1, [], 0), total: 0 }, fetchPage);
             fetchPage.mockReturnValue(of(createPage(1, [9], 1)));
 
-            spectator.service.refresh();
+            post();
 
             expect(ids()).toEqual([9]);
             expect(spectator.service.total()).toBe(1);
@@ -251,7 +259,7 @@ describe('TopicListPagesService', () => {
             spectator.service.reset(createPage(1, [1]), fetchPage);
             fetchPage.mockReturnValue(of(createPage(1, [9])));
 
-            spectator.service.refresh();
+            post();
 
             expect(spectator.inject(ForumReadService).forget).toHaveBeenLastCalledWith([9]);
         });
@@ -260,7 +268,7 @@ describe('TopicListPagesService', () => {
             spectator.service.reset(createPage(1, [1]), fetchPage);
             fetchPage.mockReturnValue(throwError(() => new Error('offline')));
 
-            spectator.service.refresh();
+            post();
 
             expect(ids()).toEqual([1]);
             expect(logger.error).toHaveBeenCalled();
@@ -270,7 +278,7 @@ describe('TopicListPagesService', () => {
             spectator.service.reset(createPage(1, [1]), fetchPage);
             const slowRefresh = new Subject<ForumTopicListResponse>();
             fetchPage.mockReturnValue(slowRefresh);
-            spectator.service.refresh();
+            post();
 
             spectator.service.reset(createPage(1, [5]), jest.fn());
             slowRefresh.next(createPage(1, [9, 1]));
@@ -279,9 +287,31 @@ describe('TopicListPagesService', () => {
         });
 
         it('does nothing before there is a list', () => {
-            spectator.service.refresh();
+            post();
             spectator.service.reset(undefined, fetchPage);
-            spectator.service.refresh();
+            post();
+
+            expect(fetchPage).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('a posted text', () => {
+        it.each([
+            ['a reply, whose topic now heads the list', { edited: false, approved: true }],
+            ['an edit, which the list may quote', { edited: true, approved: true }],
+            ['an edit that takes the message out of its topic', { edited: true, approved: false }],
+        ])('loads the first page again after %s', (_case, text) => {
+            spectator.service.reset(createPage(1, [1]), fetchPage);
+
+            posted.next(text);
+
+            expect(fetchPage.mock.calls).toEqual([[1]]);
+        });
+
+        it('changes nothing while a reply waits for a moderator', () => {
+            spectator.service.reset(createPage(1, [1]), fetchPage);
+
+            posted.next({ edited: false, approved: false });
 
             expect(fetchPage).not.toHaveBeenCalled();
         });

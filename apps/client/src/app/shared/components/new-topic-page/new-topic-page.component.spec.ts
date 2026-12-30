@@ -1,7 +1,8 @@
 import { NewTopicPageComponent } from './new-topic-page.component';
 import { NEW_TOPIC_TARGET, NewTopicTarget } from './new-topic-target';
+import { mockForumDraftProvider } from '../../../services/forum/forum-draft.testing';
+import { ForumPostingService } from '../../../services/forum/forum-posting.service';
 import { ForumService } from '../../../services/forum/forum.service';
-import { TopicListPagesService } from '../../services/topic-list-pages/topic-list-pages.service';
 import { signal } from '@angular/core';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { NotificationService, SidebarService } from '@drevo-web/core';
@@ -11,7 +12,7 @@ import { ForumPostOutcome, ForumSection } from '@drevo-web/shared';
 import { ButtonToggleGroupComponent } from '@drevo-web/ui/button-toggle-group';
 import { InlineInputComponent } from '@drevo-web/ui/inline-input';
 import { Spectator, createComponentFactory, mockProvider } from '@ngneat/spectator/jest';
-import { NEVER, Observable, of, throwError } from 'rxjs';
+import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
 
 const SECTIONS: readonly ForumSection[] = [
     { id: 'common', name: 'Общий', description: '' },
@@ -47,7 +48,7 @@ describe('NewTopicPageComponent', () => {
         providers: [
             provideRouter([]),
             mockLoggerProvider(),
-            mockProvider(TopicListPagesService),
+            mockForumDraftProvider(),
             mockProvider(NotificationService),
         ],
         detectChanges: false,
@@ -130,13 +131,12 @@ describe('NewTopicPageComponent', () => {
             });
         });
 
-        it('opens the new topic beside the list and has the list show it', () => {
+        it('opens the new topic beside the list', () => {
             forumService.createTopic.mockReturnValue(created(true));
             fill('Тема', 'Текст');
 
             submit();
 
-            expect(spectator.inject(TopicListPagesService).refresh).toHaveBeenCalled();
             expect(navigate).toHaveBeenCalledWith(['../topic', 43], { relativeTo: route });
         });
 
@@ -189,6 +189,39 @@ describe('NewTopicPageComponent', () => {
             submit();
 
             expect(sendButton()).toBeDisabled();
+        });
+
+        describe('closed while the topic is being sent', () => {
+            let outcome: Subject<ForumPostOutcome>;
+
+            beforeEach(() => {
+                outcome = new Subject();
+                forumService.createTopic.mockReturnValue(outcome);
+                fill('Тема', 'Текст');
+                submit();
+                spectator.fixture.destroy();
+            });
+
+            it('sees it through for whichever list is open by then, leaving the reader where they are', () => {
+                const announced: number[] = [];
+                spectator.inject(ForumPostingService).posted$.subscribe(({ topicId }) => announced.push(topicId));
+
+                created(true).subscribe(result => outcome.next(result));
+
+                expect(announced).toEqual([43]);
+                expect(navigate).not.toHaveBeenCalled();
+            });
+
+            it('tells why the forum refused it', () => {
+                outcome.next({
+                    status: 'rejected',
+                    errors: { title: 'Слишком длинный', text: undefined, other: undefined },
+                });
+
+                expect(spectator.inject(NotificationService).error).toHaveBeenCalledWith(
+                    'Тема не создана (Слишком длинный).',
+                );
+            });
         });
 
         it('lets the reader try again after a failure', () => {

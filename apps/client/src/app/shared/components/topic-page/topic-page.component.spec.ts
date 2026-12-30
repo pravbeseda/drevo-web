@@ -6,7 +6,6 @@ import { ForumReadService } from '../../../services/forum/forum-read.service';
 import { mockForumReadProvider } from '../../../services/forum/forum-read.testing';
 import { createRouteSnapshot } from '../../testing/route-testing.helper';
 import { ForumTopicResolveResult } from '../../services/forum-topic-page/forum-topic-page-data.service';
-import { TopicListPagesService } from '../../services/topic-list-pages/topic-list-pages.service';
 import { ForumComposerComponent } from '../forum-composer/forum-composer.component';
 import { MessageCardComponent } from '../message-card/message-card.component';
 import { TopicPageComponent } from './topic-page.component';
@@ -79,7 +78,6 @@ describe('TopicPageComponent', () => {
             mockLoggerProvider(),
             mockForumDraftProvider(),
             mockForumReadProvider(),
-            mockProvider(TopicListPagesService),
             mockProvider(ConfirmationService),
             mockProvider(NotificationService),
         ],
@@ -565,6 +563,14 @@ describe('TopicPageComponent', () => {
 
             expect(cardIds()).toEqual(['message-1', 'message-100']);
             expect(scrolled.map(element => element.id)).toEqual(['message-100']);
+        });
+
+        it('shows once a message that a topic opened again meanwhile already holds', () => {
+            render(createTopicPage([createMessage(1), createMessage(100)], 1, 1));
+
+            post(createMessage(100));
+
+            expect(cardIds()).toEqual(['message-1', 'message-100']);
         });
 
         it('opens the topic on the new message when pages below are not loaded, rather than leave a gap', () => {

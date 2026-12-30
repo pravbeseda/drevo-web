@@ -178,7 +178,8 @@ export class TopicPageComponent {
             return;
         }
 
-        this._messages.update(messages => [...messages, message]);
+        // A topic opened again after the reply was sent may hold it already.
+        this._messages.update(messages => mergePage(messages, [message], ({ id }) => id));
         afterNextRender(
             () => this.document.getElementById(`message-${message.id}`)?.scrollIntoView({ block: 'nearest' }),
             { injector: this.injector },
