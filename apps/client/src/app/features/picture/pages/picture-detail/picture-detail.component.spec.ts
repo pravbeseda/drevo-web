@@ -37,8 +37,8 @@ const mockPicture: Picture = {
     canEdit: false,
 };
 
-/** As its uploader sees it on the first day. */
-const uploadedPicture: Picture = { ...mockPicture, canEdit: true };
+/** As a moderator always sees it, and its uploader on the first day. */
+const editablePicture: Picture = { ...mockPicture, canEdit: true };
 
 const mockUsage: PictureUsage = {
     articles: [
@@ -1042,7 +1042,7 @@ describe('PictureDetailComponent', () => {
 
         beforeEach(() => {
             jest.clearAllMocks();
-            routeData = new BehaviorSubject({ picture: uploadedPicture });
+            routeData = new BehaviorSubject({ picture: editablePicture });
             spectator = createComponent({
                 providers: [{ provide: ActivatedRoute, useValue: { data: routeData } }],
             });
@@ -1054,7 +1054,7 @@ describe('PictureDetailComponent', () => {
 
         it('should save the texts at once, without a reason', () => {
             modalService.open.mockReturnValue(of(mockDirectEdit));
-            pictureService.updatePicture.mockReturnValue(of({ status: 'changed', picture: uploadedPicture }));
+            pictureService.updatePicture.mockReturnValue(of({ status: 'changed', picture: editablePicture }));
 
             spectator.click('[data-testid="detail-title"]');
 
@@ -1065,7 +1065,7 @@ describe('PictureDetailComponent', () => {
         });
 
         it('should not save texts nobody has changed', () => {
-            const { title, source } = uploadedPicture;
+            const { title, source } = editablePicture;
             modalService.open.mockReturnValue(of({ title, source, reason: undefined }));
 
             spectator.click('[data-testid="detail-title"]');
@@ -1079,7 +1079,7 @@ describe('PictureDetailComponent', () => {
             pictureService.updatePicture.mockReturnValue(
                 of({
                     status: 'changed',
-                    picture: { ...uploadedPicture, title: 'Новое «описание»', source: 'Архив музея' },
+                    picture: { ...editablePicture, title: 'Новое «описание»', source: 'Архив музея' },
                 }),
             );
 
@@ -1092,7 +1092,7 @@ describe('PictureDetailComponent', () => {
 
         it('should reload the requests, which are compared with the picture, after a direct edit', () => {
             modalService.open.mockReturnValue(of(mockDirectEdit));
-            pictureService.updatePicture.mockReturnValue(of({ status: 'changed', picture: uploadedPicture }));
+            pictureService.updatePicture.mockReturnValue(of({ status: 'changed', picture: editablePicture }));
 
             spectator.click('[data-testid="detail-title"]');
 
@@ -1161,7 +1161,7 @@ describe('PictureDetailComponent', () => {
         });
 
         describe('when another picture opens before the answer', () => {
-            const anotherPicture: Picture = { ...uploadedPicture, id: 43, title: 'Вид на Неву' };
+            const anotherPicture: Picture = { ...editablePicture, id: 43, title: 'Вид на Неву' };
 
             function openAnotherPicture(): void {
                 routeData.next({ picture: anotherPicture });
@@ -1169,7 +1169,7 @@ describe('PictureDetailComponent', () => {
             }
 
             it.each<PictureEditOutcome>([
-                { status: 'changed', picture: { ...uploadedPicture, title: 'Новое описание' } },
+                { status: 'changed', picture: { ...editablePicture, title: 'Новое описание' } },
                 { status: 'not-editable' },
             ])('should leave its texts and rights alone when the answer is $status', outcome => {
                 const answer = new Subject<PictureEditOutcome>();
@@ -1369,7 +1369,7 @@ describe('PictureDetailComponent', () => {
 
         beforeEach(() => {
             jest.clearAllMocks();
-            routeData = new BehaviorSubject({ picture: mockPicture });
+            routeData = new BehaviorSubject({ picture: editablePicture });
             spectator = createComponent({
                 providers: [{ provide: ActivatedRoute, useValue: { data: routeData } }],
             });
@@ -1395,16 +1395,17 @@ describe('PictureDetailComponent', () => {
                 expect(pictureService.requestEdit).not.toHaveBeenCalled();
             });
 
-            it('should send a request instead after losing the rank', () => {
-                modalService.open.mockReturnValueOnce(of(mockDirectEdit)).mockReturnValueOnce(of(mockEdit));
+            it('should send requests instead from the moment the rank is lost', () => {
+                modalService.open.mockReturnValueOnce(of(mockDirectEdit)).mockReturnValue(of(mockEdit));
                 pictureService.updatePicture.mockReturnValue(of({ status: 'not-editable' }));
                 pictureService.requestEdit.mockReturnValue(of({ status: 'requested' }));
 
                 spectator.click('[data-testid="detail-title"]');
+                spectator.click('[data-testid="detail-title"]');
 
-                expect(lastDialogData()).toMatchObject({ asksReason: true });
+                expect(lastDialogData()).toMatchObject({ asksReason: true, errors: noErrors });
                 expect(pictureService.updatePicture).toHaveBeenCalledTimes(1);
-                expect(pictureService.requestEdit).toHaveBeenCalledWith(42, mockEdit);
+                expect(pictureService.requestEdit).toHaveBeenCalledTimes(2);
             });
         });
 

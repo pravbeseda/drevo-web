@@ -250,9 +250,7 @@ export class PictureDetailComponent {
         const pic = this.picture();
         if (!pic || !this.canEdit() || this._isSubmitting()) return;
 
-        this.runEdit(pic, this.textEdit(pic, this.canModerate() || pic.canEdit))
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe();
+        this.runEdit(pic, this.textEdit(pic, pic.canEdit)).pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
     }
 
     private textEdit(pic: Picture, isDirect: boolean): EditAction {

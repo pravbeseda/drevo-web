@@ -154,7 +154,7 @@ test.describe('Picture detail', () => {
                 title: 'Обновлённое описание',
                 source: 'Архив музея',
             });
-            await openPicture(page);
+            await openPicture(page, { ...PICTURE, canEdit: true });
 
             await detail.openEditDialog();
             await expect(detail.editDialogReason).toBeHidden();
