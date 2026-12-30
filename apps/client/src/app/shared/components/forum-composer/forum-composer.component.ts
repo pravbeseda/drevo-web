@@ -29,7 +29,7 @@ import { ForumMessage, ForumPostedMessage, ForumPostErrors } from '@drevo-web/sh
 import { IconComponent } from '@drevo-web/ui/icon';
 import { IconButtonComponent } from '@drevo-web/ui/icon-button';
 import { BehaviorSubject, EMPTY, forkJoin, Observable, Subject } from 'rxjs';
-import { catchError, filter, finalize, first, switchMap, tap } from 'rxjs/operators';
+import { catchError, filter, finalize, first, startWith, switchMap, take, tap } from 'rxjs/operators';
 
 /** The status the forum answers with when the reader may no longer edit the message. */
 const FORBIDDEN_STATUS = 403;
@@ -47,6 +47,12 @@ interface EditRequest {
     readonly message: ForumMessage;
     /** Whether a reply the reader has started may be set aside for it. */
     readonly overReply: boolean;
+}
+
+/** What a topic holds unsent. */
+interface StoredDrafts {
+    readonly reply: string | undefined;
+    readonly change: ForumMessageChange | undefined;
 }
 
 /** What the text in the field is about, as the line above it says. */
@@ -164,12 +170,10 @@ export class ForumComposerComponent {
         toObservable(this.topicId)
             .pipe(
                 tap(topicId => this.enterTopic(topicId)),
-                switchMap(topicId =>
-                    forkJoin({ reply: this.drafts.get(topicId), change: this.drafts.getChange(topicId) }),
-                ),
+                switchMap(topicId => this.readDrafts(topicId)),
                 takeUntilDestroyed(),
             )
-            .subscribe(({ reply, change }) => this.restoreDraft(reply, change));
+            .subscribe(drafts => this.restoreDraft(drafts));
         this.openEditSubject
             .pipe(
                 switchMap(request => this.openEdit(request)),
@@ -424,8 +428,18 @@ export class ForumComposerComponent {
         this.draftLoadedSubject.next(false);
     }
 
+    /** Read again once a text of the topic is posted: the read before it may bring that text back as unsent. */
+    private readDrafts(topicId: number): Observable<StoredDrafts> {
+        return this.posting.posted$.pipe(
+            filter(posted => posted.topicId === topicId),
+            startWith(undefined),
+            switchMap(() => forkJoin({ reply: this.drafts.get(topicId), change: this.drafts.getChange(topicId) })),
+            take(1),
+        );
+    }
+
     /** What the reader typed while the drafts were loading wins over them; a change it covers comes back once its message is opened. */
-    private restoreDraft(reply: string | undefined, change: ForumMessageChange | undefined): void {
+    private restoreDraft({ reply, change }: StoredDrafts): void {
         const untouched = this.isFieldFree();
         if (reply !== undefined && this._reply() === '') {
             this._reply.set(reply);

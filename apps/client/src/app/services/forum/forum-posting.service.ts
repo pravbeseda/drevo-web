@@ -2,9 +2,9 @@ import { ForumDraftService, ForumMessageChange } from './forum-draft.service';
 import { ForumService } from './forum.service';
 import { inject, Injectable, Signal, signal } from '@angular/core';
 import { LoggerService, NotificationService } from '@drevo-web/core';
-import { ForumPostedMessage, ForumPostErrors, ForumPostOutcome } from '@drevo-web/shared';
+import { ForumNewTopic, ForumPostedMessage, ForumPostErrors, ForumPostOutcome } from '@drevo-web/shared';
 import { defer, EMPTY, Observable, of, Subject } from 'rxjs';
-import { catchError, finalize, mergeMap } from 'rxjs/operators';
+import { catchError, finalize, mergeMap, tap } from 'rxjs/operators';
 
 interface SentText {
     readonly topicId: number;
@@ -17,7 +17,7 @@ interface SentText {
 export type PostedText = SentText & ForumPostedMessage;
 
 /**
- * Sends what is written in a topic: a reply, or an edit of a posted message.
+ * Sends what is written on the forum: a reply, an edit of a posted message, or a new topic.
  *
  * Root-scoped, so a text on its way outlives the topic it was written in: its
  * draft goes once the forum has it, and whatever shows the topic by then hears of it.
@@ -49,6 +49,17 @@ export class ForumPostingService {
 
         return this.send({ topicId, text, edited: true }, this.forumService.editMessage(messageId, text), () =>
             this.drafts.discardSentChange(change),
+        );
+    }
+
+    /** The form shows the outcome itself; the lists hear of the topic from `posted$`. */
+    startTopic(topic: ForumNewTopic): Observable<ForumPostOutcome> {
+        return this.forumService.createTopic(topic).pipe(
+            tap(outcome => {
+                if (outcome.status === 'posted') {
+                    this.postedSubject.next({ ...outcome.result, text: topic.text, edited: false });
+                }
+            }),
         );
     }
 

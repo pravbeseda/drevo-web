@@ -11,7 +11,7 @@ import { EditorComponent } from '@drevo-web/editor';
 import { ForumMessage, ForumPostedMessage, ForumPostOutcome } from '@drevo-web/shared';
 import { ConfirmationService } from '@drevo-web/ui/confirmation';
 import { Spectator, createComponentFactory, mockProvider } from '@ngneat/spectator/jest';
-import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
+import { firstValueFrom, NEVER, Observable, of, Subject, throwError } from 'rxjs';
 
 function createMessage(overrides: Partial<ForumMessage> = {}): ForumMessage {
     return {
@@ -615,6 +615,24 @@ describe('ForumComposerComponent', () => {
                     'Сообщение не отправлено (Излишнее цитирование!). Текст сохранён в черновике темы.',
                 );
             });
+        });
+
+        it('does not bring back a text posted while the draft was being read', async () => {
+            const readBefore = new Subject<string>();
+            drafts.get.mockReturnValueOnce(firstValueFrom(readBefore));
+            drafts.get.mockResolvedValue(undefined);
+            spectator.setInput('topicId', 43);
+            spectator.detectChanges();
+            forumService.reply.mockReturnValue(
+                of({ status: 'posted', result: { topicId: 43, message: createMessage(), approved: true } }),
+            );
+
+            spectator.inject(ForumPostingService).reply(43, 'Ответ', undefined).subscribe();
+            readBefore.next('Ответ');
+            await spectator.fixture.whenStable();
+            spectator.detectChanges();
+
+            expect(content()).toBe('');
         });
 
         /** Sent before the topic was closed and opened again, which brought the text back as a draft. */

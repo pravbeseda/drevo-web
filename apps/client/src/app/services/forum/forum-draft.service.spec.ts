@@ -87,6 +87,26 @@ describe('ForumDraftService', () => {
         });
     });
 
+    it('reads a draft as the writes before it leave it', async () => {
+        await setUp();
+        let written: () => void = () => undefined;
+        storage.save.mockReturnValue(new Promise<void>(resolve => (written = resolve)));
+        void spectator.service.save(7, 'Ответ');
+        await flushPromises();
+
+        void spectator.service.get(7);
+        void spectator.service.getChange(7);
+        storage.getAll.mockClear();
+        await flushPromises();
+        expect(storage.getByRoute).not.toHaveBeenCalled();
+        expect(storage.getAll).not.toHaveBeenCalled();
+
+        written();
+        await flushPromises();
+        expect(storage.getByRoute).toHaveBeenCalledWith('/forum/topic/7');
+        expect(storage.getAll).toHaveBeenCalledTimes(1);
+    });
+
     describe('save', () => {
         it('stores the text and marks the topic as having a draft', async () => {
             await setUp();

@@ -81,6 +81,32 @@ describe('ForumPostingService', () => {
         ]);
     });
 
+    it('announces a new topic, which the list beside it does not hold yet', () => {
+        const topic = { part: 'common', partId: undefined, title: 'Тема', text: 'Текст' };
+        const outcomes: ForumPostOutcome[] = [];
+        forumService.createTopic.mockReturnValue(of(posted()));
+
+        spectator.service.startTopic(topic).subscribe(outcome => outcomes.push(outcome));
+
+        expect(forumService.createTopic).toHaveBeenCalledWith(topic);
+        expect(outcomes).toEqual([posted()]);
+        expect(announced).toEqual([
+            { topicId: TOPIC_ID, text: 'Текст', edited: false, message: MESSAGE, approved: true },
+        ]);
+    });
+
+    it('hands the refusal of a new topic to its form', () => {
+        const outcomes: ForumPostOutcome[] = [];
+        forumService.createTopic.mockReturnValue(of({ status: 'rejected', errors: REFUSED }));
+
+        spectator.service
+            .startTopic({ part: 'common', partId: undefined, title: 'Тема', text: 'Текст' })
+            .subscribe(outcome => outcomes.push(outcome));
+
+        expect(outcomes).toEqual([{ status: 'rejected', errors: REFUSED }]);
+        expect(announced).toEqual([]);
+    });
+
     it('says that a text waits for a moderator', () => {
         forumService.reply.mockReturnValue(of(posted(false)));
 

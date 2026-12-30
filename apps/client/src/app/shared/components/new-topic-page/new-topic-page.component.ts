@@ -1,6 +1,6 @@
+import { ForumPostingService } from '../../../services/forum/forum-posting.service';
 import { ForumService } from '../../../services/forum/forum.service';
 import { forumEditorExtensions } from '../../helpers/forum-editor-extensions';
-import { TopicListPagesService } from '../../services/topic-list-pages/topic-list-pages.service';
 import { ForumSendBarComponent } from '../forum-send-bar/forum-send-bar.component';
 import { NEW_TOPIC_TARGET } from './new-topic-target';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, linkedSignal, signal } from '@angular/core';
@@ -31,12 +31,12 @@ const NO_ERRORS: ForumPostErrors = { title: undefined, text: undefined, other: u
 })
 export class NewTopicPageComponent {
     private readonly forumService = inject(ForumService);
+    private readonly posting = inject(ForumPostingService);
     private readonly router = inject(Router);
     private readonly route = inject(ActivatedRoute);
     private readonly destroyRef = inject(DestroyRef);
     private readonly logger = inject(LoggerService).withContext('NewTopicPage');
     private readonly notification = inject(NotificationService);
-    private readonly pages = inject(TopicListPagesService);
     private readonly target = inject(NEW_TOPIC_TARGET);
 
     private readonly _pickedSection = linkedSignal(() => this.target().part);
@@ -96,8 +96,8 @@ export class NewTopicPageComponent {
 
         this._sending.set(true);
         this._errors.set(NO_ERRORS);
-        this.forumService
-            .createTopic({ part, partId: this.target().partId, title: this._title(), text: this._text() })
+        this.posting
+            .startTopic({ part, partId: this.target().partId, title: this._title(), text: this._text() })
             .pipe(finalize(() => this._sending.set(false)))
             // Not tied to the life of the form, which would cancel the request.
             .subscribe({
@@ -123,7 +123,6 @@ export class NewTopicPageComponent {
         }
 
         if (this.destroyRef.destroyed) {
-            this.pages.refresh();
             return;
         }
 
@@ -134,7 +133,6 @@ export class NewTopicPageComponent {
             return;
         }
 
-        this.pages.refresh();
         void this.router.navigate(['../topic', topicId], { relativeTo: this.route });
     }
 

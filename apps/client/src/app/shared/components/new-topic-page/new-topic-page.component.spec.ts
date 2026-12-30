@@ -1,7 +1,8 @@
 import { NewTopicPageComponent } from './new-topic-page.component';
 import { NEW_TOPIC_TARGET, NewTopicTarget } from './new-topic-target';
+import { mockForumDraftProvider } from '../../../services/forum/forum-draft.testing';
+import { ForumPostingService } from '../../../services/forum/forum-posting.service';
 import { ForumService } from '../../../services/forum/forum.service';
-import { TopicListPagesService } from '../../services/topic-list-pages/topic-list-pages.service';
 import { signal } from '@angular/core';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { NotificationService, SidebarService } from '@drevo-web/core';
@@ -47,7 +48,7 @@ describe('NewTopicPageComponent', () => {
         providers: [
             provideRouter([]),
             mockLoggerProvider(),
-            mockProvider(TopicListPagesService),
+            mockForumDraftProvider(),
             mockProvider(NotificationService),
         ],
         detectChanges: false,
@@ -130,13 +131,12 @@ describe('NewTopicPageComponent', () => {
             });
         });
 
-        it('opens the new topic beside the list and has the list show it', () => {
+        it('opens the new topic beside the list', () => {
             forumService.createTopic.mockReturnValue(created(true));
             fill('Тема', 'Текст');
 
             submit();
 
-            expect(spectator.inject(TopicListPagesService).refresh).toHaveBeenCalled();
             expect(navigate).toHaveBeenCalledWith(['../topic', 43], { relativeTo: route });
         });
 
@@ -202,12 +202,13 @@ describe('NewTopicPageComponent', () => {
                 spectator.fixture.destroy();
             });
 
-            it('sees it through and has the list show the topic, leaving the reader where they are', () => {
-                expect(outcome.observed).toBe(true);
+            it('sees it through for whichever list is open by then, leaving the reader where they are', () => {
+                const announced: number[] = [];
+                spectator.inject(ForumPostingService).posted$.subscribe(({ topicId }) => announced.push(topicId));
 
                 created(true).subscribe(result => outcome.next(result));
 
-                expect(spectator.inject(TopicListPagesService).refresh).toHaveBeenCalled();
+                expect(announced).toEqual([43]);
                 expect(navigate).not.toHaveBeenCalled();
             });
 

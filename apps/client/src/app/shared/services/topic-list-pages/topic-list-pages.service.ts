@@ -79,22 +79,6 @@ export class TopicListPagesService {
         this.resetSubject.next(fetchPage);
     }
 
-    /**
-     * Loads the first page again — after the reader posted, which moves the topic up to it.
-     * The rows loaded below stay, and so does the reader's place among them.
-     */
-    refresh(): void {
-        if (this.lastPage === 0) {
-            return;
-        }
-
-        this.refreshSubject.next();
-        if (this._loadState() === 'loading') {
-            // Asked for before the post, the page in flight would bring the old rows back.
-            this.requestNextPage();
-        }
-    }
-
     loadMore(): void {
         if (this._loadState() === 'idle' && this.lastPage < this.totalPages) {
             this.requestNextPage();
@@ -103,6 +87,22 @@ export class TopicListPagesService {
 
     retry(): void {
         if (this._loadState() === 'failed') {
+            this.requestNextPage();
+        }
+    }
+
+    /**
+     * Loads the first page again — after the reader posted, which moves the topic up to it.
+     * The rows loaded below stay, and so does the reader's place among them.
+     */
+    private refresh(): void {
+        if (this.lastPage === 0) {
+            return;
+        }
+
+        this.refreshSubject.next();
+        if (this._loadState() === 'loading') {
+            // Asked for before the post, the page in flight would bring the old rows back.
             this.requestNextPage();
         }
     }

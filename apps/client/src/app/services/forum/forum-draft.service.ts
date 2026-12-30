@@ -94,7 +94,9 @@ export class ForumDraftService {
             .subscribe(() => void this.savePending());
     }
 
-    get(topicId: number): Promise<string | undefined> {
+    /** As every write asked for so far leaves it. */
+    async get(topicId: number): Promise<string | undefined> {
+        await this.writes;
         return this.read(replyRoute(topicId));
     }
 
@@ -113,8 +115,9 @@ export class ForumDraftService {
         return this.discard(replyDraft(topicId, sentText));
     }
 
-    /** The latest unsaved change to a message of the topic. */
+    /** The latest unsaved change to a message of the topic; as `get`, after the writes asked for so far. */
     async getChange(topicId: number): Promise<ForumMessageChange | undefined> {
+        await this.writes;
         const prefix = changeRoutePrefix(topicId);
         try {
             const draft = (await this.storage.getAll()).find(({ route }) => route.startsWith(prefix));
