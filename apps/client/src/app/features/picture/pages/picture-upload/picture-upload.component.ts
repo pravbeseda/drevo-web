@@ -1,3 +1,4 @@
+import { isChunkLoadError } from '../../../../services/app-update/is-chunk-load-error';
 import { PictureService } from '../../../../services/pictures/picture.service';
 import { PictureTextFieldComponent } from '../../components/picture-text-field/picture-text-field.component';
 import { SOURCE_MISSING_MESSAGE, TITLE_MIN_LENGTH, TITLE_TOO_SHORT_MESSAGE } from '../../constants/picture.constants';
@@ -176,8 +177,10 @@ export class PictureUploadComponent {
     private openPicture(id: number): void {
         const commands = ['/pictures', id];
         this.router.navigate(commands, { replaceUrl: true }).catch((error: unknown) => {
-            // The code of that page is gone after a release, and the form has nothing left to do.
-            this.logger.info('Failed to open the new picture, loading its page anew', { id, error });
+            // Most often the code of that page is gone after a release. The form has nothing left to do.
+            this.logger.error('Failed to open the new picture, loading its page anew', error, {
+                alreadyReported: isChunkLoadError(error),
+            });
             this.window?.location.replace(this.router.serializeUrl(this.router.createUrlTree(commands)));
         });
     }

@@ -282,19 +282,27 @@ describe('PictureUploadComponent', () => {
             expect(notification.success).toHaveBeenCalledWith('Иллюстрация загружена');
         });
 
-        it('should load the page of the new picture anew when the router fails to open it', async () => {
-            pictureService.uploadPicture.mockReturnValue(of({ status: 'uploaded', picture: PICTURE }));
-            navigate.mockRejectedValue(new Error('Failed to fetch dynamically imported module'));
-            fillIn();
+        it.each<[string, Error, boolean]>([
+            // The app has reported this one itself, and Sentry would get it twice.
+            ['its code is gone', new Error('Failed to fetch dynamically imported module'), true],
+            ['its code came broken', new SyntaxError('Unexpected end of input'), false],
+        ])(
+            'should load the page of the new picture anew when %s, and report it once',
+            async (_why, error, isReported) => {
+                pictureService.uploadPicture.mockReturnValue(of({ status: 'uploaded', picture: PICTURE }));
+                navigate.mockRejectedValue(error);
+                fillIn();
 
-            submit();
-            await Promise.resolve();
+                submit();
+                await Promise.resolve();
 
-            expect(replaceLocation).toHaveBeenCalledWith('/pictures/777');
-            // The app has reported the failed navigation itself, and a warning would reach Sentry as a second one.
-            const { mockLogger } = spectator.inject(LoggerService) as unknown as MockLoggerService;
-            expect(mockLogger.warn).not.toHaveBeenCalled();
-        });
+                expect(replaceLocation).toHaveBeenCalledWith('/pictures/777');
+                const { mockLogger } = spectator.inject(LoggerService) as unknown as MockLoggerService;
+                expect(mockLogger.error).toHaveBeenCalledWith(expect.any(String), error, {
+                    alreadyReported: isReported,
+                });
+            },
+        );
 
         it('should not load anything anew once the page of the new picture has opened', async () => {
             pictureService.uploadPicture.mockReturnValue(of({ status: 'uploaded', picture: PICTURE }));
