@@ -16,16 +16,16 @@ import { IconComponent } from '@drevo-web/ui/icon';
 })
 export class PendingBannerComponent {
     readonly pending = input.required<PicturePending>();
-    readonly currentUserName = input.required<string>();
+    readonly currentUserId = input.required<number | undefined>();
     readonly canModerate = input.required<boolean>();
     readonly isBusy = input(false);
     readonly action = output<{ readonly pending: PicturePending; readonly action: PendingAction }>();
     readonly imageClick = output<PicturePending>();
 
-    readonly isOwn = computed(() => this.pending().user === this.currentUserName());
+    readonly isOwn = computed(() => this.pending().requester.id === this.currentUserId());
     readonly pendingLabel = computed(() => pendingLabel(this.pending()));
     protected readonly texts = computed(() => pendingTexts(this.pending()));
-    readonly hasNewImage = computed(() => this.pending().pendingImageUrl !== undefined);
+    readonly hasNewImage = computed(() => this.pending().imageUrl !== undefined);
 
     emitAction(action: PendingAction): void {
         this.action.emit({ pending: this.pending(), action });

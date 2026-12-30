@@ -2,7 +2,7 @@ import {
     test,
     expect,
     mockPictureDetail,
-    mockPictureArticles,
+    mockPictureUsage,
     mockPicturePending,
     mockPictureReplaceFile,
     mockPictureReplaceFilePending,
@@ -10,18 +10,17 @@ import {
     mockPictureImages,
     bypassSsr,
 } from '../../fixtures';
-import { createPictureDto } from '../../mocks/pictures';
+import { createPictureDto, createPictureV1Dto, mockPictureData } from '../../mocks';
 import { getNotification } from '../../helpers/notification';
 import { PictureDetailPage } from '../../pages/picture-detail.page';
 
 const PICTURE_ID = 42;
 const PICTURE = createPictureDto({
-    pic_id: PICTURE_ID,
-    pic_title: 'Тестовая иллюстрация',
-    pic_source: 'Открытка 1912 года',
-    pic_user: 'testuser',
-    pic_width: 1024,
-    pic_height: 768,
+    id: PICTURE_ID,
+    title: 'Тестовая иллюстрация',
+    source: 'Открытка 1912 года',
+    width: 1024,
+    height: 768,
 });
 
 /** Minimal buffer — mimeType determines file.type, not magic bytes */
@@ -42,8 +41,10 @@ test.describe('Picture detail — file replacement', () => {
         await bypassSsr(page, `**/pictures/${PICTURE_ID}`);
         await mockPictureImages(page);
         await mockPictureDetail(page, PICTURE_ID, PICTURE);
-        await mockPictureArticles(page, PICTURE_ID, []);
+        await mockPictureUsage(page, PICTURE_ID, mockPictureData.noUsage);
         await mockPicturePending(page, PICTURE_ID);
+        // Also where nothing should be sent, so that a broken scenario writes to no live backend.
+        await mockPictureReplaceFilePending(page, PICTURE_ID);
         detail = new PictureDetailPage(page);
         await page.goto(`/pictures/${PICTURE_ID}`);
         await detail.waitForReady();
@@ -79,14 +80,15 @@ test.describe('Picture detail — file replacement', () => {
             await expect(notification).toContainText('Максимальный размер файла — 500 КБ');
         });
 
-        test('does not open dialog for invalid file', async () => {
+        test('does not open dialog for invalid file', async ({ authenticatedPage: page }) => {
             await selectFile(detail, {
                 name: 'photo.png',
                 mimeType: 'image/png',
                 buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47]),
             });
 
-            await expect(detail.editDialogHeading).toBeHidden();
+            await expect(getNotification(page, 'error')).toBeVisible();
+            await expect(detail.dialog).toHaveCount(0);
         });
     });
 
@@ -105,6 +107,9 @@ test.describe('Picture detail — file replacement', () => {
         });
 
         test('closes dialog on cancel without uploading', async ({ authenticatedPage: page }) => {
+            const sent: string[] = [];
+            page.on('request', request => sent.push(request.method()));
+
             await selectFile(detail, {
                 name: 'new-photo.jpg',
                 mimeType: 'image/jpeg',
@@ -114,6 +119,7 @@ test.describe('Picture detail — file replacement', () => {
             await detail.editDialogCancel.click();
 
             await expect(detail.editDialogHeading).toBeHidden();
+            expect(sent).not.toContain('POST');
             const notification = getNotification(page);
             await expect(notification).toBeHidden();
         });
@@ -121,11 +127,7 @@ test.describe('Picture detail — file replacement', () => {
 
     test.describe('Upload', () => {
         test('successful upload by moderator shows success notification', async ({ authenticatedPage: page }) => {
-            const updatedPicture = createPictureDto({
-                pic_id: PICTURE_ID,
-                pic_title: 'Новое описание',
-                pic_user: 'testuser',
-            });
+            const updatedPicture = createPictureV1Dto({ pic_id: PICTURE_ID, pic_title: 'Новое описание' });
             await mockPictureReplaceFile(page, PICTURE_ID, updatedPicture);
 
             await selectFile(detail, {
@@ -144,8 +146,6 @@ test.describe('Picture detail — file replacement', () => {
         });
 
         test('pending upload shows info notification', async ({ authenticatedPage: page }) => {
-            await mockPictureReplaceFilePending(page, PICTURE_ID);
-
             await selectFile(detail, {
                 name: 'new-photo.jpg',
                 mimeType: 'image/jpeg',
@@ -176,8 +176,6 @@ test.describe('Picture detail — file replacement', () => {
         });
 
         test('sends the file and the texts in FormData', async ({ authenticatedPage: page }) => {
-            await mockPictureReplaceFilePending(page, PICTURE_ID);
-
             await selectFile(detail, {
                 name: 'new-photo.jpg',
                 mimeType: 'image/jpeg',

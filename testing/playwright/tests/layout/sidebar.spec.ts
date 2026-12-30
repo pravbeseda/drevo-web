@@ -1,4 +1,4 @@
-import { test, expect } from '../../fixtures';
+import { test, expect, mockPicturesEmpty } from '../../fixtures';
 import { LayoutPage } from '../../pages/layout.page';
 
 const DRAWER_KEY = 'drevo-sidebar-open';
@@ -8,6 +8,7 @@ test.describe('Sidebar', () => {
 
     test.describe('Navigation', () => {
         test.beforeEach(async ({ authenticatedPage: page, isMobile }) => {
+            await mockPicturesEmpty(page);
             layout = new LayoutPage(page);
             await page.goto('/');
             await layout.waitForReady();

@@ -8,16 +8,15 @@ import { PLATFORM_ID } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { NotificationService, WINDOW } from '@drevo-web/core';
-import { Picture, PictureArticle, PictureEdit, PicturePending } from '@drevo-web/shared';
+import { Picture, PictureEdit, PicturePending, PictureUsage } from '@drevo-web/shared';
 import { createMockUser } from '@drevo-web/shared/testing';
 import { ConfirmationService } from '@drevo-web/ui/confirmation';
 import { ModalService } from '@drevo-web/ui/modal';
 import { createComponentFactory, mockProvider, Spectator, SpyObject } from '@ngneat/spectator/jest';
-import { EMPTY, NEVER, of, throwError } from 'rxjs';
+import { EMPTY, NEVER, of, Subject, throwError } from 'rxjs';
 
 const mockPicture: Picture = {
     id: 42,
-    folder: '0000',
     title: 'Вид на Кремль',
     source: 'Открытка 1912 года',
     user: 'Иванов И.И.',
@@ -28,10 +27,17 @@ const mockPicture: Picture = {
     thumbnailUrl: '/images/thumbs/0000/0042.jpg',
 };
 
-const mockArticles: readonly PictureArticle[] = [
-    { id: 10, title: 'Москва' },
-    { id: 20, title: 'Достопримечательности' },
-];
+const mockUsage: PictureUsage = {
+    articles: [
+        { id: 10, title: 'Москва' },
+        { id: 20, title: 'Достопримечательности' },
+    ],
+    news: [],
+};
+
+const unusedUsage: PictureUsage = { articles: [], news: [] };
+
+const newsOnlyUsage: PictureUsage = { articles: [], news: [{ id: 1328, title: 'Открытие выставки' }] };
 
 const mockEditableUser = createMockUser({
     id: 1,
@@ -61,25 +67,19 @@ const mockWindow = {
 function createPending(overrides: Partial<PicturePending> = {}): PicturePending {
     return {
         id: 1,
-        pictureId: 42,
-        pendingType: 'edit_title',
+        type: 'edit',
+        picture: mockPicture,
         title: 'Новый заголовок',
         source: undefined,
         reason: undefined,
-        width: undefined,
-        height: undefined,
-        user: 'Editor',
+        imageUrl: undefined,
+        requester: { id: mockEditableUser.id, name: mockEditableUser.name },
         date: new Date('2025-03-11T10:00:00Z'),
-        currentTitle: 'Вид на Кремль',
-        currentSource: 'Открытка 1912 года',
-        currentThumbnailUrl: '/images/thumbs/0000/0042.jpg',
-        currentWidth: 1920,
-        currentHeight: 1280,
-        pendingImageUrl: undefined,
-        isPictureDeleted: false,
         ...overrides,
     };
 }
+
+const anotherRequester = { id: 7, name: 'Другой пользователь' };
 
 const mockEdit: PictureEdit = {
     title: 'Новое описание',
@@ -107,7 +107,7 @@ describe('PictureDetailComponent', () => {
                 mockLoggerProvider(),
                 mockProvider(PictureLightboxService),
                 mockProvider(PictureService, {
-                    getPictureArticles: jest.fn().mockReturnValue(of(mockArticles)),
+                    getPictureUsage: jest.fn().mockReturnValue(of(mockUsage)),
                     getPicturePending: jest.fn().mockReturnValue(of([])),
                     updatePicture: jest.fn(),
                     replaceFile: jest.fn(),
@@ -137,7 +137,7 @@ describe('PictureDetailComponent', () => {
             jest.clearAllMocks();
             spectator = createComponent();
             pictureService = spectator.inject(PictureService);
-            pictureService.getPictureArticles.mockReturnValue(of(mockArticles));
+            pictureService.getPictureUsage.mockReturnValue(of(mockUsage));
             pictureService.getPicturePending.mockReturnValue(of([]));
         });
 
@@ -198,9 +198,9 @@ describe('PictureDetailComponent', () => {
             expect(mockWriteText).toHaveBeenCalledWith('@42@');
         });
 
-        it('should load articles for the picture', () => {
+        it('should load the usage of the picture', () => {
             spectator.detectChanges();
-            expect(pictureService.getPictureArticles).toHaveBeenCalledWith(42);
+            expect(pictureService.getPictureUsage).toHaveBeenCalledWith(42);
         });
 
         it('should load pending changes for the picture', () => {
@@ -224,19 +224,57 @@ describe('PictureDetailComponent', () => {
         });
 
         it('should show empty state when no articles', () => {
-            pictureService.getPictureArticles.mockReturnValue(of([]));
+            pictureService.getPictureUsage.mockReturnValue(of(unusedUsage));
             spectator.detectChanges();
             const empty = spectator.query('[data-testid="detail-articles-empty"]');
             expect(empty).toBeTruthy();
             expect(empty?.textContent?.trim()).toBe('Нет');
         });
 
-        it('should show error state when articles fail to load', () => {
-            pictureService.getPictureArticles.mockReturnValue(throwError(() => new Error('Network error')));
+        it('should show error state when the usage fails to load', () => {
+            pictureService.getPictureUsage.mockReturnValue(throwError(() => new Error('Network error')));
             spectator.detectChanges();
             const error = spectator.query('[data-testid="detail-articles-error"]');
             expect(error).toBeTruthy();
             expect(error?.textContent?.trim()).toBe('Не удалось загрузить');
+            expect(spectator.element).not.toHaveText('Используется в новостях');
+        });
+
+        it('should show one spinner while the usage is loading', () => {
+            pictureService.getPictureUsage.mockReturnValue(NEVER);
+            spectator.detectChanges();
+
+            expect(spectator.query('[data-testid="detail-articles-loading"]')).toExist();
+            expect(spectator.query('[data-testid="detail-articles-error"]')).toBeNull();
+            expect(spectator.element).not.toHaveText('Используется в новостях');
+        });
+
+        it('should not mention news when none show the picture', () => {
+            spectator.detectChanges();
+
+            expect(spectator.query('[data-testid="detail-news"]')).toBeNull();
+            expect(spectator.element).not.toHaveText('Используется в новостях');
+        });
+
+        it('should name the news beside the articles', () => {
+            pictureService.getPictureUsage.mockReturnValue(
+                of({ articles: mockUsage.articles, news: newsOnlyUsage.news }),
+            );
+            spectator.detectChanges();
+
+            expect(spectator.queryAll('[data-testid="detail-article-link"]')).toHaveLength(2);
+            expect(spectator.queryAll('[data-testid="detail-news-link"]')).toHaveLength(1);
+        });
+
+        it('should name the news that alone show the picture', () => {
+            pictureService.getPictureUsage.mockReturnValue(of(newsOnlyUsage));
+            spectator.detectChanges();
+
+            expect(spectator.query('[data-testid="detail-articles-empty"]')).toHaveExactTrimmedText('Нет');
+            expect(spectator.element).toHaveText('Используется в новостях');
+            const link = spectator.query('[data-testid="detail-news-link"]');
+            expect(link).toHaveExactTrimmedText('Открытие выставки');
+            expect(link).toHaveAttribute('href', '/news/1328');
         });
 
         describe('pending banners', () => {
@@ -246,18 +284,28 @@ describe('PictureDetailComponent', () => {
                         createPending({ id: 1, title: 'Первый pending' }),
                         createPending({
                             id: 2,
-                            user: 'Другой пользователь',
+                            requester: anotherRequester,
                             title: 'Второй pending',
-                            pendingType: 'edit_both',
-                            pendingImageUrl: '/images/pending/42_pp2.jpg',
+                            type: 'replace',
+                            imageUrl: '/images/pending/42_pp2.jpg',
+                        }),
+                        createPending({
+                            id: 3,
+                            requester: { id: 8, name: 'Третий пользователь' },
+                            title: undefined,
+                            type: 'delete',
                         }),
                     ]),
                 );
 
                 spectator.detectChanges();
 
-                expect(spectator.queryAll('[data-testid="pending-banner"]')).toHaveLength(2);
-                expect(spectator.queryAll('[data-testid="pending-banner-text"]')[0]).toHaveText('Изменение описания');
+                const labels = spectator.queryAll('[data-testid="pending-banner-text"]');
+                expect(labels.map(label => label.textContent?.trim())).toEqual([
+                    'Изменение описания',
+                    'Изменение описания и файла',
+                    'Удаление иллюстрации',
+                ]);
             });
 
             it('should show cancel button for own pending', () => {
@@ -270,7 +318,7 @@ describe('PictureDetailComponent', () => {
             });
 
             it('should show author for foreign pending to regular user', () => {
-                pictureService.getPicturePending.mockReturnValue(of([createPending({ user: 'Другой пользователь' })]));
+                pictureService.getPicturePending.mockReturnValue(of([createPending({ requester: anotherRequester })]));
 
                 spectator.detectChanges();
 
@@ -279,15 +327,46 @@ describe('PictureDetailComponent', () => {
                 expect(spectator.query('[data-testid="pending-banner-approve"]')).toBeNull();
             });
 
-            it('should open lightbox with pending image preview', () => {
+            it('should show the author, not a cancel button, for the pending of a namesake', () => {
+                pictureService.getPicturePending.mockReturnValue(
+                    of([createPending({ requester: { ...anotherRequester, name: mockEditableUser.name } })]),
+                );
+
+                spectator.detectChanges();
+
+                expect(spectator.query('[data-testid="pending-banner-author"]')).toHaveText('Editor');
+                expect(spectator.query('[data-testid="pending-banner-cancel"]')).toBeNull();
+            });
+
+            it('should open lightbox with the picture as the request would make it', () => {
+                const lightbox = spectator.inject(PictureLightboxService);
+                const pending = createPending({
+                    type: 'replace',
+                    imageUrl: '/images/pending/42_pp1.jpg',
+                });
+                pictureService.getPicturePending.mockReturnValue(of([pending]));
+
+                spectator.detectChanges();
+                spectator.click('[data-testid="pending-banner-new-image"]');
+
+                expect(lightbox.openWithPicture).toHaveBeenCalledWith({
+                    ...mockPicture,
+                    title: 'Новый заголовок',
+                    user: 'Editor',
+                    date: pending.date,
+                    imageUrl: '/images/pending/42_pp1.jpg',
+                    thumbnailUrl: '/images/pending/42_pp1.jpg',
+                });
+            });
+
+            it('should open lightbox with the title the picture has when the request leaves it', () => {
                 const lightbox = spectator.inject(PictureLightboxService);
                 pictureService.getPicturePending.mockReturnValue(
                     of([
                         createPending({
-                            pendingType: 'edit_both',
-                            pendingImageUrl: '/images/pending/42_pp1.jpg',
-                            width: 1024,
-                            height: 768,
+                            type: 'replace',
+                            title: undefined,
+                            imageUrl: '/images/pending/42_pp1.jpg',
                         }),
                     ]),
                 );
@@ -296,13 +375,7 @@ describe('PictureDetailComponent', () => {
                 spectator.click('[data-testid="pending-banner-new-image"]');
 
                 expect(lightbox.openWithPicture).toHaveBeenCalledWith(
-                    expect.objectContaining({
-                        id: 42,
-                        title: 'Новый заголовок',
-                        imageUrl: '/images/pending/42_pp1.jpg',
-                        width: 1024,
-                        height: 768,
-                    }),
+                    expect.objectContaining({ id: 42, title: 'Вид на Кремль' }),
                 );
             });
 
@@ -423,7 +496,7 @@ describe('PictureDetailComponent', () => {
             it('should save a source changed alone', () => {
                 const edit = { ...mockEdit, title: mockPicture.title };
                 modalService.open.mockReturnValue(of(edit));
-                pictureService.updatePicture.mockReturnValue(of({ picture: undefined, pending: createPending() }));
+                pictureService.updatePicture.mockReturnValue(of({ picture: undefined }));
 
                 spectator.click('[data-testid="detail-title"]');
 
@@ -435,7 +508,6 @@ describe('PictureDetailComponent', () => {
                 pictureService.updatePicture.mockReturnValue(
                     of({
                         picture: { ...mockPicture, title: 'Новое описание', source: 'Архив музея' },
-                        pending: undefined,
                     }),
                 );
 
@@ -449,7 +521,7 @@ describe('PictureDetailComponent', () => {
 
             it('should keep the texts and reload the requests after a request', () => {
                 modalService.open.mockReturnValue(of(mockEdit));
-                pictureService.updatePicture.mockReturnValue(of({ picture: undefined, pending: createPending() }));
+                pictureService.updatePicture.mockReturnValue(of({ picture: undefined }));
 
                 spectator.click('[data-testid="detail-title"]');
                 spectator.detectChanges();
@@ -586,7 +658,6 @@ describe('PictureDetailComponent', () => {
                 modalService.open.mockReturnValue(of(mockEdit));
                 const mockResult: PictureEditResult = {
                     picture: { ...mockPicture, title: 'Новое описание' },
-                    pending: undefined,
                 };
                 pictureService.replaceFile.mockReturnValue(of(mockResult));
 
@@ -604,7 +675,7 @@ describe('PictureDetailComponent', () => {
                     title: 'Новое описание',
                     imageUrl: '/images/0000/0042.jpg?v=12345',
                 };
-                const mockResult: PictureEditResult = { picture: updatedPicture, pending: undefined };
+                const mockResult: PictureEditResult = { picture: updatedPicture };
                 pictureService.replaceFile.mockReturnValue(of(mockResult));
                 const notification = spectator.inject(NotificationService);
 
@@ -624,12 +695,6 @@ describe('PictureDetailComponent', () => {
                 modalService.open.mockReturnValue(of(mockEdit));
                 const mockResult: PictureEditResult = {
                     picture: undefined,
-                    pending: createPending({
-                        pendingType: 'edit_both',
-                        title: 'Вид на Кремль',
-                        user: 'editor',
-                        pendingImageUrl: '/images/pending/42_pp1.jpg',
-                    }),
                 };
                 pictureService.replaceFile.mockReturnValue(of(mockResult));
                 const notification = spectator.inject(NotificationService);
@@ -663,7 +728,6 @@ describe('PictureDetailComponent', () => {
                 modalService.open.mockReturnValue(of(mockEdit));
                 const mockResult: PictureEditResult = {
                     picture: { ...mockPicture },
-                    pending: undefined,
                 };
                 pictureService.replaceFile.mockReturnValue(of(mockResult));
 
@@ -680,7 +744,6 @@ describe('PictureDetailComponent', () => {
                 modalService.open.mockReturnValue(of(mockEdit));
                 const mockResult: PictureEditResult = {
                     picture: { ...mockPicture },
-                    pending: undefined,
                 };
                 pictureService.replaceFile.mockReturnValue(of(mockResult));
 
@@ -697,7 +760,7 @@ describe('PictureDetailComponent', () => {
                     title: 'Новое описание',
                     imageUrl: '/images/0000/0042.jpg?v=12345',
                 };
-                const mockResult: PictureEditResult = { picture: updatedPicture, pending: undefined };
+                const mockResult: PictureEditResult = { picture: updatedPicture };
                 pictureService.replaceFile.mockReturnValue(of(mockResult));
                 const lightbox = spectator.inject(PictureLightboxService);
 
@@ -730,20 +793,45 @@ describe('PictureDetailComponent', () => {
                 expect(spectator.component.canDelete()).toBe(false);
             });
 
-            it('should enable delete button when no articles', () => {
-                pictureService.getPictureArticles.mockReturnValue(of([]));
+            it('should enable delete button when nothing shows the picture', () => {
+                pictureService.getPictureUsage.mockReturnValue(of(unusedUsage));
                 spectator.detectChanges();
                 expect(spectator.component.canDelete()).toBe(true);
             });
 
-            it('should disable delete button when articles are still loading', () => {
-                pictureService.getPictureArticles.mockReturnValue(EMPTY);
+            it('should disable delete button when only news show the picture', () => {
+                pictureService.getPictureUsage.mockReturnValue(of(newsOnlyUsage));
+                spectator.detectChanges();
+                expect(spectator.component.canDelete()).toBe(false);
+            });
+
+            it('should not ask twice while a deletion is being sent', () => {
+                pictureService.getPictureUsage.mockReturnValue(of(unusedUsage));
+                modalService.open.mockReturnValue(of('Повтор другой иллюстрации'));
+                pictureService.deletePicture.mockReturnValue(NEVER);
+                spectator.detectChanges();
+
+                spectator.component.deletePicture();
+                spectator.component.deletePicture();
+
+                expect(spectator.component.canDelete()).toBe(false);
+                expect(modalService.open).toHaveBeenCalledTimes(1);
+            });
+
+            it('should disable delete button when the usage is still loading', () => {
+                pictureService.getPictureUsage.mockReturnValue(NEVER);
+                spectator.detectChanges();
+                expect(spectator.component.canDelete()).toBe(false);
+            });
+
+            it('should disable delete button when the usage fails to load', () => {
+                pictureService.getPictureUsage.mockReturnValue(throwError(() => new Error('Network error')));
                 spectator.detectChanges();
                 expect(spectator.component.canDelete()).toBe(false);
             });
 
             it('should ask for a reason instead of a confirmation', () => {
-                pictureService.getPictureArticles.mockReturnValue(of([]));
+                pictureService.getPictureUsage.mockReturnValue(of(unusedUsage));
                 spectator.detectChanges();
                 modalService.open.mockReturnValue(of(undefined));
 
@@ -757,7 +845,7 @@ describe('PictureDetailComponent', () => {
             });
 
             it('should not call API when the dialog is cancelled', () => {
-                pictureService.getPictureArticles.mockReturnValue(of([]));
+                pictureService.getPictureUsage.mockReturnValue(of(unusedUsage));
                 spectator.detectChanges();
                 modalService.open.mockReturnValue(of(undefined));
 
@@ -767,16 +855,11 @@ describe('PictureDetailComponent', () => {
             });
 
             it('should show pending notification without redirect for regular user', () => {
-                pictureService.getPictureArticles.mockReturnValue(of([]));
+                pictureService.getPictureUsage.mockReturnValue(of(unusedUsage));
                 spectator.detectChanges();
                 modalService.open.mockReturnValue(of('Повтор другой иллюстрации'));
                 const mockResult: PictureEditResult = {
                     picture: undefined,
-                    pending: createPending({
-                        pendingType: 'delete',
-                        title: undefined,
-                        user: 'editor',
-                    }),
                 };
                 pictureService.deletePicture.mockReturnValue(of(mockResult));
 
@@ -788,22 +871,59 @@ describe('PictureDetailComponent', () => {
                 expect(pictureService.getPicturePending).toHaveBeenCalledTimes(2);
             });
 
-            it('should show custom error on 409 conflict', () => {
-                pictureService.getPictureArticles.mockReturnValue(of([]));
-                spectator.detectChanges();
-                modalService.open.mockReturnValue(of('Повтор другой иллюстрации'));
-                pictureService.deletePicture.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
+            describe('when a page has come to show the picture', () => {
+                let reloadedUsage: Subject<PictureUsage>;
 
-                spectator.component.deletePicture();
+                beforeEach(() => {
+                    reloadedUsage = new Subject<PictureUsage>();
+                    pictureService.getPictureUsage
+                        .mockReturnValueOnce(of(unusedUsage))
+                        .mockReturnValueOnce(reloadedUsage);
+                    modalService.open.mockReturnValue(of('Повтор другой иллюстрации'));
+                    pictureService.deletePicture.mockReturnValue(
+                        throwError(() => new HttpErrorResponse({ status: 409 })),
+                    );
+                    spectator.detectChanges();
 
-                expect(notification.error).toHaveBeenCalledWith(
-                    'Иллюстрация используется в статьях и не может быть удалена',
-                );
-                expect(modalService.open).toHaveBeenCalledTimes(1);
+                    spectator.component.deletePicture();
+                    spectator.detectChanges();
+                });
+
+                it('should say so and not ask again', () => {
+                    expect(notification.error).toHaveBeenCalledWith(
+                        'Иллюстрация используется в статьях или новостях и не может быть удалена',
+                    );
+                    expect(modalService.open).toHaveBeenCalledTimes(1);
+                });
+
+                it('should wait for the fresh usage without an error or another deletion', () => {
+                    expect(pictureService.getPictureUsage).toHaveBeenCalledTimes(2);
+                    expect(spectator.query('[data-testid="detail-articles-loading"]')).toExist();
+                    expect(spectator.query('[data-testid="detail-articles-error"]')).toBeNull();
+                    expect(spectator.component.canDelete()).toBe(false);
+                });
+
+                it('should name the page and keep the deletion disabled', () => {
+                    reloadedUsage.next(newsOnlyUsage);
+                    spectator.detectChanges();
+
+                    expect(spectator.query('[data-testid="detail-news-link"]')).toHaveExactTrimmedText(
+                        'Открытие выставки',
+                    );
+                    expect(spectator.component.canDelete()).toBe(false);
+                });
+
+                it('should keep the deletion disabled when the fresh usage fails to load', () => {
+                    reloadedUsage.error(new Error('Network error'));
+                    spectator.detectChanges();
+
+                    expect(spectator.query('[data-testid="detail-articles-error"]')).toExist();
+                    expect(spectator.component.canDelete()).toBe(false);
+                });
             });
 
             it('should not ask again when the picture is gone', () => {
-                pictureService.getPictureArticles.mockReturnValue(of([]));
+                pictureService.getPictureUsage.mockReturnValue(of(unusedUsage));
                 spectator.detectChanges();
                 modalService.open
                     .mockReturnValueOnce(of('Повтор другой иллюстрации'))
@@ -817,7 +937,7 @@ describe('PictureDetailComponent', () => {
             });
 
             it('should give the reason back when the request fails', () => {
-                pictureService.getPictureArticles.mockReturnValue(of([]));
+                pictureService.getPictureUsage.mockReturnValue(of(unusedUsage));
                 spectator.detectChanges();
                 modalService.open
                     .mockReturnValueOnce(of('Повтор другой иллюстрации'))
@@ -835,10 +955,10 @@ describe('PictureDetailComponent', () => {
             });
 
             it('should reset isSubmitting after completion', () => {
-                pictureService.getPictureArticles.mockReturnValue(of([]));
+                pictureService.getPictureUsage.mockReturnValue(of(unusedUsage));
                 spectator.detectChanges();
                 modalService.open.mockReturnValue(of('Повтор другой иллюстрации'));
-                const mockResult: PictureEditResult = { picture: mockPicture, pending: undefined };
+                const mockResult: PictureEditResult = { picture: mockPicture };
                 pictureService.deletePicture.mockReturnValue(of(mockResult));
 
                 expect(spectator.component.isSubmitting()).toBe(false);
@@ -847,7 +967,7 @@ describe('PictureDetailComponent', () => {
             });
 
             it('should reset isSubmitting after error', () => {
-                pictureService.getPictureArticles.mockReturnValue(of([]));
+                pictureService.getPictureUsage.mockReturnValue(of(unusedUsage));
                 spectator.detectChanges();
                 modalService.open
                     .mockReturnValueOnce(of('Повтор другой иллюстрации'))
@@ -867,7 +987,7 @@ describe('PictureDetailComponent', () => {
                 mockLoggerProvider(),
                 mockProvider(PictureLightboxService),
                 mockProvider(PictureService, {
-                    getPictureArticles: jest.fn().mockReturnValue(of(mockArticles)),
+                    getPictureUsage: jest.fn().mockReturnValue(of(mockUsage)),
                     getPicturePending: jest.fn().mockReturnValue(of([])),
                 }),
                 mockProvider(ModalService),
@@ -911,7 +1031,7 @@ describe('PictureDetailComponent', () => {
                 mockLoggerProvider(),
                 mockProvider(PictureLightboxService),
                 mockProvider(PictureService, {
-                    getPictureArticles: jest.fn().mockReturnValue(of(mockArticles)),
+                    getPictureUsage: jest.fn().mockReturnValue(of(mockUsage)),
                     getPicturePending: jest.fn().mockReturnValue(of([])),
                 }),
                 mockProvider(ModalService),
@@ -950,7 +1070,7 @@ describe('PictureDetailComponent', () => {
                 mockLoggerProvider(),
                 mockProvider(PictureLightboxService),
                 mockProvider(PictureService, {
-                    getPictureArticles: jest.fn().mockReturnValue(EMPTY),
+                    getPictureUsage: jest.fn().mockReturnValue(EMPTY),
                     getPicturePending: jest.fn().mockReturnValue(of([])),
                 }),
                 mockProvider(ModalService),
@@ -986,8 +1106,8 @@ describe('PictureDetailComponent', () => {
                 mockLoggerProvider(),
                 mockProvider(PictureLightboxService),
                 mockProvider(PictureService, {
-                    getPictureArticles: jest.fn().mockReturnValue(of(mockArticles)),
-                    getPicturePending: jest.fn().mockReturnValue(of([createPending({ user: 'Другой пользователь' })])),
+                    getPictureUsage: jest.fn().mockReturnValue(of(mockUsage)),
+                    getPicturePending: jest.fn().mockReturnValue(of([createPending({ requester: anotherRequester })])),
                     approvePending: jest.fn().mockReturnValue(of(undefined)),
                     rejectPending: jest.fn().mockReturnValue(of(undefined)),
                     deletePicture: jest.fn(),
@@ -1032,7 +1152,7 @@ describe('PictureDetailComponent', () => {
             let confirmationService: SpyObject<ConfirmationService>;
 
             beforeEach(() => {
-                pictureService.getPictureArticles.mockReturnValueOnce(of([]));
+                pictureService.getPictureUsage.mockReturnValueOnce(of(unusedUsage));
                 confirmationService = spectator.inject(ConfirmationService);
                 spectator.detectChanges();
             });
@@ -1067,7 +1187,7 @@ describe('PictureDetailComponent', () => {
 
             it('should redirect and show success', () => {
                 confirmationService.open.mockReturnValue(of('confirm'));
-                pictureService.deletePicture.mockReturnValue(of({ picture: mockPicture, pending: undefined }));
+                pictureService.deletePicture.mockReturnValue(of({ picture: mockPicture }));
                 const navigate = jest.spyOn(spectator.inject(Router), 'navigate').mockResolvedValue(true);
 
                 spectator.component.deletePicture();
@@ -1121,7 +1241,7 @@ describe('PictureDetailComponent', () => {
             jest.spyOn(router, 'navigate').mockResolvedValue(true);
 
             spectator.component.runPendingAction(
-                createPending({ user: 'Другой пользователь', pendingType: 'delete' }),
+                createPending({ requester: anotherRequester, type: 'delete' }),
                 'approve',
             );
 
@@ -1129,7 +1249,7 @@ describe('PictureDetailComponent', () => {
         });
 
         describe('when the picture has more than one pending', () => {
-            const resolved = createPending({ id: 1, user: 'Другой пользователь' });
+            const resolved = createPending({ id: 1, requester: anotherRequester });
 
             function setUpRouter(): Router {
                 const router = spectator.inject(Router);
@@ -1138,7 +1258,7 @@ describe('PictureDetailComponent', () => {
                 return router;
             }
 
-            const another = createPending({ id: 2, user: 'Третий пользователь' });
+            const another = createPending({ id: 2, requester: { id: 8, name: 'Третий пользователь' } });
 
             it('should open pictures history after approve, since approval clears every pending', () => {
                 pictureService.getPicturePending.mockReturnValueOnce(of([resolved, another]));
@@ -1153,6 +1273,19 @@ describe('PictureDetailComponent', () => {
 
             it('should reload page after reject while another foreign pending remains', () => {
                 pictureService.getPicturePending.mockReturnValueOnce(of([resolved, another]));
+                const router = setUpRouter();
+
+                spectator.detectChanges();
+                spectator.component.runPendingAction(resolved, 'reject');
+
+                expect(router.navigateByUrl).toHaveBeenCalledWith('/', { skipLocationChange: true });
+                expect(router.navigate).not.toHaveBeenCalled();
+            });
+
+            it('should reload page after reject while the pending of a namesake remains', () => {
+                pictureService.getPicturePending.mockReturnValueOnce(
+                    of([resolved, createPending({ id: 2, requester: { id: 8, name: moderatorUser.name } })]),
+                );
                 const router = setUpRouter();
 
                 spectator.detectChanges();
@@ -1178,7 +1311,10 @@ describe('PictureDetailComponent', () => {
 
             it('should open pictures history after reject when only the moderator own pending remains', () => {
                 pictureService.getPicturePending.mockReturnValueOnce(
-                    of([resolved, createPending({ id: 2, user: moderatorUser.name })]),
+                    of([
+                        resolved,
+                        createPending({ id: 2, requester: { id: moderatorUser.id, name: moderatorUser.name } }),
+                    ]),
                 );
                 const router = setUpRouter();
 
@@ -1236,6 +1372,26 @@ describe('PictureDetailComponent', () => {
             expect(router.navigate).not.toHaveBeenCalled();
         });
 
+        it('should name the pages that keep the picture from being deleted when an approval is refused', () => {
+            pictureService.approvePending.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
+            const notification = spectator.inject(NotificationService);
+            const router = spectator.inject(Router);
+            jest.spyOn(router, 'navigate').mockResolvedValue(true);
+            pictureService.getPictureUsage.mockReturnValueOnce(of(unusedUsage)).mockReturnValue(of(newsOnlyUsage));
+
+            spectator.detectChanges();
+            spectator.click('[data-testid="pending-banner-approve"]');
+            spectator.detectChanges();
+
+            expect(notification.error).toHaveBeenCalledTimes(1);
+            expect(notification.error).toHaveBeenCalledWith(
+                'Иллюстрация используется в статьях или новостях и не может быть удалена',
+            );
+            expect(spectator.query('[data-testid="detail-news-link"]')).toExist();
+            expect(spectator.query('[data-testid="pending-banner"]')).toExist();
+            expect(router.navigate).not.toHaveBeenCalled();
+        });
+
         it('should show error notification on reject generic error and stay on page', () => {
             pictureService.rejectPending.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
             const notification = spectator.inject(NotificationService);
@@ -1258,7 +1414,7 @@ describe('PictureDetailComponent', () => {
                 mockLoggerProvider(),
                 mockProvider(PictureLightboxService),
                 mockProvider(PictureService, {
-                    getPictureArticles: jest.fn().mockReturnValue(EMPTY),
+                    getPictureUsage: jest.fn().mockReturnValue(EMPTY),
                     getPicturePending: jest.fn().mockReturnValue(of([])),
                 }),
                 mockProvider(ModalService),
@@ -1289,7 +1445,7 @@ describe('PictureDetailComponent', () => {
                 mockLoggerProvider(),
                 mockProvider(PictureLightboxService),
                 mockProvider(PictureService, {
-                    getPictureArticles: jest.fn().mockReturnValue(EMPTY),
+                    getPictureUsage: jest.fn().mockReturnValue(EMPTY),
                     getPicturePending: jest.fn().mockReturnValue(of([])),
                 }),
                 mockProvider(ModalService),

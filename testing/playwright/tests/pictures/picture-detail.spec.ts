@@ -4,7 +4,8 @@ import {
     mockPictureDetail,
     mockPictureNotFound,
     mockPictureDetailError,
-    mockPictureArticles,
+    mockPictureUsage,
+    mockPictureUsageError,
     mockPicturePending,
     mockPictureUpdate,
     mockPictureUpdatePending,
@@ -13,19 +14,24 @@ import {
     bypassSsr,
 } from '../../fixtures';
 import { getNotification } from '../../helpers/notification';
-import { mockUsers } from '../../mocks';
-import { createPictureDto, createPictureArticleDto } from '../../mocks/pictures';
+import {
+    createPictureDto,
+    createPictureShowingPageDto,
+    createPictureV1Dto,
+    mockPictureData,
+    mockUsers,
+} from '../../mocks';
 import { PictureDetailPage } from '../../pages/picture-detail.page';
 import { Page } from '@playwright/test';
 
 const PICTURE_ID = 42;
 const PICTURE = createPictureDto({
-    pic_id: PICTURE_ID,
-    pic_title: 'Тестовая иллюстрация',
-    pic_source: 'Открытка 1912 года',
-    pic_user: 'testuser',
-    pic_width: 1024,
-    pic_height: 768,
+    id: PICTURE_ID,
+    title: 'Тестовая иллюстрация',
+    source: 'Открытка 1912 года',
+    uploader: { id: 7, name: 'testuser' },
+    width: 1024,
+    height: 768,
 });
 
 test.describe('Picture detail', () => {
@@ -36,7 +42,7 @@ test.describe('Picture detail', () => {
             await bypassSsr(page, `**/pictures/${PICTURE_ID}`);
             await mockPictureImages(page);
             await mockPictureDetail(page, PICTURE_ID, PICTURE);
-            await mockPictureArticles(page, PICTURE_ID, []);
+            await mockPictureUsage(page, PICTURE_ID, mockPictureData.noUsage);
             await mockPicturePending(page, PICTURE_ID);
             detail = new PictureDetailPage(page);
             await page.goto(`/pictures/${PICTURE_ID}`);
@@ -64,44 +70,61 @@ test.describe('Picture detail', () => {
         });
     });
 
-    test.describe('Articles section', () => {
+    test.describe('Pages that show the picture', () => {
         test.beforeEach(async ({ authenticatedPage: page }) => {
             await bypassSsr(page, `**/pictures/${PICTURE_ID}`);
             await mockPictureImages(page);
             await mockPictureDetail(page, PICTURE_ID, PICTURE);
             await mockPicturePending(page, PICTURE_ID);
+            detail = new PictureDetailPage(page);
         });
 
-        test('shows linked articles', async ({ authenticatedPage: page }) => {
-            const articles = [
-                createPictureArticleDto({ id: 10, title: 'Первая статья' }),
-                createPictureArticleDto({ id: 20, title: 'Вторая статья' }),
-            ];
-            await mockPictureArticles(page, PICTURE_ID, articles);
-            detail = new PictureDetailPage(page);
+        test('links the articles and says nothing about news when none show it', async ({
+            authenticatedPage: page,
+        }) => {
+            await mockPictureUsage(page, PICTURE_ID, mockPictureData.usage);
             await page.goto(`/pictures/${PICTURE_ID}`);
             await detail.waitForReady();
 
             await expect(detail.articles).toBeVisible();
-            await expect(detail.articleLinks).toHaveCount(2);
-            await expect(detail.articleLinks.first()).toHaveText('Первая статья');
+            await expect(detail.articleLinks).toHaveText(['Первая статья', 'Вторая статья']);
+            await expect(detail.articleLinks.first()).toHaveAttribute('href', '/articles/10');
+            await expect(detail.newsSection).toHaveCount(0);
         });
 
         test('shows empty message when no articles', async ({ authenticatedPage: page }) => {
-            await mockPictureArticles(page, PICTURE_ID, []);
-            detail = new PictureDetailPage(page);
+            await mockPictureUsage(page, PICTURE_ID, mockPictureData.noUsage);
             await page.goto(`/pictures/${PICTURE_ID}`);
             await detail.waitForReady();
 
             await expect(detail.articlesEmpty).toBeVisible();
             await expect(detail.articlesEmpty).toHaveText('Нет');
+            await expect(detail.newsSection).toHaveCount(0);
         });
 
-        test('shows error when articles fail to load', async ({ authenticatedPage: page }) => {
-            await page.route(`**/api/pictures/${PICTURE_ID}/articles`, route =>
-                route.fulfill({ status: 500, json: { success: false, error: 'Server error' } }),
-            );
-            detail = new PictureDetailPage(page);
+        test('links the news and forbids the deletion when only news show it', async ({ authenticatedPage: page }) => {
+            await mockPictureUsage(page, PICTURE_ID, {
+                articles: [],
+                news: [
+                    createPictureShowingPageDto({ id: 30, title: 'Первая новость' }),
+                    createPictureShowingPageDto({ id: 40, title: 'Вторая новость' }),
+                ],
+            });
+            await page.goto(`/pictures/${PICTURE_ID}`);
+            await detail.waitForReady();
+
+            await expect(detail.newsSection).toContainText('Используется в новостях');
+            await expect(detail.news).toBeVisible();
+            await expect(detail.newsLinks).toHaveText(['Первая новость', 'Вторая новость']);
+            await expect(detail.newsLinks.first()).toHaveAttribute('href', '/news/30');
+            await expect(detail.newsLinks.nth(1)).toHaveAttribute('href', '/news/40');
+            await expect(detail.articlesEmpty).toHaveText('Нет');
+            await detail.openMobileMenu();
+            await expect(detail.deleteAction).toBeDisabled();
+        });
+
+        test('shows error when the pages fail to load', async ({ authenticatedPage: page }) => {
+            await mockPictureUsageError(page, PICTURE_ID);
             await page.goto(`/pictures/${PICTURE_ID}`);
             await detail.waitForReady();
 
@@ -115,7 +138,7 @@ test.describe('Picture detail', () => {
             await bypassSsr(page, `**/pictures/${PICTURE_ID}`);
             await mockPictureImages(page);
             await mockPictureDetail(page, PICTURE_ID, picture);
-            await mockPictureArticles(page, PICTURE_ID, []);
+            await mockPictureUsage(page, PICTURE_ID, mockPictureData.noUsage);
             await mockPicturePending(page, PICTURE_ID);
             detail = new PictureDetailPage(page);
             await page.goto(`/pictures/${PICTURE_ID}`);
@@ -124,11 +147,15 @@ test.describe('Picture detail', () => {
 
         test('a moderator changes the title and the source at once', async ({ page }) => {
             await mockAuthApi(page, mockUsers.moderator);
-            await mockPictureUpdate(page, PICTURE_ID, {
-                ...PICTURE,
-                pic_title: 'Обновлённое описание',
-                pic_source: 'Архив музея',
-            });
+            await mockPictureUpdate(
+                page,
+                PICTURE_ID,
+                createPictureV1Dto({
+                    pic_id: PICTURE_ID,
+                    pic_title: 'Обновлённое описание',
+                    pic_source: 'Архив музея',
+                }),
+            );
             await openPicture(page);
 
             await detail.openEditDialog();
@@ -166,7 +193,7 @@ test.describe('Picture detail', () => {
 
         test('a picture without a source asks for one', async ({ authenticatedPage: page }) => {
             await mockPictureUpdatePending(page, PICTURE_ID);
-            await openPicture(page, { ...PICTURE, pic_source: null });
+            await openPicture(page, { ...PICTURE, source: null });
             await expect(detail.source).toBeHidden();
 
             await detail.openEditDialog();
@@ -256,7 +283,7 @@ test.describe('Picture detail', () => {
             // the detail page here instead of failing for some unrelated reason.
             const requestedIds: string[] = [];
             page.on('request', request => {
-                const match = /\/api\/pictures\/(\d+)$/.exec(new URL(request.url()).pathname);
+                const match = /\/api\/v2\/pictures\/(\d+)$/.exec(new URL(request.url()).pathname);
                 if (match) requestedIds.push(match[1]);
             });
             await bypassSsr(page, '**/pictures/1;id=42');
@@ -276,26 +303,6 @@ test.describe('Picture detail', () => {
             await page.goto('/pictures/abc');
 
             await expect(detail.notFoundError).toBeVisible();
-        });
-    });
-
-    test.describe('Dimensions', () => {
-        test('hides dimensions when picture has no size info', async ({ authenticatedPage: page }) => {
-            const noDimPicture = createPictureDto({
-                pic_id: PICTURE_ID,
-                pic_title: 'Без размеров',
-                pic_width: null,
-                pic_height: null,
-            });
-            await bypassSsr(page, `**/pictures/${PICTURE_ID}`);
-            await mockPictureImages(page);
-            await mockPictureDetail(page, PICTURE_ID, noDimPicture);
-            await mockPictureArticles(page, PICTURE_ID, []);
-            detail = new PictureDetailPage(page);
-            await page.goto(`/pictures/${PICTURE_ID}`);
-            await detail.waitForReady();
-
-            await expect(detail.dimensions).toBeHidden();
         });
     });
 });

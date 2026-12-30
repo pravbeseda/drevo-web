@@ -1,4 +1,4 @@
-import { PicturePending } from '@drevo-web/shared';
+import { Picture, PicturePending } from '@drevo-web/shared';
 import { expectObjectLike } from '@drevo-web/shared/testing';
 import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
 import { UserLinkComponent } from '../../../../shared/components/user-link/user-link.component';
@@ -7,25 +7,31 @@ import { PendingBannerComponent } from './pending-banner.component';
 describe('PendingBannerComponent', () => {
     let spectator: Spectator<PendingBannerComponent>;
 
+    const mockPicture: Picture = {
+        id: 42,
+        title: 'Старое описание',
+        source: undefined,
+        user: 'Uploader',
+        date: new Date('2025-01-05T10:00:00Z'),
+        width: 800,
+        height: 600,
+        imageUrl: '/images/0000/000042.jpg?v=1',
+        thumbnailUrl: '/images/thumbs/0000/000042.jpg?v=1',
+    };
+
     const mockPending: PicturePending = {
         id: 10,
-        pictureId: 42,
-        pendingType: 'edit_both',
+        type: 'replace',
+        picture: mockPicture,
         title: 'Новое описание',
         source: undefined,
         reason: undefined,
-        width: 1024,
-        height: 768,
-        user: 'Editor',
+        imageUrl: '/images/pending/42_pp10.jpg',
+        requester: { id: 1, name: 'Editor' },
         date: new Date('2025-03-11T10:00:00Z'),
-        currentTitle: 'Старое описание',
-        currentSource: undefined,
-        currentThumbnailUrl: '/images/thumbs/0000/000042.jpg',
-        currentWidth: 800,
-        currentHeight: 600,
-        pendingImageUrl: '/images/pending/42_pp10.jpg',
-        isPictureDeleted: false,
     };
+
+    const foreignPending: PicturePending = { ...mockPending, requester: { id: 2, name: 'Another User' } };
 
     const createComponent = createComponentFactory({
         component: PendingBannerComponent,
@@ -36,7 +42,7 @@ describe('PendingBannerComponent', () => {
         spectator = createComponent({
             props: {
                 pending: mockPending,
-                currentUserName: 'Editor',
+                currentUserId: 1,
                 canModerate: false,
             },
         });
@@ -51,8 +57,8 @@ describe('PendingBannerComponent', () => {
     it('should show author name for foreign pending to regular user', () => {
         spectator = createComponent({
             props: {
-                pending: { ...mockPending, user: 'Another User' },
-                currentUserName: 'Editor',
+                pending: foreignPending,
+                currentUserId: 1,
                 canModerate: false,
             },
         });
@@ -63,11 +69,25 @@ describe('PendingBannerComponent', () => {
         expect(spectator.query('[data-testid="pending-banner-reject"]')).toBeNull();
     });
 
+    it('should not take a request of a namesake for its own', () => {
+        spectator.setInput('pending', { ...mockPending, requester: { id: 2, name: 'Editor' } });
+
+        expect(spectator.query('[data-testid="pending-banner-author"]')).toHaveText('Editor');
+        expect(spectator.query('[data-testid="pending-banner-cancel"]')).toBeNull();
+    });
+
+    it('should take no request for its own while the user is unknown', () => {
+        spectator.setInput('currentUserId', undefined);
+
+        expect(spectator.query('[data-testid="pending-banner-author"]')).toHaveText('Editor');
+        expect(spectator.query('[data-testid="pending-banner-cancel"]')).toBeNull();
+    });
+
     it('should offer the profile of the author of a foreign pending from the name', () => {
         spectator = createComponent({
             props: {
-                pending: { ...mockPending, user: 'Another User' },
-                currentUserName: 'Editor',
+                pending: foreignPending,
+                currentUserId: 1,
                 canModerate: false,
             },
         });
@@ -80,8 +100,8 @@ describe('PendingBannerComponent', () => {
     it('should show moderation buttons for foreign pending to moderator', () => {
         spectator = createComponent({
             props: {
-                pending: { ...mockPending, user: 'Another User' },
-                currentUserName: 'Editor',
+                pending: foreignPending,
+                currentUserId: 1,
                 canModerate: true,
             },
         });
@@ -95,8 +115,8 @@ describe('PendingBannerComponent', () => {
     it('should render approve as primary and reject as neutral', () => {
         spectator = createComponent({
             props: {
-                pending: { ...mockPending, pendingType: 'delete', user: 'Another User' },
-                currentUserName: 'Editor',
+                pending: { ...foreignPending, type: 'delete' },
+                currentUserId: 1,
                 canModerate: true,
             },
         });
@@ -122,8 +142,8 @@ describe('PendingBannerComponent', () => {
     it('should not claim a new title when the source alone changes', () => {
         spectator.setInput('pending', {
             ...mockPending,
-            pendingType: 'edit_title',
-            title: mockPending.currentTitle,
+            type: 'edit',
+            title: mockPicture.title,
             source: 'Архив музея',
         });
 
@@ -134,7 +154,7 @@ describe('PendingBannerComponent', () => {
     it('should show the reason of a deletion', () => {
         spectator.setInput('pending', {
             ...mockPending,
-            pendingType: 'delete',
+            type: 'delete',
             title: undefined,
             reason: 'Повтор другой иллюстрации',
         });
@@ -163,11 +183,11 @@ describe('PendingBannerComponent', () => {
         expect(imageClickSpy).toHaveBeenCalledWith(expect.objectContaining({ id: 10 }));
     });
 
-    it('should show correct label for edit_title type', () => {
+    it('should show correct label for a change of the texts', () => {
         spectator = createComponent({
             props: {
-                pending: { ...mockPending, pendingType: 'edit_title' as const },
-                currentUserName: 'Editor',
+                pending: { ...mockPending, type: 'edit', imageUrl: undefined },
+                currentUserId: 1,
                 canModerate: false,
             },
         });
@@ -175,11 +195,11 @@ describe('PendingBannerComponent', () => {
         expect(spectator.query('[data-testid="pending-banner-text"]')).toHaveText('Изменение описания');
     });
 
-    it('should show correct label for edit_file type', () => {
+    it('should show correct label for a new file alone', () => {
         spectator = createComponent({
             props: {
-                pending: { ...mockPending, pendingType: 'edit_file' as const },
-                currentUserName: 'Editor',
+                pending: { ...mockPending, title: mockPicture.title },
+                currentUserId: 1,
                 canModerate: false,
             },
         });
@@ -187,11 +207,11 @@ describe('PendingBannerComponent', () => {
         expect(spectator.query('[data-testid="pending-banner-text"]')).toHaveText('Замена файла');
     });
 
-    it('should show correct label for delete type', () => {
+    it('should show correct label for a deletion', () => {
         spectator = createComponent({
             props: {
-                pending: { ...mockPending, pendingType: 'delete' as const },
-                currentUserName: 'Editor',
+                pending: { ...mockPending, type: 'delete' },
+                currentUserId: 1,
                 canModerate: false,
             },
         });
@@ -199,11 +219,11 @@ describe('PendingBannerComponent', () => {
         expect(spectator.query('[data-testid="pending-banner-text"]')).toHaveText('Удаление иллюстрации');
     });
 
-    it('should not show title preview for edit_file type', () => {
+    it('should not show title preview for a new file alone', () => {
         spectator = createComponent({
             props: {
-                pending: { ...mockPending, pendingType: 'edit_file' as const },
-                currentUserName: 'Editor',
+                pending: { ...mockPending, title: mockPicture.title },
+                currentUserId: 1,
                 canModerate: false,
             },
         });
@@ -211,11 +231,11 @@ describe('PendingBannerComponent', () => {
         expect(spectator.query('[data-testid="pending-banner-new-title"]')).toBeNull();
     });
 
-    it('should not show image preview when pendingImageUrl is undefined', () => {
+    it('should not show image preview when the request brings no new file', () => {
         spectator = createComponent({
             props: {
-                pending: { ...mockPending, pendingImageUrl: undefined },
-                currentUserName: 'Editor',
+                pending: { ...mockPending, imageUrl: undefined },
+                currentUserId: 1,
                 canModerate: false,
             },
         });
@@ -227,7 +247,7 @@ describe('PendingBannerComponent', () => {
         spectator = createComponent({
             props: {
                 pending: mockPending,
-                currentUserName: 'Editor',
+                currentUserId: 1,
                 canModerate: false,
                 isBusy: true,
             },
@@ -242,8 +262,8 @@ describe('PendingBannerComponent', () => {
     it('should emit approve action on approve button click', () => {
         spectator = createComponent({
             props: {
-                pending: { ...mockPending, user: 'Another User' },
-                currentUserName: 'Editor',
+                pending: foreignPending,
+                currentUserId: 1,
                 canModerate: true,
             },
         });
@@ -259,8 +279,8 @@ describe('PendingBannerComponent', () => {
     it('should emit reject action on reject button click', () => {
         spectator = createComponent({
             props: {
-                pending: { ...mockPending, user: 'Another User' },
-                currentUserName: 'Editor',
+                pending: foreignPending,
+                currentUserId: 1,
                 canModerate: true,
             },
         });

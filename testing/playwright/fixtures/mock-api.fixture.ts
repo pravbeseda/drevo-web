@@ -3,7 +3,6 @@ import {
     apiSuccess,
     createCalendarYearDto,
     createInworkItemDto,
-    createPicturePendingDto,
     createPicturesListResponse,
     createUserProfileDto,
     mockPictureData,
@@ -44,10 +43,13 @@ import {
     NewsListSource,
     NewsMetaResponseDto,
     NewsTopicDto,
+    PictureChangeSentV1Dto,
     PictureDto,
-    PicturePendingDto,
-    PicturePendingListResponseDto,
+    PictureRequestDto,
+    PictureRequestListResponseDto,
     PicturesListResponseDto,
+    PictureUsageDto,
+    PictureV1Dto,
     ReviewDto,
     ReviewSummaryDto,
     SaveArticleVersionResponseDto,
@@ -167,123 +169,114 @@ export async function mockLogoutError(page: Page, status = 500): Promise<void> {
 // Pictures
 // ---------------------------------------------------------------------------
 
-/** Regex matching GET /api/pictures (with or without query params), but NOT /api/pictures/:id */
-const PICTURES_LIST_RE = /\/api\/pictures(\?.*)?$/;
+/** Matches GET /api/v2/pictures (with or without query params), but NOT /api/v2/pictures/:id */
+const PICTURES_LIST_RE = /\/api\/v2\/pictures(\?.*)?$/;
 
-/** Mock GET /api/pictures — paginated list */
+/** Mock GET /api/v2/pictures — paginated list; the pictures the editor asks for by `ids` come from here too */
 export async function mockPicturesApi(
     page: Page,
     response: PicturesListResponseDto = createPicturesListResponse(mockPictureData.fullPage),
 ): Promise<void> {
-    await page.route(PICTURES_LIST_RE, route => route.fulfill({ json: apiSuccess(response) }));
+    await page.route(PICTURES_LIST_RE, route => route.fulfill({ json: response }));
 }
 
-/** Mock GET /api/pictures — empty list */
+/** Mock GET /api/v2/pictures — empty list */
 export async function mockPicturesEmpty(page: Page): Promise<void> {
-    const empty = createPicturesListResponse([]);
-    await mockPicturesApi(page, empty);
+    await mockPicturesApi(page, createPicturesListResponse([]));
 }
 
-/** Mock GET /api/pictures — server error */
+/** Mock GET /api/v2/pictures — server error */
 export async function mockPicturesError(page: Page, status = 500): Promise<void> {
-    await page.route(PICTURES_LIST_RE, route => route.fulfill({ status, json: apiError('Internal server error') }));
+    await page.route(PICTURES_LIST_RE, route => fulfillProblem(route, status, 'Internal Server Error'));
 }
 
-/** Mock GET /api/pictures with search — returns filtered subset or custom response */
-export async function mockPicturesSearch(page: Page, response: PicturesListResponseDto): Promise<void> {
-    await page.unroute(PICTURES_LIST_RE);
-    await page.route(PICTURES_LIST_RE, route => route.fulfill({ json: apiSuccess(response) }));
+/** Matches GET /api/v2/pictures/:id for one id */
+function pictureRe(id: number): RegExp {
+    return new RegExp(`/api/v2/pictures/${id}$`);
 }
 
-/** Mock GET /api/pictures/:id — single picture detail */
-export async function mockPictureDetail(
-    page: Page,
-    id: number,
-    picture: PictureDto = mockPictureData.single,
-): Promise<void> {
-    await page.route(`**/api/pictures/${id}`, route => {
-        const method = route.request().method();
-        if (method !== 'GET') return route.fallback();
-        return route.fulfill({ json: apiSuccess(picture) });
-    });
+/** Mock GET /api/v2/pictures/:id — single picture detail */
+export async function mockPictureDetail(page: Page, id: number, picture: PictureDto): Promise<void> {
+    await page.route(pictureRe(id), route => route.fulfill({ json: picture }));
 }
 
-/** Mock GET /api/pictures/:id — 404 */
+/** Mock GET /api/v2/pictures/:id — 404 */
 export async function mockPictureNotFound(page: Page, id: number): Promise<void> {
-    await page.route(`**/api/pictures/${id}`, route => {
-        const method = route.request().method();
-        if (method !== 'GET') return route.fallback();
-        return route.fulfill({ status: 404, json: apiError('Picture not found') });
-    });
+    await page.route(pictureRe(id), route => fulfillProblem(route, 404, 'Not Found'));
 }
 
-/** Mock GET /api/pictures/:id — server error */
+/** Mock GET /api/v2/pictures/:id — server error */
 export async function mockPictureDetailError(page: Page, id: number, status = 500): Promise<void> {
-    await page.route(`**/api/pictures/${id}`, route => {
-        const method = route.request().method();
-        if (method !== 'GET') return route.fallback();
-        return route.fulfill({ status, json: apiError('Internal server error') });
-    });
+    await page.route(pictureRe(id), route => fulfillProblem(route, status, 'Internal Server Error'));
 }
 
-/** Mock GET /api/pictures/:id/articles */
-export async function mockPictureArticles(
-    page: Page,
-    pictureId: number,
-    articles = mockPictureData.articles,
-): Promise<void> {
-    await page.route(`**/api/pictures/${pictureId}/articles`, route =>
-        route.fulfill({ json: apiSuccess({ items: articles }) }),
-    );
+/** Matches GET /api/v2/pictures/:id/usage for one id */
+function pictureUsageRe(id: number): RegExp {
+    return new RegExp(`/api/v2/pictures/${id}/usage$`);
 }
 
-/** Mock GET /api/pictures/:id/pending */
+/** Mock GET /api/v2/pictures/:id/usage — the articles and the news that show the picture */
+export async function mockPictureUsage(page: Page, pictureId: number, usage: PictureUsageDto): Promise<void> {
+    await page.route(pictureUsageRe(pictureId), route => route.fulfill({ json: usage }));
+}
+
+/** Mock GET /api/v2/pictures/:id/usage — server error */
+export async function mockPictureUsageError(page: Page, pictureId: number): Promise<void> {
+    await page.route(pictureUsageRe(pictureId), route => fulfillProblem(route, 500, 'Internal Server Error'));
+}
+
+/** Matches GET /api/v2/picture-requests, about every picture and about one alike */
+const PICTURE_REQUESTS_RE = /\/api\/v2\/picture-requests(\?.*)?$/;
+
+function createPictureRequestsResponse(items: readonly PictureRequestDto[]): PictureRequestListResponseDto {
+    return { items, total: items.length, page: 1, pageSize: 100, totalPages: 1 };
+}
+
+/** The picture a request for picture requests names; undefined when it asks about every one. */
+function askedPictureId(route: Route): number | undefined {
+    const id = new URL(route.request().url()).searchParams.get('pictureId');
+    return id === null ? undefined : Number(id);
+}
+
+/** Mock GET /api/v2/picture-requests?pictureId= — what waits for a moderator about one picture */
 export async function mockPicturePending(
     page: Page,
     pictureId: number,
-    pending: readonly PicturePendingDto[] = [],
+    pending: readonly PictureRequestDto[] = [],
 ): Promise<void> {
-    await page.route(`**/api/pictures/${pictureId}/pending`, route => {
-        const method = route.request().method();
-        if (method !== 'GET') return route.fallback();
-        return route.fulfill({ json: apiSuccess({ items: pending }) });
-    });
+    await page.route(PICTURE_REQUESTS_RE, route =>
+        askedPictureId(route) === pictureId
+            ? route.fulfill({ json: createPictureRequestsResponse(pending) })
+            : route.fallback(),
+    );
 }
 
-const PICTURES_PENDING_LIST_RE = /\/api\/pictures\/pending(\?.*)?$/;
-
-/** Mock GET /api/pictures/pending — global pending list */
-export async function mockPicturesPendingList(page: Page, items: readonly PicturePendingDto[] = []): Promise<void> {
-    const response: PicturePendingListResponseDto = {
-        items,
-        total: items.length,
-        page: 1,
-        pageSize: 200,
-        totalPages: items.length > 0 ? 1 : 0,
-    };
-    await page.route(PICTURES_PENDING_LIST_RE, route => {
-        const method = route.request().method();
-        if (method !== 'GET') return route.fallback();
-        return route.fulfill({ json: apiSuccess(response) });
-    });
+/** Mock GET /api/v2/picture-requests — what waits for a moderator about every picture */
+export async function mockPicturesPendingList(page: Page, items: readonly PictureRequestDto[] = []): Promise<void> {
+    await page.route(PICTURE_REQUESTS_RE, route =>
+        askedPictureId(route) === undefined
+            ? route.fulfill({ json: createPictureRequestsResponse(items) })
+            : route.fallback(),
+    );
 }
 
-/** Mock GET /api/pictures/pending — empty list */
+/** Mock GET /api/v2/picture-requests — empty list */
 export async function mockPicturesPendingEmpty(page: Page): Promise<void> {
     await mockPicturesPendingList(page, []);
 }
 
-/** Mock GET /api/pictures/pending — server error */
+/** Mock GET /api/v2/picture-requests — server error */
 export async function mockPicturesPendingError(page: Page, status = 500): Promise<void> {
-    await page.route(PICTURES_PENDING_LIST_RE, route => {
-        const method = route.request().method();
-        if (method !== 'GET') return route.fallback();
-        return route.fulfill({ status, json: apiError('Internal server error') });
-    });
+    await page.route(PICTURE_REQUESTS_RE, route =>
+        askedPictureId(route) === undefined ? fulfillProblem(route, status, 'Internal Server Error') : route.fallback(),
+    );
 }
 
+/** What a v1 write answers when the change went to a moderator. */
+const CHANGE_SENT_V1: PictureChangeSentV1Dto = { pending: true };
+
 /** Mock PATCH /api/pictures/:id — direct edit (moderator response) */
-export async function mockPictureUpdate(page: Page, id: number, updatedPicture: PictureDto): Promise<void> {
+export async function mockPictureUpdate(page: Page, id: number, updatedPicture: PictureV1Dto): Promise<void> {
     await page.route(`**/api/pictures/${id}`, route => {
         const method = route.request().method();
         if (method !== 'PATCH') return route.fallback();
@@ -296,13 +289,12 @@ export async function mockPictureUpdatePending(page: Page, id: number): Promise<
     await page.route(`**/api/pictures/${id}`, route => {
         const method = route.request().method();
         if (method !== 'PATCH') return route.fallback();
-        const pending = createPicturePendingDto({ pp_pic_id: id, pp_title: 'New title', pic_title: 'Old title' });
-        return route.fulfill({ json: apiSuccess(pending) });
+        return route.fulfill({ json: apiSuccess(CHANGE_SENT_V1) });
     });
 }
 
 /** Mock POST /api/pictures/:id/file — file replacement (moderator, direct edit) */
-export async function mockPictureReplaceFile(page: Page, id: number, updatedPicture: PictureDto): Promise<void> {
+export async function mockPictureReplaceFile(page: Page, id: number, updatedPicture: PictureV1Dto): Promise<void> {
     await page.route(`**/api/pictures/${id}/file`, route => {
         const method = route.request().method();
         if (method !== 'POST') return route.fallback();
@@ -315,13 +307,7 @@ export async function mockPictureReplaceFilePending(page: Page, id: number): Pro
     await page.route(`**/api/pictures/${id}/file`, route => {
         const method = route.request().method();
         if (method !== 'POST') return route.fallback();
-        const pending = createPicturePendingDto({
-            pp_pic_id: id,
-            pp_type: 'edit_both',
-            pp_title: 'Updated title',
-            pic_title: 'Old title',
-        });
-        return route.fulfill({ json: apiSuccess(pending) });
+        return route.fulfill({ json: apiSuccess(CHANGE_SENT_V1) });
     });
 }
 
@@ -335,7 +321,7 @@ export async function mockPictureReplaceFileError(page: Page, id: number, status
 }
 
 /** Mock DELETE /api/pictures/:id — successful deletion (moderator) */
-export async function mockPictureDelete(page: Page, id: number, picture: PictureDto): Promise<void> {
+export async function mockPictureDelete(page: Page, id: number, picture: PictureV1Dto): Promise<void> {
     await page.route(`**/api/pictures/${id}`, route => {
         const method = route.request().method();
         if (method !== 'DELETE') return route.fallback();
@@ -348,19 +334,18 @@ export async function mockPictureDeletePending(page: Page, id: number): Promise<
     await page.route(`**/api/pictures/${id}`, route => {
         const method = route.request().method();
         if (method !== 'DELETE') return route.fallback();
-        const pending = createPicturePendingDto({ pp_pic_id: id, pp_type: 'delete', pp_title: null });
-        return route.fulfill({ json: apiSuccess(pending) });
+        return route.fulfill({ json: apiSuccess(CHANGE_SENT_V1) });
     });
 }
 
-/** Mock DELETE /api/pictures/:id — 409 conflict (picture used in articles) */
+/** Mock DELETE /api/pictures/:id — 409 conflict (an article or a news item shows the picture) */
 export async function mockPictureDeleteConflict(page: Page, id: number): Promise<void> {
     await page.route(`**/api/pictures/${id}`, route => {
         const method = route.request().method();
         if (method !== 'DELETE') return route.fallback();
         return route.fulfill({
             status: 409,
-            json: apiError('Иллюстрация используется в статьях'),
+            json: apiError('Иллюстрация используется в статьях или новостях'),
         });
     });
 }

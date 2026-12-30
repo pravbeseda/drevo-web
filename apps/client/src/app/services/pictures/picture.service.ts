@@ -1,29 +1,32 @@
 import { CountsInvalidationService } from '../counts/counts-invalidation.service';
 import { PictureApiService } from './picture-api.service';
-import { DEFAULT_PICTURES_PAGE_SIZE } from './picture.constants';
+import { DEFAULT_PICTURES_PAGE_SIZE, MAX_PICTURE_ID } from './picture.constants';
 import { HttpContext } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import {
     Picture,
-    PictureArticle,
-    PictureArticleDto,
     PictureBatchResponse,
+    PictureChangeSentV1Dto,
     PictureDto,
     PictureEdit,
     PictureListParams,
     PictureListResponse,
     PicturePending,
-    PicturePendingDto,
     PicturePendingListResponse,
+    PictureRequestDto,
     PicturesListResponseDto,
+    PictureUsage,
+    PictureV1Dto,
     parseDate,
 } from '@drevo-web/shared';
-import { Observable } from 'rxjs';
+import { Observable, of } from 'rxjs';
 import { map, tap } from 'rxjs/operators';
 
+const MS_PER_SECOND = 1000;
+
 export interface PictureEditResult {
+    /** Absent when the change went to a moderator. */
     readonly picture: Picture | undefined;
-    readonly pending: PicturePending | undefined;
 }
 
 /**
@@ -56,20 +59,29 @@ export class PictureService {
     }
 
     /**
-     * Get multiple pictures by IDs in a single request
+     * Get multiple pictures by IDs in a single request.
+     * The ids come from a text somebody is typing, so some name no picture that could be.
      */
     getPicturesBatch(ids: readonly number[]): Observable<PictureBatchResponse> {
-        return this.pictureApiService.getPicturesBatch(ids).pipe(
-            map(response => ({
-                items: response.items.map(dto => this.mapPicture(dto)),
-                notFoundIds: response.notFound,
-            })),
+        const possibleIds = ids.filter(id => id >= 1 && id <= MAX_PICTURE_ID);
+        if (possibleIds.length === 0) {
+            return of({ items: [], notFoundIds: ids });
+        }
+
+        return this.pictureApiService.getPicturesBatch(possibleIds).pipe(
+            map(dtos => {
+                const foundIds = new Set(dtos.map(dto => dto.id));
+                return {
+                    items: dtos.map(dto => this.mapPicture(dto)),
+                    notFoundIds: ids.filter(id => !foundIds.has(id)),
+                };
+            }),
         );
     }
 
     /**
      * Update picture title and source.
-     * Returns picture for moderators, pending for regular users.
+     * A moderator's change is made at once; anyone else's goes to a moderator.
      */
     updatePicture(id: number, edit: PictureEdit): Observable<PictureEditResult> {
         return this.pictureApiService.updatePicture(id, edit).pipe(map(dto => this.mapEditResponse(dto)));
@@ -77,7 +89,7 @@ export class PictureService {
 
     /**
      * Replace picture file, title and source.
-     * Returns picture for moderators, pending for regular users.
+     * A moderator's change is made at once; anyone else's goes to a moderator.
      */
     replaceFile(id: number, file: File, edit: PictureEdit): Observable<PictureEditResult> {
         return this.pictureApiService.replaceFile(id, file, edit).pipe(map(dto => this.mapEditResponse(dto)));
@@ -85,7 +97,7 @@ export class PictureService {
 
     /**
      * Delete picture.
-     * Returns picture for moderators, pending for regular users.
+     * A moderator's change is made at once; anyone else's goes to a moderator.
      */
     deletePicture(id: number, reason?: string): Observable<PictureEditResult> {
         return this.pictureApiService.deletePicture(id, reason).pipe(map(dto => this.mapEditResponse(dto)));
@@ -129,23 +141,14 @@ export class PictureService {
     }
 
     /**
-     * Get articles that use a specific picture
+     * Get the articles and the news that show a picture
      */
-    getPictureArticles(pictureId: number): Observable<readonly PictureArticle[]> {
-        return this.pictureApiService
-            .getPictureArticles(pictureId)
-            .pipe(map(dtos => dtos.map(dto => this.mapPictureArticle(dto))));
+    getPictureUsage(pictureId: number): Observable<PictureUsage> {
+        return this.pictureApiService.getPictureUsage(pictureId);
     }
 
-    private mapEditResponse(dto: PictureDto | PicturePendingDto): PictureEditResult {
-        if (this.isPendingDto(dto)) {
-            return { picture: undefined, pending: this.mapPicturePending(dto) };
-        }
-        return { picture: this.mapPicture(dto), pending: undefined };
-    }
-
-    private isPendingDto(dto: PictureDto | PicturePendingDto): dto is PicturePendingDto {
-        return 'pending' in dto;
+    private mapEditResponse(dto: PictureV1Dto | PictureChangeSentV1Dto): PictureEditResult {
+        return { picture: 'pending' in dto ? undefined : this.mapPictureV1(dto) };
     }
 
     private mapListResponse(response: PicturesListResponseDto): PictureListResponse {
@@ -160,57 +163,47 @@ export class PictureService {
 
     private mapPicture(dto: PictureDto): Picture {
         return {
-            id: dto.pic_id,
-            folder: dto.pic_folder,
-            title: dto.pic_title,
-            source: dto.pic_source ?? undefined,
-            highlightedTitle: dto.highlightedTitle,
-            user: dto.pic_user,
-            date: parseDate(dto.pic_date),
-            width: dto.pic_width ?? undefined,
-            height: dto.pic_height ?? undefined,
-            ...this.fileUrls(dto.pic_id, dto.pic_folder, dto.pic_date),
+            id: dto.id,
+            title: dto.title,
+            source: dto.source ?? undefined,
+            highlightedTitle: dto.highlightedTitle ?? undefined,
+            user: dto.uploader.name ?? '',
+            date: parseDate(dto.uploadedAt),
+            width: dto.width,
+            height: dto.height,
+            imageUrl: dto.imageUrl,
+            thumbnailUrl: dto.thumbnailUrl,
         };
     }
 
-    /** `/images` is served immutable, so a URL must change whenever the picture's file does. */
-    private fileUrls(id: number, folder: string, date: string): Pick<Picture, 'imageUrl' | 'thumbnailUrl'> {
-        const file = `${folder}/${String(id).padStart(6, '0')}.jpg?v=${parseDate(date).getTime()}`;
+    /** The addresses are the ones /api/v2 gives the same file, so that the browser does not load it twice. */
+    private mapPictureV1(dto: PictureV1Dto): Picture {
+        const date = parseDate(dto.pic_date);
+        const file = `${dto.pic_folder}/${String(dto.pic_id).padStart(6, '0')}.jpg?v=${date.getTime() / MS_PER_SECOND}`;
         return {
+            id: dto.pic_id,
+            title: dto.pic_title,
+            source: dto.pic_source ?? undefined,
+            user: dto.pic_user ?? '',
+            date,
+            width: dto.pic_width,
+            height: dto.pic_height,
             imageUrl: `/images/${file}`,
             thumbnailUrl: `/images/thumbs/${file}`,
         };
     }
 
-    private mapPictureArticle(dto: PictureArticleDto): PictureArticle {
+    private mapPicturePending(dto: PictureRequestDto): PicturePending {
         return {
             id: dto.id,
-            title: dto.title,
-        };
-    }
-
-    private mapPicturePending(dto: PicturePendingDto): PicturePending {
-        const hasPendingFile = dto.pp_type === 'edit_file' || dto.pp_type === 'edit_both';
-        const current =
-            dto.pic_folder && dto.pic_date ? this.fileUrls(dto.pp_pic_id, dto.pic_folder, dto.pic_date) : undefined;
-        return {
-            id: dto.pp_id,
-            pictureId: dto.pp_pic_id,
-            pendingType: dto.pp_type,
-            title: dto.pp_title ?? undefined,
-            source: dto.pp_source ?? undefined,
-            reason: dto.pp_reason ?? undefined,
-            width: dto.pp_width ?? undefined,
-            height: dto.pp_height ?? undefined,
-            user: dto.pp_user,
-            date: parseDate(dto.pp_date),
-            currentTitle: dto.pic_title,
-            currentSource: dto.pic_source ?? undefined,
-            currentThumbnailUrl: current?.thumbnailUrl,
-            currentWidth: dto.pic_width ?? undefined,
-            currentHeight: dto.pic_height ?? undefined,
-            pendingImageUrl: hasPendingFile ? `/images/pending/${dto.pp_pic_id}_pp${dto.pp_id}.jpg` : undefined,
-            isPictureDeleted: dto.pic_deleted,
+            type: dto.type,
+            picture: this.mapPicture(dto.picture),
+            title: dto.title ?? undefined,
+            source: dto.source ?? undefined,
+            reason: dto.reason ?? undefined,
+            imageUrl: dto.imageUrl ?? undefined,
+            requester: { id: dto.requester.id, name: dto.requester.name ?? '' },
+            date: parseDate(dto.requestedAt),
         };
     }
 }

@@ -54,7 +54,7 @@
             @for (pending of pendingChanges(); track pending.id) {
                 <app-pending-banner
                     [pending]="pending"
-                    [currentUserName]="currentUserName()"
+                    [currentUserId]="currentUserId()"
                     [canModerate]="canModerate()"
                     [isBusy]="pendingActionInProgress() === pending.id"
                     (action)="runPendingAction($event.pending, $event.action)"
@@ -92,58 +92,61 @@
                 <div class="detail__label">Последнее обновление</div>
                 <div class="detail__value">{{ pic.date | formatDate }}</div>
             </div>
-            @if (pic.width && pic.height) {
-                <div class="detail__section">
-                    <div class="detail__label">Размер</div>
-                    <div
-                        class="detail__value"
-                        data-testid="detail-dimensions"
-                    >
-                        {{ pic.width }} × {{ pic.height }} px
-                    </div>
-                </div>
-            }
             <div class="detail__section">
-                <div class="detail__label">Используется в статьях</div>
-                @if (articlesLoading()) {
-                    <ui-spinner
-                        [diameter]="24"
-                        [strokeWidth]="3"
-                        data-testid="detail-articles-loading"
-                    />
-                } @else if (articles(); as articleList) {
-                    @if (articleList.length > 0) {
-                        <div
-                            class="detail__articles"
-                            data-testid="detail-articles"
-                        >
-                            @for (article of articleList; track article.id) {
-                                <a
-                                    class="detail__article-link"
-                                    [routerLink]="['/articles', article.id]"
-                                    data-testid="detail-article-link"
-                                >
-                                    {{ article.title }}
-                                </a>
-                            }
-                        </div>
+                <div class="detail__label">Размер</div>
+                <div
+                    class="detail__value"
+                    data-testid="detail-dimensions"
+                >
+                    {{ pic.width }} × {{ pic.height }} px
+                </div>
+            </div>
+            @for (section of usageSections(); track section.testId) {
+                <div
+                    class="detail__section"
+                    [attr.data-testid]="section.testId + '-section'"
+                >
+                    <div class="detail__label">{{ section.label }}</div>
+                    @if (isUsageLoading()) {
+                        <ui-spinner
+                            [diameter]="24"
+                            [strokeWidth]="3"
+                            [attr.data-testid]="section.testId + '-loading'"
+                        />
+                    } @else if (section.pages; as pages) {
+                        @if (pages.length > 0) {
+                            <div
+                                class="detail__pages"
+                                [attr.data-testid]="section.testId"
+                            >
+                                @for (page of pages; track page.id) {
+                                    <a
+                                        class="detail__page-link"
+                                        [routerLink]="[section.path, page.id]"
+                                        [attr.data-testid]="section.linkTestId"
+                                    >
+                                        {{ page.title }}
+                                    </a>
+                                }
+                            </div>
+                        } @else {
+                            <div
+                                class="detail__value detail__value--muted"
+                                [attr.data-testid]="section.testId + '-empty'"
+                            >
+                                Нет
+                            </div>
+                        }
                     } @else {
                         <div
                             class="detail__value detail__value--muted"
-                            data-testid="detail-articles-empty"
+                            [attr.data-testid]="section.testId + '-error'"
                         >
-                            Нет
+                            Не удалось загрузить
                         </div>
                     }
-                } @else {
-                    <div
-                        class="detail__value detail__value--muted"
-                        data-testid="detail-articles-error"
-                    >
-                        Не удалось загрузить
-                    </div>
-                }
-            </div>
+                </div>
+            }
         </div>
     </div>
 } @else if (isLoadError()) {

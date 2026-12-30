@@ -11,7 +11,6 @@ describe('PictureLightboxComponent', () => {
 
     const mockPicture: Picture = {
         id: 123,
-        folder: '004',
         title: 'Храм Христа Спасителя',
         source: undefined,
         user: 'Иван',

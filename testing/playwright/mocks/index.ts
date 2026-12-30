@@ -11,8 +11,9 @@ export {
     createPictureDto,
     createPictureDtoList,
     createPicturesListResponse,
-    createOrphanPicturePendingDto,
-    createPicturePendingDto,
+    createPictureRequestDto,
+    createPictureShowingPageDto,
+    createPictureV1Dto,
     mockPictureData,
 } from './pictures';
 export { createCalendarYearDto } from './calendar';

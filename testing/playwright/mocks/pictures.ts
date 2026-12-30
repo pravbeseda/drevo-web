@@ -1,16 +1,30 @@
-import { PictureDto, PictureArticleDto, PicturePendingDto, PicturesListResponseDto } from '@drevo-web/shared';
+import {
+    PictureDto,
+    PictureMemberDto,
+    PictureRequestDto,
+    PictureShowingPageDto,
+    PicturesListResponseDto,
+    PictureUsageDto,
+    PictureV1Dto,
+} from '@drevo-web/shared';
+
+/** Nobody of `mockUsers`, so a picture or a request is the reader's own only where a test says so. */
+const mockPictureMember: PictureMemberDto = { id: 501, name: 'Пётр Петров' };
 
 /** Create a single PictureDto with overrides */
 export function createPictureDto(overrides: Partial<PictureDto> = {}, index = 1): PictureDto {
+    const id = overrides.id ?? index;
     return {
-        pic_id: index,
-        pic_folder: `folder${index}`,
-        pic_title: `Иллюстрация ${index}`,
-        pic_source: `Источник ${index}`,
-        pic_user: 'testuser',
-        pic_date: '2025-01-15 12:00:00',
-        pic_width: 800,
-        pic_height: 600,
+        id,
+        title: `Иллюстрация ${index}`,
+        highlightedTitle: null,
+        source: `Источник ${index}`,
+        imageUrl: `/images/folder${index}/${id}.jpg?v=1`,
+        thumbnailUrl: `/images/thumbs/folder${index}/${id}.jpg?v=1`,
+        width: 800,
+        height: 600,
+        uploader: mockPictureMember,
+        uploadedAt: '2025-01-15T12:00:00+00:00',
         ...overrides,
     };
 }
@@ -32,12 +46,16 @@ export function createPicturesListResponse(
         total,
         page: overrides.page ?? 1,
         pageSize,
-        totalPages: overrides.totalPages ?? Math.ceil(total / pageSize),
+        // The API counts at least one page, an empty list included.
+        totalPages: overrides.totalPages ?? Math.max(1, Math.ceil(total / pageSize)),
     };
 }
 
-/** Create a PictureArticleDto */
-export function createPictureArticleDto(overrides: Partial<PictureArticleDto> = {}, index = 1): PictureArticleDto {
+/** Create a page that shows a picture: an article or a news item */
+export function createPictureShowingPageDto(
+    overrides: Partial<PictureShowingPageDto> = {},
+    index = 1,
+): PictureShowingPageDto {
     return {
         id: index,
         title: `Статья ${index}`,
@@ -45,65 +63,53 @@ export function createPictureArticleDto(overrides: Partial<PictureArticleDto> = 
     };
 }
 
-/** Create a PicturePendingDto with overrides */
-export function createPicturePendingDto(overrides: Partial<PicturePendingDto> = {}, index = 1): PicturePendingDto {
+/** Create a PictureRequestDto with overrides; the picture it is about is `picture` */
+export function createPictureRequestDto(overrides: Partial<PictureRequestDto> = {}, index = 1): PictureRequestDto {
     return {
-        pp_id: index,
-        pp_pic_id: overrides.pp_pic_id ?? 1,
-        pp_type: 'edit_title',
-        pp_title: `Новый заголовок ${index}`,
-        pp_source: null,
-        pp_reason: null,
-        pp_width: null,
-        pp_height: null,
-        pp_user: 'testuser',
-        pp_date: '2025-01-15 12:00:00',
-        pending: true,
-        pic_deleted: false,
-        pic_title: `Иллюстрация ${index}`,
-        pic_source: `Источник ${index}`,
-        pic_folder: `folder${index}`,
-        pic_date: '2025-01-15 12:00:00',
+        id: index,
+        type: 'edit',
+        picture: createPictureDto({}, index),
+        title: `Новый заголовок ${index}`,
+        source: null,
+        imageUrl: null,
+        reason: null,
+        requester: mockPictureMember,
+        requestedAt: '2025-01-15T12:00:00+00:00',
+        ...overrides,
+    };
+}
+
+/** Create a picture as the v1 writes answer it (#673) */
+export function createPictureV1Dto(overrides: Partial<PictureV1Dto> = {}): PictureV1Dto {
+    return {
+        pic_id: 1,
+        pic_folder: 'folder1',
+        pic_title: 'Иллюстрация 1',
+        pic_source: 'Источник 1',
+        pic_user: mockPictureMember.name,
+        pic_date: '2025-01-15T12:00:00+00:00',
         pic_width: 800,
         pic_height: 600,
         ...overrides,
     };
 }
 
-/** Create a PicturePendingDto whose picture has already been deleted */
-export function createOrphanPicturePendingDto(
-    overrides: Partial<PicturePendingDto> = {},
-    index = 1,
-): PicturePendingDto {
-    return createPicturePendingDto(
-        {
-            pic_deleted: true,
-            pic_title: undefined,
-            pic_source: undefined,
-            pic_folder: undefined,
-            pic_date: undefined,
-            pic_width: undefined,
-            pic_height: undefined,
-            ...overrides,
-        },
-        index,
-    );
-}
+const noUsage: PictureUsageDto = { articles: [], news: [] };
 
 /** Pre-built mock data sets for common scenarios */
 export const mockPictureData = {
-    /** Single picture for detail view */
-    single: createPictureDto({ pic_id: 42, pic_title: 'Тестовая иллюстрация', pic_user: 'testuser' }),
-
-    /** List of 5 pictures for gallery */
-    smallList: createPictureDtoList(5),
-
     /** List of 25 pictures (full page) */
     fullPage: createPictureDtoList(25),
 
-    /** Articles linked to a picture */
-    articles: [
-        createPictureArticleDto({ id: 10, title: 'Первая статья' }),
-        createPictureArticleDto({ id: 20, title: 'Вторая статья' }),
-    ] as PictureArticleDto[],
+    /** The pages that show a picture */
+    usage: {
+        ...noUsage,
+        articles: [
+            createPictureShowingPageDto({ id: 10, title: 'Первая статья' }),
+            createPictureShowingPageDto({ id: 20, title: 'Вторая статья' }),
+        ],
+    } satisfies PictureUsageDto,
+
+    /** No page shows the picture, so it may be deleted */
+    noUsage,
 };

@@ -1,4 +1,12 @@
-import { test, expect, bypassSsr, mockArticleShow, mockPictureDetail, mockPictureImages } from '../../fixtures';
+import {
+    test,
+    expect,
+    bypassSsr,
+    mockArticleCounts,
+    mockArticleShow,
+    mockPictureDetail,
+    mockPictureImages,
+} from '../../fixtures';
 import { createArticleVersionDto, createPictureContentHtml, createPictureDto } from '../../mocks';
 import { ArticlePage } from '../../pages/article.page';
 import { LightboxPage } from '../../pages/lightbox.page';
@@ -6,11 +14,7 @@ import { LightboxPage } from '../../pages/lightbox.page';
 const ARTICLE_ID = 42;
 const PICTURE_ID = 5319;
 
-const PICTURE = createPictureDto({
-    pic_id: PICTURE_ID,
-    pic_title: 'Тестовая иллюстрация',
-    pic_user: 'testuser',
-});
+const PICTURE = createPictureDto({ id: PICTURE_ID, title: 'Тестовая иллюстрация' });
 
 const ARTICLE = createArticleVersionDto({
     articleId: ARTICLE_ID,
@@ -29,6 +33,7 @@ test.describe('Article pictures', () => {
         // `.pic` markup) wins over real data transferred from SSR.
         await bypassSsr(page, `**/articles/${ARTICLE_ID}`);
         await mockArticleShow(page, ARTICLE_ID, ARTICLE);
+        await mockArticleCounts(page, ARTICLE_ID, { news: 0, forum: 0 });
 
         article = new ArticlePage(page);
         lightbox = new LightboxPage(page);

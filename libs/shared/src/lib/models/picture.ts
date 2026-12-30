@@ -1,18 +1,15 @@
-import { PicturePendingType } from './dto/picture.dto';
-
-export type { PicturePendingType };
+import { PictureRequestType } from './dto/picture.dto';
 
 export interface Picture {
     readonly id: number;
-    readonly folder: string;
     readonly title: string;
     /** Absent until somebody edits a picture older than the field. */
     readonly source: string | undefined;
     readonly highlightedTitle?: string;
     readonly user: string;
     readonly date: Date;
-    readonly width: number | undefined;
-    readonly height: number | undefined;
+    readonly width: number;
+    readonly height: number;
     readonly imageUrl: string;
     readonly thumbnailUrl: string;
 }
@@ -43,26 +40,25 @@ export interface PictureListParams {
     readonly pageSize?: number;
 }
 
+export interface PictureMember {
+    readonly id: number;
+    /** Empty for an account without a name. */
+    readonly name: string;
+}
+
+/** A change to a picture, or its deletion, that waits for a moderator. */
 export interface PicturePending {
     readonly id: number;
-    readonly pictureId: number;
-    readonly pendingType: PicturePendingType;
+    readonly type: PictureRequestType;
+    /** As it is now. */
+    readonly picture: Picture;
     readonly title: string | undefined;
     readonly source: string | undefined;
     readonly reason: string | undefined;
-    readonly width: number | undefined;
-    readonly height: number | undefined;
-    readonly user: string;
+    /** The new file; absent when it stays. */
+    readonly imageUrl: string | undefined;
+    readonly requester: PictureMember;
     readonly date: Date;
-    /** Absent when the picture has been deleted — see isPictureDeleted. */
-    readonly currentTitle: string | undefined;
-    readonly currentSource: string | undefined;
-    readonly currentThumbnailUrl: string | undefined;
-    readonly currentWidth: number | undefined;
-    readonly currentHeight: number | undefined;
-    readonly pendingImageUrl: string | undefined;
-    /** The picture was deleted while this pending change was queued. */
-    readonly isPictureDeleted: boolean;
 }
 
 export interface PicturePendingListResponse {
@@ -73,7 +69,13 @@ export interface PicturePendingListResponse {
     readonly totalPages: number;
 }
 
-export interface PictureArticle {
+export interface PictureShowingPage {
     readonly id: number;
     readonly title: string;
+}
+
+/** The pages that show a picture; one that any page shows cannot be deleted. */
+export interface PictureUsage {
+    readonly articles: readonly PictureShowingPage[];
+    readonly news: readonly PictureShowingPage[];
 }

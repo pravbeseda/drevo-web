@@ -27,7 +27,7 @@ import {
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LoggerService, NotificationService, WINDOW } from '@drevo-web/core';
-import { Picture, PictureArticle, PictureEdit, PicturePending } from '@drevo-web/shared';
+import { Picture, PictureEdit, PicturePending } from '@drevo-web/shared';
 import { ConfirmationService } from '@drevo-web/ui/confirmation';
 import { FormatDatePipe } from '@drevo-web/ui/format-date';
 import { ModalService } from '@drevo-web/ui/modal';
@@ -46,6 +46,11 @@ interface EditAction extends Pick<PictureEditDialogData, 'heading' | 'confirmLab
 
 function isNotFound(error: unknown): boolean {
     return error instanceof HttpErrorResponse && error.status === 404;
+}
+
+/** The refusal of a deletion: an article or a news item shows the picture. */
+function isInUse(error: unknown): boolean {
+    return error instanceof HttpErrorResponse && error.status === 409;
 }
 
 @Component({
@@ -117,14 +122,14 @@ export class PictureDetailComponent {
 
     readonly canEdit = computed(() => this.user()?.permissions.canEdit ?? false);
     readonly canModerate = computed(() => this.user()?.permissions.canModerate ?? false);
-    readonly currentUserName = computed(() => this.user()?.name ?? '');
+    readonly currentUserId = computed(() => this.user()?.id);
 
     private readonly _isSubmitting = signal(false);
     readonly isSubmitting = this._isSubmitting.asReadonly();
 
-    // Articles
     private readonly pictureId = computed(() => this.picture()?.id);
     private readonly _refreshPendingSubject = new Subject<void>();
+    private readonly _refreshUsageSubject = new Subject<void>();
     private readonly _pendingActionInProgress = signal<number | undefined>(undefined);
     readonly pendingActionInProgress = this._pendingActionInProgress.asReadonly();
 
@@ -144,35 +149,55 @@ export class PictureDetailComponent {
         { initialValue: [] as readonly PicturePending[] },
     );
 
-    private readonly articlesResult = toSignal(
-        toObservable(this.pictureId).pipe(
+    /** Absent when it could not be loaded. */
+    private readonly usageResult = toSignal(
+        merge(toObservable(this.pictureId), this._refreshUsageSubject.pipe(map(() => this.pictureId()))).pipe(
             switchMap(id =>
                 id
-                    ? this.pictureService.getPictureArticles(id).pipe(
-                          map(articles => ({ articles, loading: false as const })),
-                          startWith({
-                              articles: undefined as readonly PictureArticle[] | undefined,
-                              loading: true as const,
-                          }),
+                    ? this.pictureService.getPictureUsage(id).pipe(
+                          startWith('loading' as const),
                           catchError((error: unknown) => {
-                              this.logger.error('Failed to load articles', error);
-                              return of({
-                                  articles: undefined as readonly PictureArticle[] | undefined,
-                                  loading: false as const,
-                              });
+                              this.logger.error('Failed to load picture usage', error);
+                              return of(undefined);
                           }),
                       )
-                    : of({ articles: undefined as readonly PictureArticle[] | undefined, loading: false as const }),
+                    : of(undefined),
             ),
         ),
+        { initialValue: 'loading' as const },
     );
 
-    readonly articles = computed(() => this.articlesResult()?.articles);
-    readonly articlesLoading = computed(() => this.articlesResult()?.loading ?? false);
+    private readonly usage = computed(() => {
+        const result = this.usageResult();
+        return typeof result === 'object' ? result : undefined;
+    });
+    protected readonly isUsageLoading = computed(() => this.usageResult() === 'loading');
+
+    protected readonly usageSections = computed(() => {
+        const { articles, news } = this.usage() ?? {};
+        return [
+            {
+                label: 'Используется в статьях',
+                pages: articles,
+                path: '/articles',
+                testId: 'detail-articles',
+                linkTestId: 'detail-article-link',
+                isOptional: false,
+            },
+            {
+                label: 'Используется в новостях',
+                pages: news,
+                path: '/news',
+                testId: 'detail-news',
+                linkTestId: 'detail-news-link',
+                isOptional: true,
+            },
+        ].filter(({ pages, isOptional }) => !isOptional || (pages && pages.length > 0));
+    });
+
     readonly canDelete = computed(() => {
-        if (this._isSubmitting() || this.articlesLoading()) return false;
-        const articleList = this.articles();
-        return articleList?.length === 0;
+        const usage = this.usage();
+        return !this._isSubmitting() && usage?.articles.length === 0 && usage.news.length === 0;
     });
 
     /** A drag that selects a text to copy ends in a click too. */
@@ -341,20 +366,23 @@ export class PictureDetailComponent {
                         this.logger.info('Delete submitted', { id: pic.id });
                     }),
                     catchError((error: unknown) => {
-                        const isUsed = error instanceof HttpErrorResponse && error.status === 409;
                         this.logger.error('Failed to delete picture', error);
-                        this.notificationService.error(
-                            isUsed
-                                ? 'Иллюстрация используется в статьях и не может быть удалена'
-                                : 'Не удалось удалить иллюстрацию',
-                        );
-                        return isUsed || isNotFound(error) || reason === undefined
-                            ? EMPTY
-                            : this.requestDeletion(pic, reason);
+                        if (isInUse(error)) {
+                            this.explainInUse();
+                            return EMPTY;
+                        }
+                        this.notificationService.error('Не удалось удалить иллюстрацию');
+                        return isNotFound(error) || reason === undefined ? EMPTY : this.requestDeletion(pic, reason);
                     }),
                 ),
             ),
         );
+    }
+
+    /** The page that came to show the picture is not among the ones loaded, so they are loaded again. */
+    private explainInUse(): void {
+        this.notificationService.error('Иллюстрация используется в статьях или новостях и не может быть удалена');
+        this._refreshUsageSubject.next();
     }
 
     private applyDeletion({ picture }: PictureEditResult): void {
@@ -398,22 +426,17 @@ export class PictureDetailComponent {
     }
 
     openPendingImage(pending: PicturePending): void {
-        const picture = this.picture();
-        if (!picture || !pending.pendingImageUrl) return;
+        const { picture, imageUrl } = pending;
+        if (!imageUrl) return;
 
-        const lightboxPicture: Picture = {
+        this.lightboxService.openWithPicture({
             ...picture,
-            id: pending.pictureId,
-            title: pending.title ?? pending.currentTitle ?? picture.title,
-            user: pending.user,
+            title: pending.title ?? picture.title,
+            user: pending.requester.name,
             date: pending.date,
-            width: pending.width ?? pending.currentWidth,
-            height: pending.height ?? pending.currentHeight,
-            imageUrl: pending.pendingImageUrl,
-            thumbnailUrl: pending.pendingImageUrl,
-        };
-
-        this.lightboxService.openWithPicture(lightboxPicture);
+            imageUrl,
+            thumbnailUrl: imageUrl,
+        });
     }
 
     copyInsertCode(): void {
@@ -436,7 +459,7 @@ export class PictureDetailComponent {
         const hasMoreToModerate =
             pendingAction === 'reject' &&
             this.pendingChanges().some(
-                pending => pending.id !== resolved.id && pending.user !== this.currentUserName(),
+                pending => pending.id !== resolved.id && pending.requester.id !== this.currentUserId(),
             );
         if (pendingAction === 'cancel' || hasMoreToModerate) {
             this.reloadCurrentPage();
@@ -503,7 +526,7 @@ export class PictureDetailComponent {
             .subscribe({
                 next: () => {
                     this.notificationService.success(successMessage);
-                    this.logger.info(logMessage, { pendingId: pending.id, pictureId: pending.pictureId });
+                    this.logger.info(logMessage, { pendingId: pending.id, pictureId: pending.picture.id });
                     this.afterPendingResolved(pending, pendingAction);
                 },
                 error: (error: unknown) => {
@@ -525,8 +548,12 @@ export class PictureDetailComponent {
                         });
                         return;
                     }
-                    this.notificationService.error(errorMessage);
                     this.logger.error(logMessage, error);
+                    if (isInUse(error)) {
+                        this.explainInUse();
+                        return;
+                    }
+                    this.notificationService.error(errorMessage);
                 },
             });
     }
