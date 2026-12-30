@@ -292,6 +292,25 @@ describe('MessageCardComponent', () => {
             expect(() => menuItem('message-edit')).toThrow();
         });
 
+        it('offers a moderator to delete the message', () => {
+            const deletions: unknown[] = [];
+            spectator.setInput('canModerate', true);
+            spectator.output('delete').subscribe(() => deletions.push(true));
+
+            openMenu();
+            menuItem('message-delete').click();
+
+            expect(deletions).toHaveLength(1);
+        });
+
+        it('offers nobody else to delete it, even a message they may edit', () => {
+            render(createMessage({ id: 7, editable: true }));
+
+            openMenu();
+
+            expect(() => menuItem('message-delete')).toThrow();
+        });
+
         it('quotes the message from its menu', () => {
             const quotes: unknown[] = [];
             spectator.output('quote').subscribe(() => quotes.push(true));

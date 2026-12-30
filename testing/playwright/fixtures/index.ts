@@ -69,6 +69,7 @@ export {
     mockForumMessageNotFound,
     mockForumMessageServerError,
     mockForumCreateTopicApi,
+    mockForumDeleteMessageApi,
     mockForumEditMessageApi,
     mockForumMessageSourceApi,
     mockForumMarkReadApi,

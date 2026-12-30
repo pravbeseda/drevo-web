@@ -109,6 +109,16 @@ describe('ForumMessageEditService', () => {
         });
     });
 
+    it('discards a change and its draft without asking', () => {
+        spectator.service.start({ message: EDITED, text: 'Стало' });
+
+        spectator.service.discard(TOPIC_ID);
+
+        expect(confirmation.open).not.toHaveBeenCalled();
+        expect(drafts.saveChange).toHaveBeenCalledWith({ ...CHANGE, text: '' });
+        expect(spectator.service.message()).toBeUndefined();
+    });
+
     describe('the draft', () => {
         it('holds the change', () => {
             spectator.service.start({ message: EDITED, text: 'Было' });

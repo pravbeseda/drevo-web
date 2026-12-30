@@ -1,0 +1,86 @@
+import { ForumMessageRemovalService } from './forum-message-removal.service';
+import { CountsInvalidationService } from '../../../services/counts/counts-invalidation.service';
+import { ForumService } from '../../../services/forum/forum.service';
+import { LoggerService, NotificationService } from '@drevo-web/core';
+import { MockLogger, MockLoggerService, mockLoggerProvider } from '@drevo-web/core/testing';
+import { expectObjectLike } from '@drevo-web/shared/testing';
+import { ConfirmationService } from '@drevo-web/ui/confirmation';
+import { createServiceFactory, mockProvider, SpectatorService, SpyObject } from '@ngneat/spectator/jest';
+import { of, throwError } from 'rxjs';
+
+const MESSAGE_ID = 100;
+
+describe('ForumMessageRemovalService', () => {
+    let spectator: SpectatorService<ForumMessageRemovalService>;
+    let forumService: jest.Mocked<ForumService>;
+    let confirmation: jest.Mocked<ConfirmationService>;
+    let notification: SpyObject<NotificationService>;
+    let logger: MockLogger;
+
+    const createService = createServiceFactory({
+        service: ForumMessageRemovalService,
+        providers: [
+            mockLoggerProvider(),
+            mockProvider(ForumService),
+            mockProvider(ConfirmationService),
+            mockProvider(NotificationService),
+            mockProvider(CountsInvalidationService),
+        ],
+    });
+
+    beforeEach(() => {
+        spectator = createService();
+        forumService = spectator.inject(ForumService);
+        forumService.deleteMessage.mockReturnValue(of(undefined));
+        confirmation = spectator.inject(ConfirmationService);
+        confirmation.open.mockReturnValue(of('confirm'));
+        notification = spectator.inject(NotificationService);
+        logger = (spectator.inject(LoggerService) as unknown as MockLoggerService).mockLogger;
+    });
+
+    /** Whether the service said the message is gone. */
+    const remove = (opensTopic = false): boolean => {
+        let deleted = false;
+        spectator.service.delete(MESSAGE_ID, opensTopic).subscribe(() => (deleted = true));
+        return deleted;
+    };
+
+    it('deletes the message once the moderator has confirmed it', () => {
+        expect(remove()).toBe(true);
+
+        expect(confirmation.open).toHaveBeenCalledWith(expectObjectLike({ title: 'Удалить сообщение?' }));
+        expect(forumService.deleteMessage).toHaveBeenCalledWith(MESSAGE_ID);
+        expect(notification.success).toHaveBeenCalledWith('Сообщение удалено');
+    });
+
+    it('warns that the first message takes the whole topic with it', () => {
+        expect(remove(true)).toBe(true);
+
+        expect(confirmation.open).toHaveBeenCalledWith(expectObjectLike({ title: 'Удалить всю тему?' }));
+        expect(notification.success).toHaveBeenCalledWith('Тема удалена');
+    });
+
+    it.each(['cancel', undefined])('deletes nothing when the moderator answers %s', answer => {
+        confirmation.open.mockReturnValue(of(answer));
+
+        expect(remove()).toBe(false);
+
+        expect(forumService.deleteMessage).not.toHaveBeenCalled();
+    });
+
+    it('has the unread badge counted again', () => {
+        remove();
+
+        expect(spectator.inject(CountsInvalidationService).invalidate).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves a failure to the error toast and logs it', () => {
+        const failure = new Error('offline');
+        forumService.deleteMessage.mockReturnValue(throwError(() => failure));
+
+        expect(remove()).toBe(false);
+
+        expect(notification.success).not.toHaveBeenCalled();
+        expect(logger.error).toHaveBeenCalledWith('Failed to delete a message', failure);
+    });
+});

@@ -4,7 +4,10 @@ import { ForumService } from '../../../services/forum/forum.service';
 import { buildForumFeed } from '../../helpers/forum-feed';
 import { isMessageRead } from '../../helpers/forum-read';
 import { readForumAnchor } from '../../helpers/forum-route-params';
+import { mergePage } from '../../helpers/merge-page';
+import { ForumMessageRemovalService } from '../../services/forum-message-removal/forum-message-removal.service';
 import { ForumTopicResolveResult } from '../../services/forum-topic-page/forum-topic-page-data.service';
+import { TopicListPagesService } from '../../services/topic-list-pages/topic-list-pages.service';
 import { ErrorComponent } from '../error/error.component';
 import { ForumComposerComponent } from '../forum-composer/forum-composer.component';
 import { MessageCardComponent } from '../message-card/message-card.component';
@@ -40,20 +43,27 @@ type OpeningPosition = number | 'unread' | 'end' | 'top';
 /** Sub-pixel rounding of a scroll position the feed set itself. */
 const SCROLL_TOLERANCE_PX = 1;
 
+/** `topic/:id`, which the address of a topic adds to the address of its list. */
+const TOPIC_SEGMENTS = 2;
+
 @Component({
     selector: 'app-topic-page',
     imports: [ErrorComponent, ForumComposerComponent, MessageCardComponent, ScrollbarDirective, TopicFeedEdgeComponent],
     templateUrl: './topic-page.component.html',
     styleUrl: './topic-page.component.scss',
     changeDetection: ChangeDetectionStrategy.OnPush,
+    providers: [ForumMessageRemovalService],
 })
 export class TopicPageComponent {
     private readonly route = inject(ActivatedRoute);
     private readonly router = inject(Router);
     private readonly forumService = inject(ForumService);
     private readonly forumReadService = inject(ForumReadService);
+    private readonly removal = inject(ForumMessageRemovalService);
+    private readonly pages = inject(TopicListPagesService);
     private readonly document = inject(DOCUMENT);
     private readonly injector = inject(Injector);
+    private readonly destroyRef = inject(DestroyRef);
     private readonly logger = inject(LoggerService).withContext('ForumTopicPage');
     private readonly loadMoreSubject = new Subject<LoadDirection>();
 
@@ -68,9 +78,10 @@ export class TopicPageComponent {
         previous: signal<TopicFeedEdgeState>('idle'),
         next: signal<TopicFeedEdgeState>('idle'),
     };
-    private readonly ownId = toSignal(inject(AuthService).user$.pipe(map(user => user?.id)));
+    private readonly user = toSignal(inject(AuthService).user$);
     private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
     private readonly messagesElement = viewChild<ElementRef<HTMLElement>>('messages');
+    private readonly composer = viewChild(ForumComposerComponent);
     private readonly unreadDivider = viewChild<ElementRef<HTMLElement>>('unreadDivider');
     private releaseOpeningPosition: (() => void) | undefined;
 
@@ -85,7 +96,8 @@ export class TopicPageComponent {
     readonly topicPath = this._topicPath.asReadonly();
     readonly previousState = this._loadState.previous.asReadonly();
     readonly nextState = this._loadState.next.asReadonly();
-    readonly feed = computed(() => buildForumFeed(this._messages(), this.ownId()));
+    readonly feed = computed(() => buildForumFeed(this._messages(), this.user()?.id));
+    readonly canModerate = computed(() => this.user()?.permissions.canModerate ?? false);
 
     readonly topic = computed(() => {
         const result = this._resolveResult();
@@ -130,7 +142,7 @@ export class TopicPageComponent {
                 takeUntilDestroyed(),
             )
             .subscribe(({ direction, page }) => this.mergePage(direction, page));
-        inject(DestroyRef).onDestroy(() => this.releaseOpeningPosition?.());
+        this.destroyRef.onDestroy(() => this.releaseOpeningPosition?.());
 
         afterRenderEffect(onCleanup => {
             const scroller = this.scroller()?.nativeElement;
@@ -172,11 +184,62 @@ export class TopicPageComponent {
 
     /** An edit that sent the message to a moderator takes it out of the topic. */
     onEdited({ message, approved }: ForumPostedMessage): void {
+        if (approved) {
+            this._messages.update(messages => messages.map(current => (current.id === message.id ? message : current)));
+        } else {
+            this.takeOut(message.id);
+        }
+    }
+
+    /** Not tied to the life of the page: a deletion once confirmed goes through wherever the moderator is by then. */
+    onDelete({ id }: ForumMessage): void {
+        const topicId = this.topic()?.id;
+        if (topicId === undefined) {
+            return;
+        }
+        const opensTopic = !this.hasPrevious() && this._messages()[0]?.id === id;
+
+        this.removal.delete(id, opensTopic).subscribe(() => {
+            if (opensTopic) {
+                this.pages.remove(topicId);
+            } else {
+                this.pages.refresh();
+            }
+            if (this.destroyRef.destroyed || this.topic()?.id !== topicId) {
+                return;
+            }
+            if (opensTopic) {
+                void this.router.navigate(['/', ...this._topicPath().slice(0, -TOPIC_SEGMENTS)]);
+            } else {
+                this.forget(id);
+            }
+        });
+    }
+
+    /** The answers to a deleted message answer the topic from now on, as the server has it. */
+    private forget(messageId: number): void {
+        this.takeOut(messageId);
         this._messages.update(messages =>
-            approved
-                ? messages.map(current => (current.id === message.id ? message : current))
-                : messages.filter(({ id }) => id !== message.id),
+            messages.map(message => (message.parentId === messageId ? { ...message, parentId: undefined } : message)),
         );
+        this.composer()?.forget(messageId);
+    }
+
+    /**
+     * Every message below the one taken out moves up by one, so while there
+     * are pages to load the last loaded one is due again, for the message that moved onto it.
+     */
+    private takeOut(messageId: number): void {
+        const messages = this._messages();
+        const left = messages.filter(({ id }) => id !== messageId);
+        if (left.length === messages.length) {
+            return;
+        }
+
+        this._messages.set(left);
+        if (this.hasNext()) {
+            this._lastPage.update(page => Math.max(this._firstPage(), page) - 1);
+        }
     }
 
     private applyResolved(result: ForumTopicResolveResult): void {
@@ -246,7 +309,7 @@ export class TopicPageComponent {
             this._messages.set([...page.messages.items, ...this._messages()]);
             this._firstPage.set(page.messages.page);
         } else {
-            this._messages.set([...this._messages(), ...page.messages.items]);
+            this._messages.set(mergePage(this._messages(), page.messages.items, message => message.id));
             this._lastPage.set(page.messages.page);
         }
         this._totalPages.set(page.messages.totalPages);

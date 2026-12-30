@@ -1062,6 +1062,45 @@ describe('ForumComposerComponent', () => {
             });
         });
 
+        describe('when a message is deleted', () => {
+            const forget = (id: number): void => {
+                spectator.component.forget(id);
+                spectator.detectChanges();
+            };
+
+            it('drops the edit of that message without asking', async () => {
+                await openLast();
+                typeText('Стало');
+
+                forget(OWN.id);
+
+                expect(confirmation.open).not.toHaveBeenCalled();
+                expect(heading()).toBeUndefined();
+                expect(content()).toBe('');
+            });
+
+            it('keeps the text of a reply to that message, now a reply to the topic', () => {
+                spectator.component.replyTo(OWN);
+                typeText('Начатый ответ');
+
+                forget(OWN.id);
+
+                expect(heading()).toBeUndefined();
+                expect(content()).toBe('Начатый ответ');
+            });
+
+            it('leaves alone what is written about another message', async () => {
+                spectator.component.replyTo(createMessage({ id: 9, author: { id: 9, name: 'Петров П.П.' } }));
+                forget(OWN.id);
+                expect(heading()).toBe('Петров П.П.');
+
+                spectator.component.editMessage(OWN);
+                await settle();
+                forget(9);
+                expect(heading()).toBe('Редактирование');
+            });
+        });
+
         describe('chosen from the menu of a card', () => {
             const OTHER = createMessage({ id: 55, html: '<p>Чужое</p>' });
 

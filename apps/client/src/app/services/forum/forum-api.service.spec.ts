@@ -256,6 +256,28 @@ describe('ForumApiService', () => {
         });
     });
 
+    describe('deleteMessage', () => {
+        it('should DELETE /api/v2/forum/messages/<id>', () => {
+            let done = false;
+            spectator.service.deleteMessage(100).subscribe(() => (done = true));
+
+            const req = httpController.expectOne('/api/v2/forum/messages/100');
+            expect(req.request.method).toBe('DELETE');
+            expect(req.request.withCredentials).toBe(true);
+            req.flush(null, { status: 204, statusText: 'No Content' });
+
+            expect(done).toBe(true);
+        });
+
+        it('should say in the error toast what failed, except when the message is gone already', () => {
+            spectator.service.deleteMessage(100).subscribe();
+
+            const { context } = httpController.expectOne('/api/v2/forum/messages/100').request;
+            expect(context.get(CUSTOM_ERROR_MESSAGE)).toBe('Не удалось удалить сообщение.');
+            expect(context.get(SKIP_ERROR_FOR_STATUSES)).toEqual([404]);
+        });
+    });
+
     describe('getMessageSource', () => {
         it('should GET /api/v2/forum/messages/<id>/source and return the body as is', () => {
             let result: ForumMessageSourceDto | undefined;

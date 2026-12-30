@@ -33,12 +33,14 @@
                     [topicPath]="topicPath()"
                     [anchored]="item.message.id === highlightedId()"
                     [own]="item.own"
+                    [canModerate]="canModerate()"
                     [seriesStart]="item.seriesStart"
                     [seriesEnd]="item.seriesEnd"
                     [parent]="item.parent"
                     (reply)="composer.replyTo(item.message)"
                     (quote)="composer.quote(item.message)"
                     (edit)="composer.editMessage(item.message)"
+                    (delete)="onDelete(item.message)"
                 />
             }
 

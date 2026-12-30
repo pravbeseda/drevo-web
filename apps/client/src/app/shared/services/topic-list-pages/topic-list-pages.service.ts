@@ -82,6 +82,18 @@ export class TopicListPagesService {
         }
     }
 
+    /**
+     * Takes a deleted topic out. Every topic below it moves up by one, so the
+     * first page and the last loaded one are due again for those that moved onto them.
+     */
+    remove(topicId: number): void {
+        this._items.update(items => items.filter(item => item.id !== topicId));
+        if (this.lastPage > 1) {
+            this.lastPage -= 1;
+        }
+        this.refresh();
+    }
+
     loadMore(): void {
         if (this._loadState() === 'idle' && this.lastPage < this.totalPages) {
             this.requestNextPage();

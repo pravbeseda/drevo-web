@@ -281,4 +281,41 @@ describe('TopicListPagesService', () => {
             expect(fetchPage).not.toHaveBeenCalled();
         });
     });
+
+    describe('remove', () => {
+        it('drops the row at once and loads the first page again, which another topic has moved onto', () => {
+            const firstPage = new Subject<ForumTopicListResponse>();
+            spectator.service.reset(createPage(1, [1, 2]), fetchPage);
+            fetchPage.mockReturnValue(firstPage);
+
+            spectator.service.remove(1);
+            expect(ids()).toEqual([2]);
+
+            firstPage.next(createPage(1, [2, 3]));
+            expect(fetchPage.mock.calls).toEqual([[1]]);
+            expect(ids()).toEqual([2, 3]);
+        });
+
+        it('asks for nothing when there is no list', () => {
+            spectator.service.reset(undefined, fetchPage);
+
+            spectator.service.remove(1);
+
+            expect(fetchPage).not.toHaveBeenCalled();
+        });
+
+        it('misses no topic that moved up from a page not loaded yet', () => {
+            const server = [1, 2, 3, 4, 5, 6];
+            fetchPage.mockImplementation((page: number) => of(createPage(page, server.slice(page * 2 - 2, page * 2))));
+            spectator.service.reset(createPage(1, [1, 2]), fetchPage);
+            spectator.service.loadMore();
+            server.shift();
+
+            spectator.service.remove(1);
+            spectator.service.loadMore();
+            spectator.service.loadMore();
+
+            expect(ids()).toEqual([2, 3, 4, 5, 6]);
+        });
+    });
 });
