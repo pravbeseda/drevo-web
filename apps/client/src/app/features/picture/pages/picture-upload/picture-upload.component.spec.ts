@@ -1,8 +1,8 @@
 import { PictureService } from '../../../../services/pictures/picture.service';
 import { PictureUploadComponent } from './picture-upload.component';
 import { provideRouter, Router } from '@angular/router';
-import { NotificationService, WINDOW } from '@drevo-web/core';
-import { mockLoggerProvider } from '@drevo-web/core/testing';
+import { LoggerService, NotificationService, WINDOW } from '@drevo-web/core';
+import { mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
 import { Picture, PictureUploadErrors, PictureUploadOutcome } from '@drevo-web/shared';
 import { createComponentFactory, mockProvider, Spectator, SpyObject } from '@ngneat/spectator/jest';
 import { NEVER, of, Subject, throwError } from 'rxjs';
@@ -291,6 +291,9 @@ describe('PictureUploadComponent', () => {
             await Promise.resolve();
 
             expect(replaceLocation).toHaveBeenCalledWith('/pictures/777');
+            // The app has reported the failed navigation itself, and a warning would reach Sentry as a second one.
+            const { mockLogger } = spectator.inject(LoggerService) as unknown as MockLoggerService;
+            expect(mockLogger.warn).not.toHaveBeenCalled();
         });
 
         it('should not load anything anew once the page of the new picture has opened', async () => {

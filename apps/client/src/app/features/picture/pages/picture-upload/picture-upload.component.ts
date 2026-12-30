@@ -177,7 +177,7 @@ export class PictureUploadComponent {
         const commands = ['/pictures', id];
         this.router.navigate(commands, { replaceUrl: true }).catch((error: unknown) => {
             // The code of that page is gone after a release, and the form has nothing left to do.
-            this.logger.warn('Failed to open the new picture, loading its page anew', { id, error });
+            this.logger.info('Failed to open the new picture, loading its page anew', { id, error });
             this.window?.location.replace(this.router.serializeUrl(this.router.createUrlTree(commands)));
         });
     }
