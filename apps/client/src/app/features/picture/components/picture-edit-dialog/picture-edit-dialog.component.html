@@ -23,7 +23,7 @@
     <app-picture-text-field
         label="Источник"
         [control]="form.controls.source"
-        tooShortMessage="Укажите источник иллюстрации"
+        [tooShortMessage]="sourceMissingMessage"
         testId="picture-edit-dialog-source"
     />
     @if (data.asksReason) {
