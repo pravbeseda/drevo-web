@@ -1,40 +1,31 @@
+@let picture = group().picture;
 <div
     class="pending-card"
-    [class.pending-card--orphan]="!isNavigable()"
     data-testid="pending-card"
-    [attr.tabindex]="isNavigable() ? 0 : undefined"
-    [attr.role]="isNavigable() ? 'button' : undefined"
+    tabindex="0"
+    role="button"
     (click)="emitPictureClick()"
     (keydown.enter)="emitPictureClick()"
-    (keydown.space)="onSpaceKeydown($event)"
-    [attr.aria-label]="ariaLabel()"
+    (keydown.space)="emitPictureClick(); $event.preventDefault()"
+    [attr.aria-label]="'Перейти к иллюстрации: ' + picture.title"
 >
-    @if (group().currentThumbnailUrl; as thumbnailUrl) {
-        <img
-            class="pending-card__thumbnail"
-            [src]="thumbnailUrl"
-            [alt]="title()"
-            data-testid="pending-card-thumbnail"
-        />
-    } @else {
-        <div
-            class="pending-card__thumbnail pending-card__thumbnail--missing"
-            data-testid="pending-card-no-thumbnail"
-        >
-            <ui-icon name="image_not_supported" />
-        </div>
-    }
+    <img
+        class="pending-card__thumbnail"
+        [src]="picture.thumbnailUrl"
+        [alt]="picture.title"
+        data-testid="pending-card-thumbnail"
+    />
     <div class="pending-card__content">
         <span
             class="pending-card__title"
             data-testid="pending-card-title"
         >
-            {{ title() }}
+            {{ picture.title }}
         </span>
         @for (request of requests(); track request.pending.id) {
             <div
                 class="pending-card__item"
-                [class.pending-card__item--delete]="request.pending.pendingType === 'delete'"
+                [class.pending-card__item--delete]="request.pending.type === 'delete'"
                 data-testid="pending-item"
             >
                 <ui-icon
@@ -53,17 +44,8 @@
                     class="pending-card__author"
                     data-testid="pending-item-author"
                 >
-                    <app-user-link [name]="request.pending.user" />
+                    <app-user-link [name]="request.pending.requester.name" />
                 </span>
-                @if (group().isPictureDeleted) {
-                    <ui-icon-button
-                        class="pending-card__delete"
-                        icon="delete"
-                        label="Удалить заявку"
-                        testId="pending-item-delete"
-                        (clicked)="emitDeletePending(request.pending.id)"
-                    />
-                }
             </div>
             @for (item of request.texts; track item.key) {
                 <ui-line-clamp

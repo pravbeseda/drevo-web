@@ -1,9 +1,8 @@
 import { Picture } from '@drevo-web/shared';
 import { buildRows, outerRowHeight } from './picture-row-builder';
 
-const makePicture = (id: number, width?: number, height?: number): Picture => ({
+const makePicture = (id: number, width: number, height: number): Picture => ({
     id,
-    folder: '001',
     title: `Picture ${id}`,
     source: undefined,
     user: 'user',
@@ -34,16 +33,6 @@ describe('buildRows', () => {
         // All pictures should be present across rows
         const totalItems = rows.reduce((sum, row) => sum + row.items.length, 0);
         expect(totalItems).toBe(5);
-    });
-
-    it('should use default aspect ratio (3:4) when dimensions are missing', () => {
-        const pictures = [makePicture(1)];
-        const rows = buildRows(pictures, 1000, 200);
-
-        expect(rows).toHaveLength(1);
-        expect(rows[0].items).toHaveLength(1);
-        // Default 3:4 aspect ratio at height 200 → width = 150
-        expect(rows[0].items[0].width).toBe(150);
     });
 
     it('should fill row width exactly for complete rows when not thumbnail-capped', () => {
@@ -99,8 +88,9 @@ describe('buildRows', () => {
         const rows = buildRows(pictures, 1000, 200);
 
         expect(rows).toHaveLength(1);
-        // Should use default 3:4 aspect ratio
+        // Default 3:4 aspect ratio at the full row height
         expect(rows[0].items[0].width).toBe(150);
+        expect(rows[0].items[0].height).toBe(200);
     });
 
     it('should cap item height for horizontal pictures without changing row height', () => {
@@ -140,14 +130,6 @@ describe('buildRows', () => {
 
         expect(rows[0].height).toBe(200);
         expect(rows[0].items[0].height).toBe(80);
-    });
-
-    it('should not cap items when pictures have unknown dimensions', () => {
-        const pictures = [makePicture(1)];
-        const rows = buildRows(pictures, 1000, 200);
-
-        expect(rows[0].height).toBe(200);
-        expect(rows[0].items[0].height).toBe(200);
     });
 
     it('should ensure all row items have positive dimensions', () => {

@@ -1,24 +1,28 @@
 import { pendingLabel, pendingTexts } from './pending-changes';
-import { PicturePending } from '@drevo-web/shared';
+import { Picture, PicturePending } from '@drevo-web/shared';
+
+const picture: Picture = {
+    id: 42,
+    title: 'Вид на Кремль',
+    source: 'Открытка 1912 года',
+    user: 'Uploader',
+    date: new Date('2026-11-01'),
+    width: 800,
+    height: 600,
+    imageUrl: '/images/000/000042.jpg?v=1',
+    thumbnailUrl: '/images/thumbs/000/000042.jpg?v=1',
+};
 
 const createPending = (overrides: Partial<PicturePending> = {}): PicturePending => ({
     id: 1,
-    pictureId: 42,
-    pendingType: 'edit_title',
+    type: 'edit',
+    picture,
     title: 'Вид на Кремль',
     source: 'Открытка 1912 года',
     reason: undefined,
-    width: undefined,
-    height: undefined,
-    user: 'Editor',
+    imageUrl: undefined,
+    requester: { id: 5, name: 'Editor' },
     date: new Date('2026-12-01'),
-    currentTitle: 'Вид на Кремль',
-    currentSource: 'Открытка 1912 года',
-    currentThumbnailUrl: undefined,
-    currentWidth: undefined,
-    currentHeight: undefined,
-    pendingImageUrl: undefined,
-    isPictureDeleted: false,
     ...overrides,
 });
 
@@ -30,25 +34,33 @@ describe('pendingLabel', () => {
         ['Изменение описания', { title }],
         ['Изменение источника', { source }],
         ['Изменение описания и источника', { title, source }],
-        ['Замена файла', { pendingType: 'edit_file' }],
-        // The client always sends the title along with a file, so the type alone says nothing about it.
-        ['Замена файла', { pendingType: 'edit_both' }],
-        ['Изменение описания и файла', { pendingType: 'edit_both', title }],
-        ['Изменение источника и файла', { pendingType: 'edit_both', source }],
-        ['Изменение описания, источника и файла', { pendingType: 'edit_both', title, source }],
-        ['Удаление иллюстрации', { pendingType: 'delete', title: undefined, source: undefined }],
+        // The texts always come along with a file, so the type alone says nothing about them.
+        ['Замена файла', { type: 'replace' }],
+        ['Изменение описания и файла', { type: 'replace', title }],
+        ['Изменение источника и файла', { type: 'replace', source }],
+        ['Изменение описания, источника и файла', { type: 'replace', title, source }],
+        ['Удаление иллюстрации', { type: 'delete', title: undefined, source: undefined }],
     ])('should be "%s" for %j', (label, overrides) => {
         expect(pendingLabel(createPending(overrides))).toBe(label);
     });
 
     it('should ignore blanks that the API has trimmed off an old title', () => {
         expect(
-            pendingLabel(createPending({ currentTitle: ' Вид\r\nна Кремль ', title: 'Вид\nна Кремль', source })),
+            pendingLabel(
+                createPending({
+                    picture: { ...picture, title: ' Вид\r\nна Кремль ' },
+                    title: 'Вид\nна Кремль',
+                    source,
+                }),
+            ),
         ).toBe('Изменение источника');
     });
 
     it('should notice a source that changes only its line breaks', () => {
-        const pending = createPending({ currentSource: 'Архив музея Фонд 7', source: 'Архив музея\nФонд 7' });
+        const pending = createPending({
+            picture: { ...picture, source: 'Архив музея Фонд 7' },
+            source: 'Архив музея\nФонд 7',
+        });
 
         expect(pendingLabel(pending)).toBe('Изменение источника');
         expect(pendingTexts(pending)).toEqual([{ key: 'new-source', label: 'Источник', text: 'Архив музея\nФонд 7' }]);

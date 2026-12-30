@@ -2,11 +2,10 @@ import { createPicturePreviewExtension, extractPictureIds, findPictureCodeAtPosi
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { PictureBatchResponse, Picture } from '@drevo-web/shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 const MOCK_PICTURE: Picture = {
     id: 123,
-    folder: 'folder1',
     title: 'Test picture',
     source: undefined,
     user: 'user1',
@@ -195,6 +194,26 @@ describe('createPicturePreviewExtension', () => {
         const errorElement = view.dom.querySelector('.cm-picture-error');
         expect(errorElement).not.toBeNull();
         expect(errorElement?.textContent).toBe('@999@');
+
+        view.destroy();
+    });
+
+    it('should apply error decoration to every marker of a failed batch request', async () => {
+        const extension = createPicturePreviewExtension({
+            getPicturesBatch: () => throwError(() => new Error('Network error')),
+            onPictureClick: jest.fn(),
+        });
+
+        const state = EditorState.create({
+            doc: '@123@ text @999@',
+            extensions: [extension],
+        });
+        const view = new EditorView({ state });
+
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        const errorElements = view.dom.querySelectorAll('.cm-picture-error');
+        expect(Array.from(errorElements, element => element.textContent)).toEqual(['@123@', '@999@']);
 
         view.destroy();
     });

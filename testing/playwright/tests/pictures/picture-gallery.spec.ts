@@ -5,10 +5,9 @@ import {
     mockPicturesApi,
     mockPicturesEmpty,
     mockPicturesError,
-    mockPicturesSearch,
     mockPictureImages,
 } from '../../fixtures';
-import { apiSuccess, createPictureDtoList, createPicturesListResponse } from '../../mocks';
+import { createPictureDtoList, createPicturesListResponse } from '../../mocks';
 import { PictureGalleryPage } from '../../pages/picture-gallery.page';
 import { Page } from '@playwright/test';
 
@@ -52,7 +51,7 @@ test.describe('Picture gallery', () => {
 
             // Switch to empty results for search
             const emptyResponse = createPicturesListResponse([]);
-            await mockPicturesSearch(page, emptyResponse);
+            await mockPicturesApi(page, emptyResponse);
 
             await gallery.search('несуществующий запрос');
 
@@ -70,7 +69,7 @@ test.describe('Picture gallery', () => {
 
             // Switch to filtered results
             const filtered = createPicturesListResponse(createPictureDtoList(3));
-            await mockPicturesSearch(page, filtered);
+            await mockPicturesApi(page, filtered);
 
             await gallery.search('тест');
 
@@ -216,15 +215,15 @@ async function setupPaginatedGallery(
 
     await mockPictureImages(page);
 
-    await page.route(/\/api\/pictures(\?.*)?$/, route => {
+    await page.route(/\/api\/v2\/pictures(\?.*)?$/, route => {
         const requested = Number(new URL(route.request().url()).searchParams.get('page') ?? 1);
         options.onPageRequest?.(requested);
         if (requested === 1) {
-            return route.fulfill({ json: apiSuccess(firstPageResponse) });
+            return route.fulfill({ json: firstPageResponse });
         }
         const items = createPictureDtoList(nextPageSize, firstPageSize + (requested - 2) * nextPageSize + 1);
         const response = createPicturesListResponse(items, { total, page: requested, totalPages });
-        return route.fulfill({ json: apiSuccess(response) });
+        return route.fulfill({ json: response });
     });
 
     const galleryPage = new PictureGalleryPage(page);

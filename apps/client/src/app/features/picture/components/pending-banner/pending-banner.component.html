@@ -1,7 +1,7 @@
 <ui-banner data-testid="pending-banner">
     <div
         class="pending-banner__header"
-        [class.pending-banner__header--delete]="pending().pendingType === 'delete'"
+        [class.pending-banner__header--delete]="pending().type === 'delete'"
     >
         <ui-icon
             name="schedule"
@@ -21,7 +21,7 @@
             class="pending-banner__author"
             data-testid="pending-banner-author"
         >
-            <app-user-link [name]="pending().user" />
+            <app-user-link [name]="pending().requester.name" />
         </div>
     }
 
@@ -39,7 +39,7 @@
     @if (hasNewImage()) {
         <img
             class="pending-banner__preview-image"
-            [src]="pending().pendingImageUrl"
+            [src]="pending().imageUrl"
             alt="Превью нового изображения"
             tabindex="0"
             role="button"

@@ -10,7 +10,6 @@ import { of, throwError } from 'rxjs';
 
 const mockPicture: Picture = {
     id: 42,
-    folder: '0000',
     title: 'Test picture',
     source: undefined,
     user: 'TestUser',

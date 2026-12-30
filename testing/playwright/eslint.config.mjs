@@ -32,12 +32,7 @@ export default [
                     assertFunctionNames: [
                         'expectAvatarInitialsLegible',
                         'expectDarkTheme',
-                        'expectDeleteButtonCount',
-                        'expectDeletedPictureCard',
-                        'expectEmptyState',
                         'expectLightTheme',
-                        'expectNoDeletedPictureCard',
-                        'expectPendingCardCount',
                         'expectSidebarCollapsed',
                         'expectSidebarExpanded',
                     ],
@@ -76,7 +71,7 @@ export default [
     },
     {
         // Mocks and fixtures reproduce the backend wire format, where the DTO types spell
-        // absence as `null` (`PicturePendingDto.pp_title: string | null`) and the API envelope
+        // absence as `null` (`PictureRequestDto.title: string | null`) and the API envelope
         // carries `data: null`. `undefined` would not typecheck against those contracts.
         files: ['mocks/**/*.ts', 'fixtures/**/*.ts'],
         rules: {

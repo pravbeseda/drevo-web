@@ -9,6 +9,18 @@ import { Picture } from '@drevo-web/shared';
 import { ModalService } from '@drevo-web/ui/modal';
 import { EMPTY } from 'rxjs';
 
+const picture: Picture = {
+    id: 42,
+    title: 'Храм',
+    source: undefined,
+    user: 'Иванов А.',
+    date: new Date('2025-01-15T14:30:00'),
+    width: 800,
+    height: 600,
+    imageUrl: '/images/001/42.jpg',
+    thumbnailUrl: '/images/001/42-thumb.jpg',
+};
+
 describe('PicturesHistoryComponent', () => {
     let spectator: Spectator<PicturesHistoryComponent>;
 
@@ -93,7 +105,7 @@ describe('PicturesHistoryComponent', () => {
         mockService.displayItems.set([
             {
                 type: 'pending',
-                data: { pictureId: 1, currentTitle: '', currentThumbnailUrl: '', isPictureDeleted: false, items: [] },
+                data: { picture, items: [] },
             },
         ]);
         mockService.displayTotalItems.set(1);
@@ -122,7 +134,7 @@ describe('PicturesHistoryComponent', () => {
         mockService.displayItems.set([
             {
                 type: 'pending',
-                data: { pictureId: 1, currentTitle: '', currentThumbnailUrl: '', isPictureDeleted: false, items: [] },
+                data: { picture, items: [] },
             },
         ]);
         mockService.displayTotalItems.set(1);
@@ -150,19 +162,6 @@ describe('PicturesHistoryComponent', () => {
     });
 
     describe('a recent picture', () => {
-        const picture: Picture = {
-            id: 42,
-            folder: '001',
-            title: 'Храм',
-            source: undefined,
-            user: 'Иванов А.',
-            date: new Date('2025-01-15T14:30:00'),
-            width: 800,
-            height: 600,
-            imageUrl: '/images/001/42.jpg',
-            thumbnailUrl: '/images/001/42-thumb.jpg',
-        };
-
         /** The viewport measures itself in one render and draws its first rows in the next. */
         beforeEach(async () => {
             mockService.hasItems.set(true);

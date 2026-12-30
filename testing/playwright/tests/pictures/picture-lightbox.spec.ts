@@ -2,23 +2,22 @@ import {
     test,
     expect,
     mockPictureDetail,
-    mockPictureArticles,
     mockPicturePending,
+    mockPictureUsage,
     mockPictureImages,
     bypassSsr,
 } from '../../fixtures';
 import { getTooltip } from '../../helpers/tooltip';
-import { createPictureDto } from '../../mocks';
+import { createPictureDto, mockPictureData } from '../../mocks';
 import { LightboxPage } from '../../pages/lightbox.page';
 import { PictureDetailPage } from '../../pages/picture-detail.page';
 
 const PICTURE_ID = 42;
 const PICTURE = createPictureDto({
-    pic_id: PICTURE_ID,
-    pic_title: 'Тестовая иллюстрация',
-    pic_user: 'testuser',
-    pic_width: 1024,
-    pic_height: 768,
+    id: PICTURE_ID,
+    title: 'Тестовая иллюстрация',
+    width: 1024,
+    height: 768,
 });
 
 test.describe('Picture lightbox', () => {
@@ -29,7 +28,7 @@ test.describe('Picture lightbox', () => {
         await bypassSsr(page, `**/pictures/${PICTURE_ID}`);
         await mockPictureImages(page);
         await mockPictureDetail(page, PICTURE_ID, PICTURE);
-        await mockPictureArticles(page, PICTURE_ID, []);
+        await mockPictureUsage(page, PICTURE_ID, mockPictureData.noUsage);
         await mockPicturePending(page, PICTURE_ID);
         detail = new PictureDetailPage(page);
         lightbox = new LightboxPage(page);

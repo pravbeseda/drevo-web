@@ -1,14 +1,17 @@
 import { HttpContext } from '@angular/common/http';
 import {
-    PictureArticleDto,
+    Picture,
+    PictureChangeSentV1Dto,
     PictureDto,
     PictureEdit,
-    PicturePendingDto,
-    PicturePendingListResponseDto,
+    PicturePending,
+    PictureRequestDto,
     PicturesListResponseDto,
+    PictureUsage,
+    PictureV1Dto,
 } from '@drevo-web/shared';
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
-import { of, throwError } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { CountsInvalidationService } from '../counts/counts-invalidation.service';
 import { PictureApiService } from './picture-api.service';
 import { PictureService } from './picture.service';
@@ -27,7 +30,58 @@ describe('PictureService', () => {
         pictureApiService = spectator.inject(PictureApiService);
     });
 
-    const mockPictureDto: PictureDto = {
+    const pictureDto: PictureDto = {
+        id: 123,
+        title: 'Храм Христа Спасителя',
+        highlightedTitle: null,
+        source: 'Открытка 1912 года',
+        imageUrl: '/images/004/000123.jpg?v=1741617000',
+        thumbnailUrl: '/images/thumbs/004/000123.jpg?v=1741617000',
+        width: 800,
+        height: 600,
+        uploader: { id: 7, name: 'Иван Иванов' },
+        uploadedAt: '2025-03-10T14:30:00+00:00',
+    };
+
+    const picture: Picture = {
+        id: 123,
+        title: 'Храм Христа Спасителя',
+        highlightedTitle: undefined,
+        source: 'Открытка 1912 года',
+        user: 'Иван Иванов',
+        date: new Date('2025-03-10T14:30:00Z'),
+        width: 800,
+        height: 600,
+        imageUrl: '/images/004/000123.jpg?v=1741617000',
+        thumbnailUrl: '/images/thumbs/004/000123.jpg?v=1741617000',
+    };
+
+    const requestDto: PictureRequestDto = {
+        id: 10,
+        type: 'edit',
+        picture: pictureDto,
+        title: 'Новая подпись',
+        source: 'Архив музея',
+        imageUrl: null,
+        reason: 'Нашёлся оригинал',
+        requester: { id: 8, name: 'Пётр Петров' },
+        requestedAt: '2025-03-11T10:00:00+00:00',
+    };
+
+    const pending: PicturePending = {
+        id: 10,
+        type: 'edit',
+        picture,
+        title: 'Новая подпись',
+        source: 'Архив музея',
+        reason: 'Нашёлся оригинал',
+        imageUrl: undefined,
+        requester: { id: 8, name: 'Пётр Петров' },
+        date: new Date('2025-03-11T10:00:00Z'),
+    };
+
+    /** The same picture, as the v1 writes answer it. */
+    const pictureV1Dto: PictureV1Dto = {
         pic_id: 123,
         pic_folder: '004',
         pic_title: 'Храм Христа Спасителя',
@@ -38,124 +92,59 @@ describe('PictureService', () => {
         pic_height: 600,
     };
 
-    const mockPendingDto: PicturePendingDto = {
-        pp_id: 10,
-        pp_pic_id: 123,
-        pp_type: 'edit_title',
-        pp_title: 'Новая подпись',
-        pp_source: 'Архив музея',
-        pp_reason: 'Нашёлся оригинал',
-        pp_width: null,
-        pp_height: null,
-        pp_user: 'Пётр Петров',
-        pp_date: '2025-03-11T10:00:00+00:00',
-        pending: true,
-        pic_deleted: false,
-        pic_title: 'Храм Христа Спасителя',
-        pic_source: 'Открытка 1912 года',
-        pic_folder: '004',
-        pic_date: '2025-03-10T14:30:00+00:00',
-        pic_width: 800,
-        pic_height: 600,
-    };
+    const sentToModerator: PictureChangeSentV1Dto = { pending: true };
 
-    const mockListResponseDto: PicturesListResponseDto = {
-        items: [mockPictureDto],
-        total: 100,
-        page: 1,
-        pageSize: 25,
-        totalPages: 4,
-    };
+    /** The one value a stream emits at once. */
+    function emitted<T>(source$: Observable<T>): T | undefined {
+        let value: T | undefined;
+        source$.subscribe(next => (value = next));
+        return value;
+    }
 
     describe('getPictures', () => {
-        it('should call pictureApiService.getPictures with correct params', () => {
-            pictureApiService.getPictures.mockReturnValue(of(mockListResponseDto));
+        const listDto: PicturesListResponseDto = {
+            items: [pictureDto],
+            total: 100,
+            page: 1,
+            pageSize: 25,
+            totalPages: 4,
+        };
+
+        it('should pass the search and the page on', () => {
+            pictureApiService.getPictures.mockReturnValue(of(listDto));
 
             spectator.service.getPictures({ query: 'храм', page: 2, pageSize: 50 }).subscribe();
 
             expect(pictureApiService.getPictures).toHaveBeenCalledWith('храм', 2, 50);
         });
 
-        it('should use default params when not provided', () => {
-            pictureApiService.getPictures.mockReturnValue(of(mockListResponseDto));
+        it('should ask for the first page of every picture by default', () => {
+            pictureApiService.getPictures.mockReturnValue(of(listDto));
 
             spectator.service.getPictures().subscribe();
 
             expect(pictureApiService.getPictures).toHaveBeenCalledWith('', 1, 25);
         });
 
-        it('should map API response to frontend model', done => {
-            pictureApiService.getPictures.mockReturnValue(of(mockListResponseDto));
+        it('should map the page to the model', () => {
+            pictureApiService.getPictures.mockReturnValue(of(listDto));
 
-            spectator.service.getPictures().subscribe(result => {
-                expect(result.total).toBe(100);
-                expect(result.page).toBe(1);
-                expect(result.pageSize).toBe(25);
-                expect(result.totalPages).toBe(4);
-                expect(result.items).toHaveLength(1);
-
-                const picture = result.items[0];
-                expect(picture.id).toBe(123);
-                expect(picture.folder).toBe('004');
-                expect(picture.title).toBe('Храм Христа Спасителя');
-                expect(picture.user).toBe('Иван Иванов');
-                expect(picture.width).toBe(800);
-                expect(picture.height).toBe(600);
-                done();
-            });
+            expect(emitted(spectator.service.getPictures())).toEqual({ ...listDto, items: [picture] });
         });
 
-        it('should convert date string to Date object', done => {
-            pictureApiService.getPictures.mockReturnValue(of(mockListResponseDto));
+        it('should keep what the search highlighted', () => {
+            const found = { ...pictureDto, highlightedTitle: '<mark>Храм</mark> Христа Спасителя' };
+            pictureApiService.getPictures.mockReturnValue(of({ ...listDto, items: [found] }));
 
-            spectator.service.getPictures().subscribe(result => {
-                expect(result.items[0].date).toBeInstanceOf(Date);
-                expect(result.items[0].date.toISOString()).toBe('2025-03-10T14:30:00.000Z');
-                done();
-            });
-        });
-
-        it('should generate correct image and thumbnail URLs with cache buster', done => {
-            pictureApiService.getPictures.mockReturnValue(of(mockListResponseDto));
-
-            spectator.service.getPictures().subscribe(result => {
-                const picture = result.items[0];
-                const expectedTimestamp = new Date('2025-03-10T14:30:00+00:00').getTime();
-                expect(picture.imageUrl).toBe(`/images/004/000123.jpg?v=${expectedTimestamp}`);
-                expect(picture.thumbnailUrl).toBe(`/images/thumbs/004/000123.jpg?v=${expectedTimestamp}`);
-                done();
-            });
-        });
-
-        it('should handle empty results', done => {
-            const emptyResponse: PicturesListResponseDto = {
-                items: [],
-                total: 0,
-                page: 1,
-                pageSize: 25,
-                totalPages: 0,
-            };
-            pictureApiService.getPictures.mockReturnValue(of(emptyResponse));
-
-            spectator.service.getPictures().subscribe(result => {
-                expect(result.items).toHaveLength(0);
-                expect(result.total).toBe(0);
-                done();
-            });
+            expect(emitted(spectator.service.getPictures({ query: 'храм' }))?.items[0].highlightedTitle).toBe(
+                '<mark>Храм</mark> Христа Спасителя',
+            );
         });
     });
 
     describe('getPicture', () => {
-        it('should call pictureApiService.getPicture with correct id', () => {
-            pictureApiService.getPicture.mockReturnValue(of(mockPictureDto));
-
-            spectator.service.getPicture(123).subscribe();
-
-            expect(pictureApiService.getPicture).toHaveBeenCalledWith(123, undefined);
-        });
-
-        it("should pass the caller's context to the API layer", () => {
-            pictureApiService.getPicture.mockReturnValue(of(mockPictureDto));
+        it("should pass the id and the caller's context to the API layer", () => {
+            pictureApiService.getPicture.mockReturnValue(of(pictureDto));
             const context = new HttpContext();
 
             spectator.service.getPicture(123, context).subscribe();
@@ -163,114 +152,71 @@ describe('PictureService', () => {
             expect(pictureApiService.getPicture).toHaveBeenCalledWith(123, context);
         });
 
-        it('should map API response to frontend model', done => {
-            pictureApiService.getPicture.mockReturnValue(of(mockPictureDto));
+        it('should map the picture to the model', () => {
+            pictureApiService.getPicture.mockReturnValue(of(pictureDto));
 
-            spectator.service.getPicture(123).subscribe(result => {
-                expect(result.id).toBe(123);
-                expect(result.folder).toBe('004');
-                expect(result.title).toBe('Храм Христа Спасителя');
-                expect(result.source).toBe('Открытка 1912 года');
-                expect(result.user).toBe('Иван Иванов');
-                expect(result.width).toBe(800);
-                expect(result.height).toBe(600);
-                done();
-            });
+            expect(emitted(spectator.service.getPicture(123))).toEqual(picture);
         });
 
-        it('should convert date string to Date object', done => {
-            pictureApiService.getPicture.mockReturnValue(of(mockPictureDto));
+        it('should have no source when nobody has given one, and no name for an account without it', () => {
+            pictureApiService.getPicture.mockReturnValue(
+                of({ ...pictureDto, source: null, uploader: { id: 7, name: null } }),
+            );
 
-            spectator.service.getPicture(123).subscribe(result => {
-                expect(result.date).toBeInstanceOf(Date);
-                done();
+            expect(emitted(spectator.service.getPicture(123))).toEqual({ ...picture, source: undefined, user: '' });
+        });
+    });
+
+    describe('getPicturesBatch', () => {
+        it('should tell the found pictures from the ids that are not there', () => {
+            pictureApiService.getPicturesBatch.mockReturnValue(of([pictureDto]));
+
+            expect(emitted(spectator.service.getPicturesBatch([123, 999]))).toEqual({
+                items: [picture],
+                notFoundIds: [999],
             });
+            expect(pictureApiService.getPicturesBatch).toHaveBeenCalledWith([123, 999]);
         });
 
-        it('should generate correct URLs with cache buster', done => {
-            pictureApiService.getPicture.mockReturnValue(of(mockPictureDto));
+        /** The API refuses the whole batch for one id that cannot be. */
+        it('should not ask for ids no picture can have, and say they are not there', () => {
+            pictureApiService.getPicturesBatch.mockReturnValue(of([pictureDto]));
 
-            spectator.service.getPicture(123).subscribe(result => {
-                const expectedTimestamp = new Date('2025-03-10T14:30:00+00:00').getTime();
-                expect(result.imageUrl).toBe(`/images/004/000123.jpg?v=${expectedTimestamp}`);
-                expect(result.thumbnailUrl).toBe(`/images/thumbs/004/000123.jpg?v=${expectedTimestamp}`);
-                done();
+            expect(emitted(spectator.service.getPicturesBatch([0, 123, 12345678901, 1e23]))).toEqual({
+                items: [picture],
+                notFoundIds: [0, 12345678901, 1e23],
             });
+            expect(pictureApiService.getPicturesBatch).toHaveBeenCalledWith([123]);
         });
 
-        it('should convert null width/height to undefined', done => {
-            const dtoWithNullDimensions: PictureDto = {
-                ...mockPictureDto,
-                pic_width: null,
-                pic_height: null,
-            };
-            pictureApiService.getPicture.mockReturnValue(of(dtoWithNullDimensions));
-
-            spectator.service.getPicture(123).subscribe(result => {
-                expect(result.width).toBeUndefined();
-                expect(result.height).toBeUndefined();
-                done();
-            });
-        });
-
-        it('should have no source when nobody has given one', done => {
-            pictureApiService.getPicture.mockReturnValue(of({ ...mockPictureDto, pic_source: null }));
-
-            spectator.service.getPicture(123).subscribe(result => {
-                expect(result.source).toBeUndefined();
-                done();
-            });
-        });
-
-        it('should pad pic_id to 6 digits in URLs', done => {
-            const smallIdDto: PictureDto = {
-                ...mockPictureDto,
-                pic_id: 5,
-                pic_folder: '001',
-            };
-            pictureApiService.getPicture.mockReturnValue(of(smallIdDto));
-
-            spectator.service.getPicture(5).subscribe(result => {
-                const expectedTimestamp = new Date(mockPictureDto.pic_date).getTime();
-                expect(result.imageUrl).toBe(`/images/001/000005.jpg?v=${expectedTimestamp}`);
-                expect(result.thumbnailUrl).toBe(`/images/thumbs/001/000005.jpg?v=${expectedTimestamp}`);
-                done();
-            });
+        it.each([[[]], [[0]]])('should answer %j without a request', ids => {
+            expect(emitted(spectator.service.getPicturesBatch(ids))).toEqual({ items: [], notFoundIds: ids });
+            expect(pictureApiService.getPicturesBatch).not.toHaveBeenCalled();
         });
     });
 
     const edit: PictureEdit = { title: 'Новая подпись', source: 'Архив музея', reason: 'Нашёлся оригинал' };
 
     describe('updatePicture', () => {
-        it('should call pictureApiService.updatePicture with correct params', () => {
-            pictureApiService.updatePicture.mockReturnValue(of(mockPictureDto));
+        it('should send the texts and answer the changed picture', () => {
+            pictureApiService.updatePicture.mockReturnValue(of(pictureV1Dto));
 
-            spectator.service.updatePicture(123, edit).subscribe();
-
+            expect(emitted(spectator.service.updatePicture(123, edit))).toEqual({ picture });
             expect(pictureApiService.updatePicture).toHaveBeenCalledWith(123, edit);
         });
 
-        it('should return picture when moderator (direct edit)', done => {
-            const updatedDto: PictureDto = { ...mockPictureDto, pic_title: 'Новая подпись' };
-            pictureApiService.updatePicture.mockReturnValue(of(updatedDto));
+        it('should answer no picture when the change went to a moderator', () => {
+            pictureApiService.updatePicture.mockReturnValue(of(sentToModerator));
 
-            spectator.service.updatePicture(123, edit).subscribe(result => {
-                expect(result.picture).toBeDefined();
-                expect(result.picture?.title).toBe('Новая подпись');
-                expect(result.pending).toBeUndefined();
-                done();
-            });
+            expect(emitted(spectator.service.updatePicture(123, edit))).toEqual({ picture: undefined });
         });
 
-        it('should return pending when regular user', done => {
-            pictureApiService.updatePicture.mockReturnValue(of(mockPendingDto));
+        it('should pad the id in the addresses of the files', () => {
+            pictureApiService.updatePicture.mockReturnValue(of({ ...pictureV1Dto, pic_id: 5, pic_folder: '001' }));
 
-            spectator.service.updatePicture(123, edit).subscribe(result => {
-                expect(result.pending).toBeDefined();
-                expect(result.pending?.title).toBe('Новая подпись');
-                expect(result.pending?.pendingType).toBe('edit_title');
-                expect(result.picture).toBeUndefined();
-                done();
+            expect(emitted(spectator.service.updatePicture(5, edit))?.picture).toMatchObject({
+                imageUrl: '/images/001/000005.jpg?v=1741617000',
+                thumbnailUrl: '/images/thumbs/001/000005.jpg?v=1741617000',
             });
         });
     });
@@ -278,195 +224,88 @@ describe('PictureService', () => {
     describe('replaceFile', () => {
         const file = new File(['jpeg'], 'photo.jpg', { type: 'image/jpeg' });
 
-        it('should call pictureApiService.replaceFile with correct params', () => {
-            pictureApiService.replaceFile.mockReturnValue(of(mockPictureDto));
+        it('should send the file with the texts and answer the changed picture', () => {
+            pictureApiService.replaceFile.mockReturnValue(of(pictureV1Dto));
 
-            spectator.service.replaceFile(123, file, edit).subscribe();
-
+            expect(emitted(spectator.service.replaceFile(123, file, edit))).toEqual({ picture });
             expect(pictureApiService.replaceFile).toHaveBeenCalledWith(123, file, edit);
         });
 
-        it('should return picture when moderator', done => {
-            pictureApiService.replaceFile.mockReturnValue(of(mockPictureDto));
+        it('should answer no picture when the file went to a moderator', () => {
+            pictureApiService.replaceFile.mockReturnValue(of(sentToModerator));
 
-            spectator.service.replaceFile(123, file, edit).subscribe(result => {
-                expect(result.picture).toBeDefined();
-                expect(result.pending).toBeUndefined();
-                done();
-            });
-        });
-
-        it('should return pending when regular user', done => {
-            const filePending: PicturePendingDto = {
-                ...mockPendingDto,
-                pp_type: 'edit_both',
-                pp_width: 1024,
-                pp_height: 768,
-            };
-            pictureApiService.replaceFile.mockReturnValue(of(filePending));
-
-            spectator.service.replaceFile(123, file, edit).subscribe(result => {
-                expect(result.pending).toBeDefined();
-                expect(result.pending?.pendingType).toBe('edit_both');
-                expect(result.pending?.pendingImageUrl).toBe('/images/pending/123_pp10.jpg');
-                expect(result.picture).toBeUndefined();
-                done();
-            });
+            expect(emitted(spectator.service.replaceFile(123, file, edit))).toEqual({ picture: undefined });
         });
     });
 
     describe('deletePicture', () => {
-        it('should call pictureApiService.deletePicture with correct params', () => {
-            pictureApiService.deletePicture.mockReturnValue(of(mockPictureDto));
+        it('should pass the reason on and answer the deleted picture', () => {
+            pictureApiService.deletePicture.mockReturnValue(of(pictureV1Dto));
 
-            spectator.service.deletePicture(123, 'Повтор').subscribe();
-
+            expect(emitted(spectator.service.deletePicture(123, 'Повтор'))).toEqual({ picture });
             expect(pictureApiService.deletePicture).toHaveBeenCalledWith(123, 'Повтор');
         });
 
-        it('should return picture when moderator (direct delete)', done => {
-            pictureApiService.deletePicture.mockReturnValue(of(mockPictureDto));
+        it('should answer no picture when the deletion went to a moderator', () => {
+            pictureApiService.deletePicture.mockReturnValue(of(sentToModerator));
 
-            spectator.service.deletePicture(123).subscribe(result => {
-                expect(result.picture).toBeDefined();
-                expect(result.picture?.id).toBe(123);
-                expect(result.pending).toBeUndefined();
-                done();
-            });
-        });
-
-        it('should return pending when regular user', done => {
-            pictureApiService.deletePicture.mockReturnValue(of(mockPendingDto));
-
-            spectator.service.deletePicture(123).subscribe(result => {
-                expect(result.pending).toBeDefined();
-                expect(result.pending?.id).toBe(10);
-                expect(result.pending?.pendingType).toBe('edit_title');
-                expect(result.picture).toBeUndefined();
-                done();
-            });
+            expect(emitted(spectator.service.deletePicture(123, 'Повтор'))).toEqual({ picture: undefined });
         });
     });
 
     describe('getPending', () => {
-        it('should map pending list response', done => {
-            const pendingListDto: PicturePendingListResponseDto = {
-                items: [mockPendingDto],
-                total: 1,
-                page: 1,
-                pageSize: 25,
-                totalPages: 1,
-            };
-            pictureApiService.getPending.mockReturnValue(of(pendingListDto));
+        it('should map a page of requests to the model', () => {
+            const page = { total: 1, page: 1, pageSize: 25, totalPages: 1 };
+            pictureApiService.getPending.mockReturnValue(of({ ...page, items: [requestDto] }));
 
-            spectator.service.getPending().subscribe(result => {
-                expect(result.total).toBe(1);
-                expect(result.items).toHaveLength(1);
-
-                const pending = result.items[0];
-                expect(pending.id).toBe(10);
-                expect(pending.pictureId).toBe(123);
-                expect(pending.pendingType).toBe('edit_title');
-                expect(pending.title).toBe('Новая подпись');
-                expect(pending.source).toBe('Архив музея');
-                expect(pending.reason).toBe('Нашёлся оригинал');
-                expect(pending.currentSource).toBe('Открытка 1912 года');
-                expect(pending.user).toBe('Пётр Петров');
-                expect(pending.date).toBeInstanceOf(Date);
-                expect(pending.currentTitle).toBe('Храм Христа Спасителя');
-                const expectedTimestamp = new Date('2025-03-10T14:30:00+00:00').getTime();
-                expect(pending.currentThumbnailUrl).toBe(`/images/thumbs/004/000123.jpg?v=${expectedTimestamp}`);
-                expect(pending.pendingImageUrl).toBeUndefined();
-                done();
-            });
-        });
-
-        it('should map a pending whose picture was deleted', done => {
-            const orphanDto: PicturePendingDto = {
-                pp_id: 10,
-                pp_pic_id: 123,
-                pp_type: 'edit_title',
-                pp_title: 'Новая подпись',
-                pp_source: null,
-                pp_reason: null,
-                pp_width: null,
-                pp_height: null,
-                pp_user: 'Пётр Петров',
-                pp_date: '2025-03-11T10:00:00+00:00',
-                pending: true,
-                pic_deleted: true,
-            };
-            pictureApiService.getPending.mockReturnValue(
-                of({ items: [orphanDto], total: 1, page: 1, pageSize: 25, totalPages: 1 }),
-            );
-
-            spectator.service.getPending().subscribe(result => {
-                const pending = result.items[0];
-                expect(pending.isPictureDeleted).toBe(true);
-                expect(pending.source).toBeUndefined();
-                expect(pending.reason).toBeUndefined();
-                expect(pending.currentTitle).toBeUndefined();
-                expect(pending.currentSource).toBeUndefined();
-                expect(pending.currentThumbnailUrl).toBeUndefined();
-                done();
-            });
-        });
-
-        it('should generate pendingImageUrl for file changes', done => {
-            const filePendingDto: PicturePendingDto = {
-                ...mockPendingDto,
-                pp_type: 'edit_file',
-                pp_width: 1024,
-                pp_height: 768,
-            };
-            const pendingListDto: PicturePendingListResponseDto = {
-                items: [filePendingDto],
-                total: 1,
-                page: 1,
-                pageSize: 25,
-                totalPages: 1,
-            };
-            pictureApiService.getPending.mockReturnValue(of(pendingListDto));
-
-            spectator.service.getPending().subscribe(result => {
-                expect(result.items[0].pendingImageUrl).toBe('/images/pending/123_pp10.jpg');
-                done();
-            });
+            expect(emitted(spectator.service.getPending())).toEqual({ ...page, items: [pending] });
         });
     });
 
     describe('getPicturePending', () => {
-        it('should delegate to pictureApiService with picture id', () => {
-            pictureApiService.getPicturePending.mockReturnValue(of([mockPendingDto]));
+        it('should map the requests about one picture', () => {
+            pictureApiService.getPicturePending.mockReturnValue(of([requestDto]));
 
-            spectator.service.getPicturePending(123).subscribe();
-
+            expect(emitted(spectator.service.getPicturePending(123))).toEqual([pending]);
             expect(pictureApiService.getPicturePending).toHaveBeenCalledWith(123);
         });
 
-        it('should map picture pending DTOs to frontend model', done => {
-            const filePendingDto: PicturePendingDto = {
-                ...mockPendingDto,
-                pp_type: 'edit_both',
-                pp_width: 1024,
-                pp_height: 768,
+        it('should give the file a replacement asks for', () => {
+            const replacement: PictureRequestDto = {
+                ...requestDto,
+                type: 'replace',
+                imageUrl: '/images/pending/123_pp10.jpg',
             };
-            pictureApiService.getPicturePending.mockReturnValue(of([filePendingDto]));
+            pictureApiService.getPicturePending.mockReturnValue(of([replacement]));
 
-            spectator.service.getPicturePending(123).subscribe(result => {
-                expect(result).toHaveLength(1);
-                expect(result[0]).toEqual(
-                    expect.objectContaining({
-                        id: 10,
-                        pictureId: 123,
-                        pendingType: 'edit_both',
-                        title: 'Новая подпись',
-                        user: 'Пётр Петров',
-                        pendingImageUrl: '/images/pending/123_pp10.jpg',
-                    }),
-                );
-                done();
-            });
+            expect(emitted(spectator.service.getPicturePending(123))).toEqual([
+                {
+                    ...pending,
+                    type: 'replace',
+                    imageUrl: '/images/pending/123_pp10.jpg',
+                },
+            ]);
+        });
+
+        it('should leave out what a deletion does not ask for', () => {
+            const deletion: PictureRequestDto = {
+                ...requestDto,
+                type: 'delete',
+                title: null,
+                source: null,
+                requester: { id: 8, name: null },
+            };
+            pictureApiService.getPicturePending.mockReturnValue(of([deletion]));
+
+            expect(emitted(spectator.service.getPicturePending(123))).toEqual([
+                {
+                    ...pending,
+                    type: 'delete',
+                    title: undefined,
+                    source: undefined,
+                    requester: { id: 8, name: '' },
+                },
+            ]);
         });
     });
 
@@ -524,18 +363,16 @@ describe('PictureService', () => {
         });
     });
 
-    describe('getPictureArticles', () => {
-        it('should return articles from API', done => {
-            const articles: readonly PictureArticleDto[] = [
-                { id: 1, title: 'Статья 1' },
-                { id: 2, title: 'Статья 2' },
-            ];
-            pictureApiService.getPictureArticles.mockReturnValue(of(articles));
+    describe('getPictureUsage', () => {
+        it('should answer the articles and the news that show the picture', () => {
+            const usage: PictureUsage = {
+                articles: [{ id: 1, title: 'Статья' }],
+                news: [{ id: 1328, title: 'Новость' }],
+            };
+            pictureApiService.getPictureUsage.mockReturnValue(of(usage));
 
-            spectator.service.getPictureArticles(123).subscribe(result => {
-                expect(result).toEqual(articles);
-                done();
-            });
+            expect(emitted(spectator.service.getPictureUsage(123))).toEqual(usage);
+            expect(pictureApiService.getPictureUsage).toHaveBeenCalledWith(123);
         });
     });
 });

@@ -53,10 +53,7 @@ export function buildRows(
     let currentRowWidth = 0;
 
     for (const picture of pictures) {
-        const aspectRatio =
-            picture.width !== undefined && picture.height !== undefined && picture.height > 0
-                ? picture.width / picture.height
-                : DEFAULT_ASPECT_RATIO;
+        const aspectRatio = picture.height > 0 ? picture.width / picture.height : DEFAULT_ASPECT_RATIO;
 
         const maxDisplayHeight = getMaxDisplayHeight(picture);
         const effectiveHeight = Math.min(targetRowHeight, maxDisplayHeight);
@@ -89,10 +86,10 @@ export function outerRowHeight(row: PictureRow): number {
 /**
  * Max display height for a picture without exceeding its thumbnail resolution.
  * Thumbnails are generated at max THUMB_MAX_WIDTH × THUMB_MAX_HEIGHT (legacy ImageHelper).
- * Returns Infinity if dimensions are unknown (no limit).
+ * Returns Infinity for a zero height (no limit).
  */
 function getMaxDisplayHeight(picture: Picture): number {
-    if (picture.width === undefined || picture.height === undefined || picture.height === 0) {
+    if (picture.height === 0) {
         return Infinity;
     }
     const scale = Math.min(THUMB_MAX_WIDTH / picture.width, THUMB_MAX_HEIGHT / picture.height, 1);

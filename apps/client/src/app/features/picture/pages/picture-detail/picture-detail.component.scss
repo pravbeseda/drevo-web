@@ -84,13 +84,13 @@ $_available-height: calc(98vh - #{$header-height} - #{$_image-padding} * 2);
     }
 }
 
-.detail__articles {
+.detail__pages {
     display: flex;
     flex-direction: column;
     gap: 4px;
 }
 
-.detail__article-link {
+.detail__page-link {
     font-size: $font-size-md;
     color: var(--themed-link-color);
     text-decoration: none;

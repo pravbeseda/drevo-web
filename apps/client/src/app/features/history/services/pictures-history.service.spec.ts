@@ -2,35 +2,12 @@ import { PicturesHistoryService, buildDisplayItems, trackByFn } from './pictures
 import { PicturePreloadService } from '../../../services/pictures/picture-preload.service';
 import { PictureService } from '../../../services/pictures/picture.service';
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
-import { HttpErrorResponse } from '@angular/common/http';
 import { of, Subject, throwError } from 'rxjs';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { Picture, PicturePending, PicturePendingListResponse, PictureListResponse } from '@drevo-web/shared';
 
-const createPending = (overrides: Partial<PicturePending> = {}): PicturePending => ({
-    id: 1,
-    pictureId: 10,
-    pendingType: 'edit_title',
-    title: 'New Title',
-    source: undefined,
-    reason: undefined,
-    width: undefined,
-    height: undefined,
-    user: 'otheruser',
-    date: new Date('2026-04-25'),
-    currentTitle: 'Old Title',
-    currentSource: undefined,
-    currentThumbnailUrl: '/images/thumbs/folder/000010.jpg',
-    currentWidth: 800,
-    currentHeight: 600,
-    pendingImageUrl: undefined,
-    isPictureDeleted: false,
-    ...overrides,
-});
-
 const createPicture = (overrides: Partial<Picture> = {}): Picture => ({
     id: 10,
-    folder: 'folder',
     title: 'Test Picture',
     source: undefined,
     user: 'testuser',
@@ -42,11 +19,24 @@ const createPicture = (overrides: Partial<Picture> = {}): Picture => ({
     ...overrides,
 });
 
+const createPending = (overrides: Partial<PicturePending> = {}): PicturePending => ({
+    id: 1,
+    type: 'edit',
+    picture: createPicture(),
+    title: 'New Title',
+    source: undefined,
+    reason: undefined,
+    imageUrl: undefined,
+    requester: { id: 5, name: 'otheruser' },
+    date: new Date('2026-04-25'),
+    ...overrides,
+});
+
 const EMPTY_PENDING_RESPONSE: PicturePendingListResponse = {
     items: [],
     total: 0,
     page: 1,
-    pageSize: 200,
+    pageSize: 100,
     totalPages: 0,
 };
 
@@ -63,7 +53,6 @@ describe('PicturesHistoryService', () => {
     let mockPictureService: {
         getPending: jest.Mock;
         getPictures: jest.Mock;
-        rejectPending: jest.Mock;
     };
     let mockPicturePreload: { whenThumbnailsLoaded: jest.Mock };
 
@@ -86,7 +75,6 @@ describe('PicturesHistoryService', () => {
         mockPictureService = {
             getPending: jest.fn().mockReturnValue(of(EMPTY_PENDING_RESPONSE)),
             getPictures: jest.fn().mockReturnValue(of(EMPTY_RECENT_RESPONSE)),
-            rejectPending: jest.fn().mockReturnValue(of(undefined)),
         };
         mockPicturePreload = { whenThumbnailsLoaded: jest.fn(page => of(page)) };
         spectator = createService();
@@ -98,7 +86,7 @@ describe('PicturesHistoryService', () => {
                 items: [createPending()],
                 total: 1,
                 page: 1,
-                pageSize: 200,
+                pageSize: 100,
                 totalPages: 1,
             };
             const recentResponse: PictureListResponse = {
@@ -114,10 +102,15 @@ describe('PicturesHistoryService', () => {
 
             spectator.service.init();
 
-            expect(mockPictureService.getPending).toHaveBeenCalledWith(1, 200);
             expect(mockPictureService.getPictures).toHaveBeenCalledWith({ page: 1 });
             expect(spectator.service.hasPendingItems()).toBe(true);
             expect(spectator.service.hasRecentItems()).toBe(true);
+        });
+
+        it('should ask for as many requests as the API gives at once', () => {
+            spectator.service.init();
+
+            expect(mockPictureService.getPending).toHaveBeenCalledWith(1, 100);
         });
 
         it('should set error state on pending load failure', () => {
@@ -140,103 +133,29 @@ describe('PicturesHistoryService', () => {
     });
 
     describe('pendingGroups', () => {
-        it('should group pending items by pictureId', () => {
-            const pending1 = createPending({ id: 1, pictureId: 10 });
-            const pending2 = createPending({ id: 2, pictureId: 10, pendingType: 'edit_file' });
-            const pending3 = createPending({ id: 3, pictureId: 20, currentTitle: 'Other' });
+        it('should group pending items by picture, in the order the pictures come', () => {
+            const first = createPicture({ id: 20 });
+            const second = createPicture({ id: 10 });
+            const pending1 = createPending({ id: 1, picture: first });
+            const pending2 = createPending({ id: 2, picture: second });
+            const pending3 = createPending({ id: 3, picture: first, type: 'replace' });
 
             mockPictureService.getPending.mockReturnValue(
                 of({
                     items: [pending1, pending2, pending3],
                     total: 3,
                     page: 1,
-                    pageSize: 200,
+                    pageSize: 100,
                     totalPages: 1,
                 }),
             );
 
             spectator.service.init();
 
-            const groups = spectator.service.pendingGroups();
-            expect(groups).toHaveLength(2);
-            expect(groups[0].pictureId).toBe(10);
-            expect(groups[0].items).toHaveLength(2);
-            expect(groups[1].pictureId).toBe(20);
-            expect(groups[1].items).toHaveLength(1);
-        });
-    });
-
-    describe('removePending', () => {
-        const orphan = createPending({ id: 7, pictureId: 99, isPictureDeleted: true, currentTitle: undefined });
-
-        const initWithOrphan = (): void => {
-            mockPictureService.getPending.mockReturnValue(of({ ...EMPTY_PENDING_RESPONSE, items: [orphan], total: 1 }));
-            mockPictureService.getPictures.mockReturnValue(of(EMPTY_RECENT_RESPONSE));
-            spectator.service.init();
-        };
-
-        it('should reject the pending and drop it from the list', () => {
-            initWithOrphan();
-            mockPictureService.rejectPending.mockReturnValue(of(undefined));
-
-            spectator.service.removePending(7);
-
-            expect(mockPictureService.rejectPending).toHaveBeenCalledWith(7);
-            expect(spectator.service.pendingGroups()).toEqual([]);
-        });
-
-        it('should keep the pending in the list when rejection fails', () => {
-            initWithOrphan();
-            mockPictureService.rejectPending.mockReturnValue(throwError(() => new Error('boom')));
-
-            spectator.service.removePending(7);
-
-            expect(spectator.service.pendingGroups()).toHaveLength(1);
-        });
-
-        it('should drop the pending when it is already gone', () => {
-            initWithOrphan();
-            mockPictureService.rejectPending.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
-
-            spectator.service.removePending(7);
-
-            expect(spectator.service.pendingGroups()).toEqual([]);
-        });
-
-        it('should remove a second pending while the first is still in flight', () => {
-            const second = createPending({ id: 8, pictureId: 98, isPictureDeleted: true, currentTitle: undefined });
-            mockPictureService.getPending.mockReturnValue(
-                of({ ...EMPTY_PENDING_RESPONSE, items: [orphan, second], total: 2 }),
-            );
-            mockPictureService.getPictures.mockReturnValue(of(EMPTY_RECENT_RESPONSE));
-            spectator.service.init();
-            mockPictureService.rejectPending
-                .mockReturnValueOnce(new Subject<void>())
-                .mockReturnValueOnce(of(undefined));
-
-            spectator.service.removePending(7);
-            spectator.service.removePending(8);
-
-            expect(mockPictureService.rejectPending).toHaveBeenCalledTimes(2);
-            expect(spectator.service.pendingGroups()).toHaveLength(1);
-        });
-    });
-
-    describe('pendingGroups with a deleted picture', () => {
-        it('should carry the deleted flag onto the group', () => {
-            mockPictureService.getPending.mockReturnValue(
-                of({
-                    ...EMPTY_PENDING_RESPONSE,
-                    items: [createPending({ id: 7, pictureId: 99, isPictureDeleted: true, currentTitle: undefined })],
-                    total: 1,
-                }),
-            );
-            mockPictureService.getPictures.mockReturnValue(of(EMPTY_RECENT_RESPONSE));
-
-            spectator.service.init();
-
-            expect(spectator.service.pendingGroups()[0].isPictureDeleted).toBe(true);
-            expect(spectator.service.pendingGroups()[0].currentTitle).toBeUndefined();
+            expect(spectator.service.pendingGroups()).toEqual([
+                { picture: first, items: [pending1, pending3] },
+                { picture: second, items: [pending2] },
+            ]);
         });
     });
 
@@ -379,7 +298,7 @@ describe('PicturesHistoryService', () => {
                     items: [createPending()],
                     total: 1,
                     page: 1,
-                    pageSize: 200,
+                    pageSize: 100,
                     totalPages: 1,
                 }),
             );
@@ -419,7 +338,7 @@ describe('PicturesHistoryService', () => {
                     items: [createPending()],
                     total: 1,
                     page: 1,
-                    pageSize: 200,
+                    pageSize: 100,
                     totalPages: 1,
                 }),
             );
@@ -447,7 +366,7 @@ describe('PicturesHistoryService', () => {
                     items: [createPending()],
                     total: 1,
                     page: 1,
-                    pageSize: 200,
+                    pageSize: 100,
                     totalPages: 1,
                 }),
             );
@@ -530,7 +449,7 @@ describe('trackByFn', () => {
         expect(
             trackByFn(0, {
                 type: 'pending',
-                data: { pictureId: 10, currentTitle: '', currentThumbnailUrl: '', isPictureDeleted: false, items: [] },
+                data: { picture: createPicture({ id: 10 }), items: [] },
             }),
         ).toBe('pending-10');
     });
@@ -538,13 +457,12 @@ describe('trackByFn', () => {
     it('should return key for picture item', () => {
         const picture: Picture = {
             id: 5,
-            folder: 'f',
             title: 'T',
             source: undefined,
             user: 'u',
             date: new Date(),
-            width: undefined,
-            height: undefined,
+            width: 800,
+            height: 600,
             imageUrl: '',
             thumbnailUrl: '',
         };
@@ -563,25 +481,23 @@ describe('buildDisplayItems', () => {
         const items: Picture[] = [
             {
                 id: 1,
-                folder: 'f',
                 title: 'A',
                 source: undefined,
                 user: 'u',
                 date: new Date('2026-04-26'),
-                width: undefined,
-                height: undefined,
+                width: 800,
+                height: 600,
                 imageUrl: '',
                 thumbnailUrl: '',
             },
             {
                 id: 2,
-                folder: 'f',
                 title: 'B',
                 source: undefined,
                 user: 'u',
                 date: new Date('2026-04-25'),
-                width: undefined,
-                height: undefined,
+                width: 800,
+                height: 600,
                 imageUrl: '',
                 thumbnailUrl: '',
             },

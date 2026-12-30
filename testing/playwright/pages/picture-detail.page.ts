@@ -9,11 +9,15 @@ export class PictureDetailPage extends BasePage {
     readonly dimensions = this.page.getByTestId('detail-dimensions');
 
     // Articles section
-    readonly articlesLoading = this.page.getByTestId('detail-articles-loading');
     readonly articles = this.page.getByTestId('detail-articles');
     readonly articleLinks = this.page.getByTestId('detail-article-link');
     readonly articlesEmpty = this.page.getByTestId('detail-articles-empty');
     readonly articlesError = this.page.getByTestId('detail-articles-error');
+
+    // News section, there only when some news show the picture
+    readonly newsLabel = this.page.getByText('Используется в новостях');
+    readonly news = this.page.getByTestId('detail-news');
+    readonly newsLinks = this.page.getByTestId('detail-news-link');
 
     // Pending banners
     readonly pendingBanners = this.page.getByTestId('pending-banner');

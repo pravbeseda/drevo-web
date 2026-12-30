@@ -1,10 +1,20 @@
-import { test, expect, mockGlobalHistory, mockGlobalHistoryError } from '../../fixtures';
+import {
+    test,
+    expect,
+    mockGlobalHistory,
+    mockGlobalHistoryError,
+    mockNewsHistory,
+    mockPicturesEmpty,
+    mockPicturesPendingEmpty,
+    mockReviewsSummary,
+} from '../../fixtures';
 import { createArticleHistoryResponse } from '../../mocks';
 import { HistoryPage } from '../../pages/history.page';
 
 test.describe('History page', () => {
     test.beforeEach(async ({ authenticatedPage: page }) => {
         await mockGlobalHistory(page);
+        await mockReviewsSummary(page);
         await page.goto('/history/articles');
     });
 
@@ -41,6 +51,7 @@ test.describe('History page', () => {
     });
 
     test('clicking news tab navigates to /history/news', async ({ authenticatedPage: page }) => {
+        await mockNewsHistory(page, createArticleHistoryResponse([]));
         const history = new HistoryPage(page);
         await history.waitForReady();
         await history.tabNews.click();
@@ -54,6 +65,8 @@ test.describe('History page', () => {
     });
 
     test('clicking pictures tab navigates to /history/pictures', async ({ authenticatedPage: page }) => {
+        await mockPicturesPendingEmpty(page);
+        await mockPicturesEmpty(page);
         const history = new HistoryPage(page);
         await history.waitForReady();
 

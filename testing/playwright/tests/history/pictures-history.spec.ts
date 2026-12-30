@@ -9,26 +9,19 @@ import {
     mockPicturesPendingError,
     mockPictureImages,
     mockPictureDetail,
-    mockPictureArticles,
+    mockPictureUsage,
     mockPicturePending,
-    mockPictureRejectPending,
 } from '../../fixtures';
-import { getNotification } from '../../helpers/notification';
-import {
-    createOrphanPicturePendingDto,
-    createPicturePendingDto,
-    createPictureDto,
-    createPicturesListResponse,
-} from '../../mocks';
+import { createPictureDto, createPictureRequestDto, createPicturesListResponse, mockPictureData } from '../../mocks';
 import { PicturesHistoryPage } from '../../pages/pictures-history.page';
 import { assertIsDefined } from '@drevo-web/shared';
 
+/** The largest page the API gives; it answers 400 to a request for a larger one. */
+const MAX_PAGE_SIZE = 100;
+
 test.describe('Pictures history page', () => {
     test('shows recent items list', async ({ authenticatedPage: page }) => {
-        const pictures = [
-            createPictureDto({ pic_id: 1, pic_title: 'Первая' }),
-            createPictureDto({ pic_id: 2, pic_title: 'Вторая' }),
-        ];
+        const pictures = [createPictureDto({ id: 1, title: 'Первая' }), createPictureDto({ id: 2, title: 'Вторая' })];
         await mockPicturesPendingEmpty(page);
         await mockPicturesApi(page, createPicturesListResponse(pictures));
         await mockPictureImages(page);
@@ -66,13 +59,9 @@ test.describe('Pictures history page', () => {
 
     test('shows pending cards when pending items exist', async ({ authenticatedPage: page }) => {
         await mockPicturesPendingList(page, [
-            createPicturePendingDto({
-                pp_id: 1,
-                pp_pic_id: 10,
-                pp_type: 'edit_title',
-                pp_title: 'Новое описание',
-                pp_user: 'editor',
-                pic_title: 'Картинка А',
+            createPictureRequestDto({
+                picture: createPictureDto({ id: 10, title: 'Картинка А' }),
+                title: 'Новое описание',
             }),
         ]);
         await mockPicturesEmpty(page);
@@ -88,13 +77,12 @@ test.describe('Pictures history page', () => {
 
     test('shows pending type label and author', async ({ authenticatedPage: page }) => {
         await mockPicturesPendingList(page, [
-            createPicturePendingDto({
-                pp_id: 1,
-                pp_pic_id: 10,
-                pp_type: 'delete',
-                pp_title: null,
-                pp_user: 'moderator',
-                pic_title: 'Удаляемая',
+            createPictureRequestDto({
+                type: 'delete',
+                picture: createPictureDto({ id: 10, uploader: { id: 601, name: 'Загрузивший' } }),
+                title: null,
+                reason: 'Дубликат',
+                requester: { id: 602, name: 'Просящий' },
             }),
         ]);
         await mockPicturesEmpty(page);
@@ -105,16 +93,16 @@ test.describe('Pictures history page', () => {
         await history.waitForReady();
 
         await expect(history.pendingItemTypes.first()).toHaveText('Удаление иллюстрации');
-        await expect(history.pendingItemAuthors.first()).toHaveText('moderator');
+        await expect(history.pendingItemAuthors.first()).toHaveText('Просящий');
     });
 
     test('shows the proposed source and the reason', async ({ authenticatedPage: page }) => {
         await mockPicturesPendingList(page, [
-            createPicturePendingDto({
-                pp_title: 'Картинка А',
-                pic_title: 'Картинка А',
-                pp_source: 'Архив музея',
-                pp_reason: 'Нашёлся оригинал',
+            createPictureRequestDto({
+                picture: createPictureDto({ title: 'Картинка А' }),
+                title: 'Картинка А',
+                source: 'Архив музея',
+                reason: 'Нашёлся оригинал',
             }),
         ]);
         await mockPicturesEmpty(page);
@@ -130,20 +118,18 @@ test.describe('Pictures history page', () => {
     });
 
     test('groups multiple pending for same picture into one card', async ({ authenticatedPage: page }) => {
+        const shared = createPictureDto({ id: 10, title: 'Общая картинка' });
+        const other = createPictureDto({ id: 20, title: 'Другая картинка' });
         await mockPicturesPendingList(page, [
-            createPicturePendingDto({
-                pp_id: 1,
-                pp_pic_id: 10,
-                pp_type: 'edit_title',
-                pp_user: 'user1',
-                pic_title: 'Общая картинка',
-            }),
-            createPicturePendingDto({
-                pp_id: 2,
-                pp_pic_id: 10,
-                pp_type: 'edit_file',
-                pp_user: 'user2',
-                pic_title: 'Общая картинка',
+            createPictureRequestDto({ id: 1, picture: shared }),
+            createPictureRequestDto({ id: 2, picture: other }),
+            createPictureRequestDto({
+                id: 3,
+                type: 'replace',
+                picture: shared,
+                title: shared.title,
+                source: shared.source,
+                imageUrl: '/images/pending/10_pp3.jpg',
             }),
         ]);
         await mockPicturesEmpty(page);
@@ -153,24 +139,15 @@ test.describe('Pictures history page', () => {
         const history = new PicturesHistoryPage(page);
         await history.waitForReady();
 
-        await expect(history.pendingCards).toHaveCount(1);
-        await expect(history.pendingItemTypes).toHaveCount(2);
+        await expect(history.pendingCardTitles).toHaveText(['Общая картинка', 'Другая картинка']);
+        await expect(history.pendingItemTypes).toHaveText(['Изменение описания', 'Замена файла', 'Изменение описания']);
     });
 
     test('shows pending cards above recent items', async ({ authenticatedPage: page }) => {
         await mockPicturesPendingList(page, [
-            createPicturePendingDto({
-                pp_id: 1,
-                pp_pic_id: 10,
-                pp_type: 'edit_title',
-                pp_user: 'editor',
-                pic_title: 'Pending картинка',
-            }),
+            createPictureRequestDto({ picture: createPictureDto({ id: 10, title: 'Pending картинка' }) }),
         ]);
-        await mockPicturesApi(
-            page,
-            createPicturesListResponse([createPictureDto({ pic_id: 20, pic_title: 'Недавняя' })]),
-        );
+        await mockPicturesApi(page, createPicturesListResponse([createPictureDto({ id: 20, title: 'Недавняя' })]));
         await mockPictureImages(page);
 
         await page.goto('/history/pictures');
@@ -189,12 +166,10 @@ test.describe('Pictures history page', () => {
 
     test('shows only pending cards when recent is empty', async ({ authenticatedPage: page }) => {
         await mockPicturesPendingList(page, [
-            createPicturePendingDto({
-                pp_id: 1,
-                pp_pic_id: 10,
-                pp_type: 'edit_both',
-                pp_user: 'editor',
-                pic_title: 'Только pending',
+            createPictureRequestDto({
+                type: 'replace',
+                picture: createPictureDto({ id: 10, title: 'Только pending' }),
+                imageUrl: '/images/pending/10_pp1.jpg',
             }),
         ]);
         await mockPicturesEmpty(page);
@@ -210,19 +185,12 @@ test.describe('Pictures history page', () => {
 
     test('clicking pending card navigates to picture detail', async ({ authenticatedPage: page }) => {
         const PICTURE_ID = 42;
-        await mockPicturesPendingList(page, [
-            createPicturePendingDto({
-                pp_id: 1,
-                pp_pic_id: PICTURE_ID,
-                pp_type: 'edit_title',
-                pp_user: 'editor',
-                pic_title: 'Navigable',
-            }),
-        ]);
+        const picture = createPictureDto({ id: PICTURE_ID, title: 'Navigable' });
+        await mockPicturesPendingList(page, [createPictureRequestDto({ picture })]);
         await mockPicturesEmpty(page);
         await mockPictureImages(page);
-        await mockPictureDetail(page, PICTURE_ID, createPictureDto({ pic_id: PICTURE_ID }));
-        await mockPictureArticles(page, PICTURE_ID, []);
+        await mockPictureDetail(page, PICTURE_ID, picture);
+        await mockPictureUsage(page, PICTURE_ID, mockPictureData.noUsage);
         await mockPicturePending(page, PICTURE_ID, []);
 
         await page.goto('/history/pictures');
@@ -233,10 +201,12 @@ test.describe('Pictures history page', () => {
         await expect(page).toHaveURL(`/pictures/${PICTURE_ID}`);
     });
 
-    test('marks a pending whose picture was deleted', async ({ authenticatedPage: page }) => {
-        await mockPicturesPendingList(page, [
-            createOrphanPicturePendingDto({ pp_id: 7, pp_pic_id: 99, pp_user: 'moderator' }),
-        ]);
+    test('asks for no more requests at once than the API gives', async ({ authenticatedPage: page }) => {
+        await mockPicturesPendingList(page, [createPictureRequestDto()]);
+        await page.route(/\/api\/v2\/picture-requests\?/, route => {
+            const size = Number(new URL(route.request().url()).searchParams.get('size'));
+            return size > MAX_PAGE_SIZE ? route.fulfill({ status: 400 }) : route.fallback();
+        });
         await mockPicturesEmpty(page);
         await mockPictureImages(page);
 
@@ -244,48 +214,12 @@ test.describe('Pictures history page', () => {
         const history = new PicturesHistoryPage(page);
         await history.waitForReady();
 
-        await history.expectDeletedPictureCard('Иллюстрация удалена');
-        await history.expectDeleteButtonCount(1);
-    });
-
-    test('removes a pending of a deleted picture from the list', async ({ authenticatedPage: page }) => {
-        await mockPicturesPendingList(page, [
-            createOrphanPicturePendingDto({ pp_id: 7, pp_pic_id: 99, pp_user: 'moderator' }),
-        ]);
-        await mockPicturesEmpty(page);
-        await mockPictureImages(page);
-        await mockPictureRejectPending(page, 7);
-
-        await page.goto('/history/pictures');
-        const history = new PicturesHistoryPage(page);
-        await history.waitForReady();
-
-        await history.deleteFirstPending();
-
-        await expect(getNotification(page, 'success')).toBeVisible();
-        await history.expectPendingCardCount(0);
-        await history.expectEmptyState();
-    });
-
-    test('shows no removal affordance while the picture exists', async ({ authenticatedPage: page }) => {
-        await mockPicturesPendingList(page, [createPicturePendingDto({ pp_id: 1, pp_pic_id: 1 })]);
-        await mockPicturesEmpty(page);
-        await mockPictureImages(page);
-
-        await page.goto('/history/pictures');
-        const history = new PicturesHistoryPage(page);
-        await history.waitForReady();
-
-        await history.expectDeleteButtonCount(0);
-        await history.expectNoDeletedPictureCard();
+        await expect(history.pendingCards).toHaveCount(1);
     });
 
     test('shows inline pending error when pending fails but recent loads', async ({ authenticatedPage: page }) => {
         await mockPicturesPendingError(page);
-        await mockPicturesApi(
-            page,
-            createPicturesListResponse([createPictureDto({ pic_id: 1, pic_title: 'Недавняя' })]),
-        );
+        await mockPicturesApi(page, createPicturesListResponse([createPictureDto({ id: 1, title: 'Недавняя' })]));
         await mockPictureImages(page);
 
         await page.goto('/history/pictures');
@@ -300,14 +234,12 @@ test.describe('Pictures history page', () => {
 
     test('clicking recent item navigates to picture detail', async ({ authenticatedPage: page }) => {
         const PICTURE_ID = 33;
+        const picture = createPictureDto({ id: PICTURE_ID, title: 'Click me' });
         await mockPicturesPendingEmpty(page);
-        await mockPicturesApi(
-            page,
-            createPicturesListResponse([createPictureDto({ pic_id: PICTURE_ID, pic_title: 'Click me' })]),
-        );
+        await mockPicturesApi(page, createPicturesListResponse([picture]));
         await mockPictureImages(page);
-        await mockPictureDetail(page, PICTURE_ID, createPictureDto({ pic_id: PICTURE_ID }));
-        await mockPictureArticles(page, PICTURE_ID, []);
+        await mockPictureDetail(page, PICTURE_ID, picture);
+        await mockPictureUsage(page, PICTURE_ID, mockPictureData.noUsage);
         await mockPicturePending(page, PICTURE_ID, []);
 
         await page.goto('/history/pictures');

@@ -10,12 +10,12 @@ const list = new Intl.ListFormat('ru');
 
 /** Names what a request changes. Its type cannot: it tells which fields were sent, not which differ. */
 export function pendingLabel(pending: PicturePending): string {
-    if (pending.pendingType === 'delete') return 'Удаление иллюстрации';
+    if (pending.type === 'delete') return 'Удаление иллюстрации';
 
     const parts = [
         hasNewTitle(pending) ? 'описания' : undefined,
         hasNewSource(pending) ? 'источника' : undefined,
-        pending.pendingType === 'edit_title' ? undefined : 'файла',
+        pending.type === 'replace' ? 'файла' : undefined,
     ].filter(part => part !== undefined);
 
     if (parts.length === 1 && parts[0] === 'файла') return 'Замена файла';
@@ -32,14 +32,13 @@ export function pendingTexts(pending: PicturePending): readonly PendingText[] {
     return texts;
 }
 
-function hasNewTitle({ pendingType, title, currentTitle }: PicturePending): boolean {
-    if (title === undefined || (pendingType !== 'edit_title' && pendingType !== 'edit_both')) return false;
+function hasNewTitle({ title, picture }: PicturePending): boolean {
     // The API trims what it is sent, and an old title may still carry blanks nobody sees on the page.
-    return collapseBlanks(title) !== collapseBlanks(currentTitle ?? '');
+    return title !== undefined && collapseBlanks(title) !== collapseBlanks(picture.title);
 }
 
-function hasNewSource({ source, currentSource }: PicturePending): boolean {
-    return source !== undefined && source !== currentSource;
+function hasNewSource({ source, picture }: PicturePending): boolean {
+    return source !== undefined && source !== picture.source;
 }
 
 function collapseBlanks(text: string): string {
