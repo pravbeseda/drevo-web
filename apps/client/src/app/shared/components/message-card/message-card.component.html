@@ -98,5 +98,14 @@
         >
             Ссылка на сообщение
         </ui-dropdown-menu-item>
+        @if (canModerate()) {
+            <ui-dropdown-menu-item
+                icon="delete"
+                data-testid="message-delete"
+                (clicked)="delete.emit()"
+            >
+                Удалить
+            </ui-dropdown-menu-item>
+        }
     </ui-dropdown-menu>
 </ng-template>

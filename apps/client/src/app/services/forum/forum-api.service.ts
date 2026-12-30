@@ -156,6 +156,20 @@ export class ForumApiService {
     }
 
     /**
+     * Delete a message; the first one of a topic takes the topic with it. One
+     * that is gone already is as good as deleted, so a 404 stays away from the
+     * error toast.
+     */
+    deleteMessage(id: number): Observable<void> {
+        return this.http.delete<void>(`${this.apiUrl}/api/v2/forum/messages/${id}`, {
+            withCredentials: true,
+            context: new HttpContext()
+                .set(SKIP_ERROR_FOR_STATUSES, [NOT_FOUND_STATUS])
+                .set(CUSTOM_ERROR_MESSAGE, 'Не удалось удалить сообщение.'),
+        });
+    }
+
+    /**
      * Move the reader's read watermark of a topic up to a message. The client
      * sends it as the reader scrolls, unasked, so a failure stays away from
      * the error toast.

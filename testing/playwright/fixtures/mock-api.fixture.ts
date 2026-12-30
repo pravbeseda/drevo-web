@@ -745,6 +745,13 @@ export async function mockForumEditMessageApi(
     );
 }
 
+/** Mock DELETE /api/v2/forum/messages/:id */
+export async function mockForumDeleteMessageApi(page: Page, messageId: number): Promise<void> {
+    await page.route(new RegExp(`/api/v2/forum/messages/${messageId}$`), route =>
+        route.request().method() === 'DELETE' ? route.fulfill({ status: 204 }) : route.fallback(),
+    );
+}
+
 /**
  * Mock PUT /api/v2/forum/topics/:id/read — answers every report with `reply`
  * and hands back the message ids reported, in order.

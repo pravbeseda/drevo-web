@@ -1,9 +1,11 @@
 import { AuthService } from '../../../services/auth/auth.service';
+import { ForumMessageRemovalService, RemovedMessage } from '../../../services/forum/forum-message-removal.service';
 import { ForumReadService } from '../../../services/forum/forum-read.service';
 import { ForumService } from '../../../services/forum/forum.service';
 import { buildForumFeed } from '../../helpers/forum-feed';
 import { isMessageRead } from '../../helpers/forum-read';
 import { readForumAnchor } from '../../helpers/forum-route-params';
+import { mergePage } from '../../helpers/merge-page';
 import { ForumTopicResolveResult } from '../../services/forum-topic-page/forum-topic-page-data.service';
 import { ErrorComponent } from '../error/error.component';
 import { ForumComposerComponent } from '../forum-composer/forum-composer.component';
@@ -29,7 +31,7 @@ import { LoggerService } from '@drevo-web/core';
 import { ForumMessage, ForumPostedMessage, ForumTopicPage } from '@drevo-web/shared';
 import { ScrollbarDirective } from '@drevo-web/ui/scrollbar';
 import { EMPTY, Observable, Subject, of } from 'rxjs';
-import { catchError, filter, map, mergeMap, switchMap, tap } from 'rxjs/operators';
+import { catchError, filter, map, mergeMap, startWith, switchMap, take, tap } from 'rxjs/operators';
 
 /** Which way «load more» walks out of the page the resolver served. */
 type LoadDirection = 'previous' | 'next';
@@ -39,6 +41,9 @@ type OpeningPosition = number | 'unread' | 'end' | 'top';
 
 /** Sub-pixel rounding of a scroll position the feed set itself. */
 const SCROLL_TOLERANCE_PX = 1;
+
+/** `topic/:id`, which the address of a topic adds to the address of its list. */
+const TOPIC_SEGMENTS = 2;
 
 @Component({
     selector: 'app-topic-page',
@@ -52,10 +57,12 @@ export class TopicPageComponent {
     private readonly router = inject(Router);
     private readonly forumService = inject(ForumService);
     private readonly forumReadService = inject(ForumReadService);
+    private readonly removal = inject(ForumMessageRemovalService);
     private readonly document = inject(DOCUMENT);
     private readonly injector = inject(Injector);
     private readonly logger = inject(LoggerService).withContext('ForumTopicPage');
     private readonly loadMoreSubject = new Subject<LoadDirection>();
+    private readonly takenOutSubject = new Subject<void>();
 
     private readonly _resolveResult = signal<ForumTopicResolveResult | undefined>(undefined);
     private readonly _messages = signal<readonly ForumMessage[]>([]);
@@ -68,9 +75,10 @@ export class TopicPageComponent {
         previous: signal<TopicFeedEdgeState>('idle'),
         next: signal<TopicFeedEdgeState>('idle'),
     };
-    private readonly ownId = toSignal(inject(AuthService).user$.pipe(map(user => user?.id)));
+    private readonly user = toSignal(inject(AuthService).user$);
     private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
     private readonly messagesElement = viewChild<ElementRef<HTMLElement>>('messages');
+    private readonly composer = viewChild(ForumComposerComponent);
     private readonly unreadDivider = viewChild<ElementRef<HTMLElement>>('unreadDivider');
     private releaseOpeningPosition: (() => void) | undefined;
 
@@ -85,7 +93,8 @@ export class TopicPageComponent {
     readonly topicPath = this._topicPath.asReadonly();
     readonly previousState = this._loadState.previous.asReadonly();
     readonly nextState = this._loadState.next.asReadonly();
-    readonly feed = computed(() => buildForumFeed(this._messages(), this.ownId()));
+    readonly feed = computed(() => buildForumFeed(this._messages(), this.user()?.id));
+    readonly canModerate = computed(() => this.user()?.permissions.canModerate ?? false);
 
     readonly topic = computed(() => {
         const result = this._resolveResult();
@@ -130,6 +139,12 @@ export class TopicPageComponent {
                 takeUntilDestroyed(),
             )
             .subscribe(({ direction, page }) => this.mergePage(direction, page));
+        this.removal.removed$
+            .pipe(
+                filter(({ topicId }) => topicId === this.topic()?.id),
+                takeUntilDestroyed(),
+            )
+            .subscribe(removed => this.applyRemoved(removed));
         inject(DestroyRef).onDestroy(() => this.releaseOpeningPosition?.());
 
         afterRenderEffect(onCleanup => {
@@ -172,11 +187,50 @@ export class TopicPageComponent {
 
     /** An edit that sent the message to a moderator takes it out of the topic. */
     onEdited({ message, approved }: ForumPostedMessage): void {
+        if (approved) {
+            this._messages.update(messages => messages.map(current => (current.id === message.id ? message : current)));
+        } else {
+            this.takeOut(message.id);
+        }
+    }
+
+    onDelete({ id }: ForumMessage): void {
+        const topicId = this.topic()?.id;
+        if (topicId === undefined) {
+            return;
+        }
+        const opensTopic = !this.hasPrevious() && this._messages()[0]?.id === id;
+        this.removal.delete({ topicId, messageId: id, opensTopic });
+    }
+
+    private applyRemoved({ messageId, opensTopic }: RemovedMessage): void {
+        if (opensTopic) {
+            void this.router.navigate(['/', ...this._topicPath().slice(0, -TOPIC_SEGMENTS)]);
+        } else {
+            this.forget(messageId);
+        }
+    }
+
+    /** The answers to a deleted message answer the topic from now on, as the server has it. */
+    private forget(messageId: number): void {
+        this.takeOut(messageId);
         this._messages.update(messages =>
-            approved
-                ? messages.map(current => (current.id === message.id ? message : current))
-                : messages.filter(({ id }) => id !== message.id),
+            messages.map(message => (message.parentId === messageId ? { ...message, parentId: undefined } : message)),
         );
+        this.composer()?.forget(messageId);
+    }
+
+    /**
+     * Every message below the one taken out moves up by one, so while there
+     * are pages to load the last loaded one is due again, for the message that
+     * moved onto it. It does so for a message above the loaded pages as well.
+     */
+    private takeOut(messageId: number): void {
+        this._messages.update(messages => messages.filter(({ id }) => id !== messageId));
+        if (this.hasNext()) {
+            this._lastPage.update(page => Math.max(this._firstPage(), page) - 1);
+        }
+        this.takenOutSubject.next();
     }
 
     private applyResolved(result: ForumTopicResolveResult): void {
@@ -220,7 +274,15 @@ export class TopicPageComponent {
             // One direction must not cancel the other, so the two requests run
             // side by side; a second trigger in the same direction is already
             // refused by the loading state the `filter` reads.
-            mergeMap(direction => this.fetchPage(topicId, direction).pipe(map(page => ({ direction, page })))),
+            mergeMap(direction =>
+                this.takenOutSubject.pipe(
+                    startWith(undefined),
+                    // A message taken out shifts a page still on its way, so that page is asked for again.
+                    switchMap(() => this.fetchPage(topicId, direction)),
+                    take(1),
+                    map(page => ({ direction, page })),
+                ),
+            ),
         );
     }
 
@@ -243,10 +305,10 @@ export class TopicPageComponent {
 
         if (direction === 'previous') {
             this.keepInPlace(this._messages()[0]);
-            this._messages.set([...page.messages.items, ...this._messages()]);
+            this._messages.set(mergePage(page.messages.items, this._messages(), message => message.id));
             this._firstPage.set(page.messages.page);
         } else {
-            this._messages.set([...this._messages(), ...page.messages.items]);
+            this._messages.set(mergePage(this._messages(), page.messages.items, message => message.id));
             this._lastPage.set(page.messages.page);
         }
         this._totalPages.set(page.messages.totalPages);

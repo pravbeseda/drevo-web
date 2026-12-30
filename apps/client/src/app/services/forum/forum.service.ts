@@ -32,6 +32,7 @@ const REFUSED_STATUS = 422;
  * silent for it, so every cause gets a message under the form.
  */
 const FORBIDDEN_STATUS = 403;
+const NOT_FOUND_STATUS = 404;
 /** What to tell the reader about a 403, by its problem type. */
 const FORBIDDEN_MESSAGES: ReadonlyMap<string | undefined, string> = new Map([
     // A `readonly` — banned — account.
@@ -134,6 +135,22 @@ export class ForumService {
      */
     editMessage(id: number, text: string): Observable<ForumPostOutcome> {
         return this.outcome(this.forumApiService.editMessage(id, { text }));
+    }
+
+    /**
+     * Delete a message, and with the first one of a topic the whole topic. A
+     * message somebody else has deleted meanwhile counts as deleted.
+     */
+    deleteMessage(id: number): Observable<void> {
+        return this.forumApiService
+            .deleteMessage(id)
+            .pipe(
+                catchError((error: unknown) =>
+                    error instanceof HttpErrorResponse && error.status === NOT_FOUND_STATUS
+                        ? of(undefined)
+                        : throwError(() => error),
+                ),
+            );
     }
 
     private outcome(posted$: Observable<ForumPostedMessageDto>): Observable<ForumPostOutcome> {

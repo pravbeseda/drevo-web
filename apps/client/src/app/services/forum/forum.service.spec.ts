@@ -506,4 +506,35 @@ describe('ForumService', () => {
             expect(error).toBe(failure);
         });
     });
+
+    describe('deleteMessage', () => {
+        const remove = (): { readonly deleted: boolean; readonly error: unknown } => {
+            let deleted = false;
+            let error: unknown;
+            spectator.service
+                .deleteMessage(100)
+                .subscribe({ next: () => (deleted = true), error: (err: unknown) => (error = err) });
+            return { deleted, error };
+        };
+
+        it('should delete the message', () => {
+            forumApiService.deleteMessage.mockReturnValue(of(undefined));
+
+            expect(remove()).toEqual({ deleted: true, error: undefined });
+            expect(forumApiService.deleteMessage).toHaveBeenCalledWith(100);
+        });
+
+        it('should take a message that is gone already for deleted', () => {
+            forumApiService.deleteMessage.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+
+            expect(remove()).toEqual({ deleted: true, error: undefined });
+        });
+
+        it('should pass any other failure on', () => {
+            const failure = new HttpErrorResponse({ status: 403 });
+            forumApiService.deleteMessage.mockReturnValue(throwError(() => failure));
+
+            expect(remove()).toEqual({ deleted: false, error: failure });
+        });
+    });
 });

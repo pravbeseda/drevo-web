@@ -1,3 +1,4 @@
+import { ForumMessageRemovalService } from '../../../services/forum/forum-message-removal.service';
 import { ForumReadService } from '../../../services/forum/forum-read.service';
 import { mergePage } from '../../helpers/merge-page';
 import { Injectable, inject, signal } from '@angular/core';
@@ -53,6 +54,10 @@ export class TopicListPagesService {
                 takeUntilDestroyed(),
             )
             .subscribe();
+        inject(ForumMessageRemovalService)
+            .removed$.pipe(takeUntilDestroyed())
+            // The row of a topic quotes its last message, which may be the deleted one.
+            .subscribe(({ topicId, opensTopic }) => (opensTopic ? this.remove(topicId) : this.refresh()));
     }
 
     /** Starts over from the first page, or from nothing when there is no list to page through. */
@@ -92,6 +97,18 @@ export class TopicListPagesService {
         if (this._loadState() === 'failed') {
             this.requestNextPage();
         }
+    }
+
+    /**
+     * Takes a deleted topic out. Every topic below it moves up by one, so the
+     * first page and the last loaded one are due again for those that moved onto them.
+     */
+    private remove(topicId: number): void {
+        this._items.update(items => items.filter(item => item.id !== topicId));
+        if (this.lastPage > 1) {
+            this.lastPage -= 1;
+        }
+        this.refresh();
     }
 
     /** The rows just loaded count every read reported before them. */

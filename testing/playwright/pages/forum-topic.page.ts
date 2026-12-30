@@ -172,6 +172,12 @@ export class ForumTopicPage extends BasePage {
         await this.menuEdit.click();
     }
 
+    /** «Удалить» from the ⋯ menu of a card; only a moderator has it. */
+    async delete(id: number): Promise<void> {
+        await this.openMenu(id);
+        await this.page.getByTestId('message-delete').click();
+    }
+
     async openMenu(id: number): Promise<void> {
         await this.revealActions(id);
         await this.message(id).getByTestId('message-more').click();

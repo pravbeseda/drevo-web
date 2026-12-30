@@ -207,6 +207,17 @@ export class ForumComposerComponent {
         this.leaveEdit(() => this.openEditSubject.next({ message, overReply: true }));
     }
 
+    /** The message is deleted: its edit goes with it, and a reply to it becomes one to the topic. */
+    forget(messageId: number): void {
+        if (this._replyTarget()?.id === messageId) {
+            this._replyTarget.set(undefined);
+        }
+        if (this.edit.message()?.id === messageId) {
+            this.edit.stop();
+            this.closeEdit();
+        }
+    }
+
     cancelTarget(): void {
         if (this.edit.message()) {
             this.leaveEdit();
@@ -424,10 +435,14 @@ export class ForumComposerComponent {
             .leave(this.textTopicId())
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe(() => {
-                this._error.set(undefined);
-                this._expanded.set(false);
+                this.closeEdit();
                 next?.();
             });
+    }
+
+    private closeEdit(): void {
+        this._error.set(undefined);
+        this._expanded.set(false);
     }
 
     private enterTopic(topicId: number): void {

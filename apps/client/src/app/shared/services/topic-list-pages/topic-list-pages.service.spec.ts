@@ -1,4 +1,5 @@
 import { TopicListPagesService } from './topic-list-pages.service';
+import { ForumMessageRemovalService, RemovedMessage } from '../../../services/forum/forum-message-removal.service';
 import { ForumReadService } from '../../../services/forum/forum-read.service';
 import { LoggerService } from '@drevo-web/core';
 import { MockLogger, MockLoggerService, mockLoggerProvider } from '@drevo-web/core/testing';
@@ -31,6 +32,7 @@ describe('TopicListPagesService', () => {
     let spectator: SpectatorService<TopicListPagesService>;
     let fetchPage: jest.Mock;
     let logger: MockLogger;
+    let removed: Subject<RemovedMessage>;
 
     const createService = createServiceFactory({
         service: TopicListPagesService,
@@ -39,7 +41,10 @@ describe('TopicListPagesService', () => {
     });
 
     beforeEach(() => {
-        spectator = createService();
+        removed = new Subject();
+        spectator = createService({
+            providers: [{ provide: ForumMessageRemovalService, useValue: { removed$: removed } }],
+        });
         logger = (spectator.inject(LoggerService) as unknown as MockLoggerService).mockLogger;
         fetchPage = jest.fn().mockReturnValue(of(createPage(2, [2])));
     });
@@ -279,6 +284,54 @@ describe('TopicListPagesService', () => {
             spectator.service.refresh();
 
             expect(fetchPage).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('a deletion', () => {
+        const announce = (opensTopic: boolean): void => removed.next({ topicId: 1, messageId: 10, opensTopic });
+
+        it('of a message loads the first page again, which may quote it', () => {
+            spectator.service.reset(createPage(1, [1, 2]), fetchPage);
+
+            announce(false);
+
+            expect(fetchPage.mock.calls).toEqual([[1]]);
+            expect(ids()).toContain(1);
+        });
+
+        it('of a topic drops its row at once and loads the first page again, which another topic has moved onto', () => {
+            const firstPage = new Subject<ForumTopicListResponse>();
+            spectator.service.reset(createPage(1, [1, 2]), fetchPage);
+            fetchPage.mockReturnValue(firstPage);
+
+            announce(true);
+            expect(ids()).toEqual([2]);
+
+            firstPage.next(createPage(1, [2, 3]));
+            expect(fetchPage.mock.calls).toEqual([[1]]);
+            expect(ids()).toEqual([2, 3]);
+        });
+
+        it('asks for nothing when there is no list', () => {
+            spectator.service.reset(undefined, fetchPage);
+
+            announce(true);
+
+            expect(fetchPage).not.toHaveBeenCalled();
+        });
+
+        it('misses no topic that moved up from a page not loaded yet', () => {
+            const server = [1, 2, 3, 4, 5, 6];
+            fetchPage.mockImplementation((page: number) => of(createPage(page, server.slice(page * 2 - 2, page * 2))));
+            spectator.service.reset(createPage(1, [1, 2]), fetchPage);
+            spectator.service.loadMore();
+            server.shift();
+
+            announce(true);
+            spectator.service.loadMore();
+            spectator.service.loadMore();
+
+            expect(ids()).toEqual([2, 3, 4, 5, 6]);
         });
     });
 });

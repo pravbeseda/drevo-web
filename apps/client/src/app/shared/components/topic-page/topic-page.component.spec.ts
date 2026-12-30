@@ -1,6 +1,7 @@
 import { AuthService } from '../../../services/auth/auth.service';
 import { ForumService } from '../../../services/forum/forum.service';
 import { mockForumDraftProvider } from '../../../services/forum/forum-draft.testing';
+import { ForumMessageRemovalService } from '../../../services/forum/forum-message-removal.service';
 import { ForumReadService } from '../../../services/forum/forum-read.service';
 import { mockForumReadProvider } from '../../../services/forum/forum-read.testing';
 import { createRouteSnapshot } from '../../testing/route-testing.helper';
@@ -11,9 +12,11 @@ import { MessageCardComponent } from '../message-card/message-card.component';
 import { TopicPageComponent } from './topic-page.component';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Router, UrlSegment, provideRouter } from '@angular/router';
+import { NotificationService } from '@drevo-web/core';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { ForumMessage, ForumTopic, ForumTopicPage, User } from '@drevo-web/shared';
 import { createMockUser } from '@drevo-web/shared/testing';
+import { ConfirmationService } from '@drevo-web/ui/confirmation';
 import { Spectator, createComponentFactory, mockProvider } from '@ngneat/spectator/jest';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 
@@ -62,7 +65,7 @@ function createTopicPage(
 
 describe('TopicPageComponent', () => {
     let spectator: Spectator<TopicPageComponent>;
-    let forumService: { getTopic: jest.Mock; reply: jest.Mock };
+    let forumService: { getTopic: jest.Mock; reply: jest.Mock; deleteMessage: jest.Mock };
     let routeData: BehaviorSubject<{ topic: ForumTopicResolveResult }>;
     let user: BehaviorSubject<User | undefined>;
     let scrolled: Element[];
@@ -77,12 +80,14 @@ describe('TopicPageComponent', () => {
             mockForumDraftProvider(),
             mockForumReadProvider(),
             mockProvider(TopicListPagesService),
+            mockProvider(ConfirmationService),
+            mockProvider(NotificationService),
         ],
         detectChanges: false,
     });
 
     beforeEach(() => {
-        forumService = { getTopic: jest.fn(), reply: jest.fn() };
+        forumService = { getTopic: jest.fn(), reply: jest.fn(), deleteMessage: jest.fn() };
         user = new BehaviorSubject<User | undefined>(undefined);
         scrolled = [];
         originalScrollIntoView = Element.prototype.scrollIntoView;
@@ -646,6 +651,200 @@ describe('TopicPageComponent', () => {
             edit(own(200));
 
             expect(cardIds()).toEqual(['message-1']);
+        });
+    });
+
+    describe('deleting', () => {
+        const MODERATOR = createMockUser({
+            role: 'moder',
+            permissions: { canEdit: true, canModerate: true, canAdmin: false },
+        });
+        const segments = (...path: string[]): UrlSegment[] => path.map(segment => new UrlSegment(segment, {}));
+        /** The moderator chose «Удалить» on a card. */
+        const remove = (id: number): void => {
+            spectator.triggerEventHandler(`[data-testid="message-${id}"]`, 'delete', undefined);
+            spectator.detectChanges();
+        };
+        const dialogTitle = (): string | undefined =>
+            spectator.inject(ConfirmationService).open.mock.lastCall?.[0].title;
+        const spyOnNavigate = (): jest.SpyInstance =>
+            jest.spyOn(spectator.inject(Router), 'navigate').mockResolvedValue(true);
+
+        const open = (page: ForumTopicPage, path = segments('forum', 'common', 'topic', '42')): void => {
+            render(page, { id: '42' }, path);
+            spectator.inject(ConfirmationService).open.mockReturnValue(of('confirm'));
+        };
+
+        beforeEach(() => forumService.deleteMessage.mockReturnValue(of(undefined)));
+
+        it('is offered to a moderator only', () => {
+            open(createTopicPage([createMessage(1)], 1, 1));
+            const offered = (): boolean | undefined => spectator.query(MessageCardComponent)?.canModerate();
+            expect(offered()).toBe(false);
+
+            user.next(MODERATOR);
+            spectator.detectChanges();
+
+            expect(offered()).toBe(true);
+        });
+
+        it('takes the message out of the feed', () => {
+            open(createTopicPage([createMessage(1), createMessage(2), createMessage(3)], 1, 1));
+
+            remove(2);
+
+            expect(forumService.deleteMessage).toHaveBeenCalledWith(2);
+            expect(dialogTitle()).toBe('Удалить сообщение?');
+            expect(cardIds()).toEqual(['message-1', 'message-3']);
+        });
+
+        it('leaves the feed alone when the moderator thinks better of it', () => {
+            open(createTopicPage([createMessage(1), createMessage(2)], 1, 1));
+            spectator.inject(ConfirmationService).open.mockReturnValue(of('cancel'));
+
+            remove(2);
+
+            expect(forumService.deleteMessage).not.toHaveBeenCalled();
+            expect(cardIds()).toEqual(['message-1', 'message-2']);
+        });
+
+        it('makes the answers to it answers to the topic, as the server does', () => {
+            open(createTopicPage([createMessage(1), createMessage(2), createMessage(3, { parentId: 2 })], 1, 1));
+
+            remove(2);
+
+            expect(spectator.query('[data-testid="message-3"] [data-testid="message-reply-to"]')).toBeNull();
+        });
+
+        it('tells the composer, which may hold a reply to it', () => {
+            open(createTopicPage([createMessage(1), createMessage(2)], 1, 1));
+            const composer = spectator.query(ForumComposerComponent) as ForumComposerComponent;
+            composer.replyTo(createMessage(2));
+
+            remove(2);
+
+            expect(composer.replyTarget()).toBeUndefined();
+        });
+
+        it('misses no message that moved up from a page not loaded yet', () => {
+            open(createTopicPage([createMessage(1), createMessage(2), createMessage(3)], 1, 2));
+            remove(2);
+            remove(3);
+
+            forumService.getTopic.mockReturnValue(
+                of(createTopicPage([createMessage(1), createMessage(4), createMessage(5)], 1, 2)),
+            );
+            reach('next');
+            expect(forumService.getTopic).toHaveBeenLastCalledWith(42, 1);
+            expect(cardIds()).toEqual(['message-1', 'message-4', 'message-5']);
+
+            forumService.getTopic.mockReturnValue(of(createTopicPage([createMessage(6)], 2, 2)));
+            reach('next');
+            expect(forumService.getTopic).toHaveBeenLastCalledWith(42, 2);
+            expect(cardIds()).toEqual(['message-1', 'message-4', 'message-5', 'message-6']);
+        });
+
+        it('asks again for the next page still on its way, which the deletion has shifted', () => {
+            const shifted = new Subject<ForumTopicPage>();
+            open(createTopicPage([createMessage(1), createMessage(2), createMessage(3)], 1, 3));
+            forumService.getTopic.mockReturnValueOnce(shifted);
+            reach('next');
+            expect(forumService.getTopic).toHaveBeenLastCalledWith(42, 2);
+
+            forumService.getTopic.mockReturnValue(
+                of(createTopicPage([createMessage(1), createMessage(3), createMessage(4)], 1, 3)),
+            );
+            remove(2);
+            shifted.next(createTopicPage([createMessage(5), createMessage(6), createMessage(7)], 2, 3));
+            spectator.detectChanges();
+
+            expect(forumService.getTopic).toHaveBeenLastCalledWith(42, 1);
+            expect(cardIds()).toEqual(['message-1', 'message-3', 'message-4']);
+        });
+
+        it('repeats and misses nothing around the loaded pages when the message was above them', () => {
+            open(createTopicPage([createMessage(4), createMessage(5), createMessage(6)], 2, 3));
+            spectator.inject(ForumMessageRemovalService).delete({ topicId: 42, messageId: 2, opensTopic: false });
+
+            forumService.getTopic.mockReturnValue(
+                of(createTopicPage([createMessage(5), createMessage(6), createMessage(7)], 2, 3)),
+            );
+            reach('next');
+            expect(forumService.getTopic).toHaveBeenLastCalledWith(42, 2);
+
+            forumService.getTopic.mockReturnValue(
+                of(createTopicPage([createMessage(1), createMessage(3), createMessage(4)], 1, 3)),
+            );
+            reach('previous');
+            expect(cardIds()).toEqual([1, 3, 4, 5, 6, 7].map(id => `message-${id}`));
+        });
+
+        it.each([
+            ['the section', ['forum', 'common', 'topic', '42'], ['/', 'forum', 'common']],
+            ['the article', ['articles', '7', 'forum', 'topic', '42'], ['/', 'articles', '7', 'forum']],
+        ])('returns to the list of %s after its first message took the topic with it', (_list, path, list) => {
+            open(createTopicPage([createMessage(1), createMessage(2)], 1, 1), segments(...path));
+            const navigate = spyOnNavigate();
+
+            remove(1);
+
+            expect(dialogTitle()).toBe('Удалить всю тему?');
+            expect(navigate).toHaveBeenCalledWith(list);
+        });
+
+        it('takes the first loaded message for an ordinary one while there are earlier ones', () => {
+            open(createTopicPage([createMessage(31), createMessage(32)], 2, 2));
+            const navigate = spyOnNavigate();
+
+            remove(31);
+
+            expect(dialogTitle()).toBe('Удалить сообщение?');
+            expect(navigate).not.toHaveBeenCalled();
+            expect(cardIds()).toEqual(['message-32']);
+        });
+
+        /** Asked for by a page of the same topic, closed and opened again before the server answered. */
+        it('follows a deletion it did not ask for itself', () => {
+            open(createTopicPage([createMessage(1), createMessage(2)], 1, 1));
+            const composer = spectator.query(ForumComposerComponent) as ForumComposerComponent;
+            composer.replyTo(createMessage(2));
+
+            spectator.inject(ForumMessageRemovalService).delete({ topicId: 42, messageId: 2, opensTopic: false });
+            spectator.detectChanges();
+
+            expect(cardIds()).toEqual(['message-1']);
+            expect(composer.replyTarget()).toBeUndefined();
+        });
+
+        describe('after the moderator has moved on', () => {
+            let deleted: Subject<void>;
+            let navigate: jest.SpyInstance;
+
+            beforeEach(() => {
+                deleted = new Subject();
+                forumService.deleteMessage.mockReturnValue(deleted);
+                open(createTopicPage([createMessage(1)], 1, 1));
+                navigate = spyOnNavigate();
+                remove(1);
+            });
+
+            it('keeps them in the topic they opened meanwhile', () => {
+                const other = createTopicPage([createMessage(9)], 1, 1);
+                resolveAgain({ ...other, topic: { ...topic, id: 43 } });
+
+                deleted.next();
+
+                expect(navigate).not.toHaveBeenCalled();
+            });
+
+            it('goes through, and leaves them where they are, when the topic was closed', () => {
+                spectator.fixture.destroy();
+
+                expect(deleted.observed).toBe(true);
+                deleted.next();
+
+                expect(navigate).not.toHaveBeenCalled();
+            });
         });
     });
 

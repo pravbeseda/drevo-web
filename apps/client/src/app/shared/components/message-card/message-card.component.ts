@@ -78,6 +78,9 @@ export class MessageCardComponent {
     readonly seriesStart = input(true);
     readonly seriesEnd = input(true);
 
+    /** Whether the reader is a moderator, who may delete any message. */
+    readonly canModerate = input(false);
+
     /** The answered message, when it is among the loaded ones; the quote falls back to a label otherwise. */
     readonly parent = input<ForumMessage | undefined>(undefined);
 
@@ -90,6 +93,7 @@ export class MessageCardComponent {
     readonly reply = output();
     readonly quote = output();
     readonly edit = output();
+    readonly delete = output();
 
     /** A screen without hover shows the actions on a tap on the message instead. */
     readonly actionsShown = this._actionsShown.asReadonly();
