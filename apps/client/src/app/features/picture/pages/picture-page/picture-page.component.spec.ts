@@ -1,11 +1,21 @@
+import { AuthService } from '../../../../services/auth/auth.service';
 import { PictureLightboxService } from '../../../../services/pictures/picture-lightbox.service';
+import { SidebarActionComponent } from '../../../../shared/components/sidebar-action/sidebar-action.component';
 import { PictureStateService } from '../../services/picture-state.service';
 import { PicturePageComponent } from './picture-page.component';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
+import { User } from '@drevo-web/shared';
+import { createMockUser } from '@drevo-web/shared/testing';
+import { MODAL_DATA } from '@drevo-web/ui/modal';
 import { VirtualScrollerComponent } from '@drevo-web/ui/virtual-scroller';
 import { createComponentFactory, mockProvider, Spectator } from '@ngneat/spectator/jest';
+import { BehaviorSubject } from 'rxjs';
 
 jest.mock('overlayscrollbars', () => ({ OverlayScrollbars: jest.fn(() => ({ destroy: jest.fn() })) }));
+
+const user = new BehaviorSubject<User | undefined>(undefined);
+/** There only while the page is a picker. */
+let modalData: object | undefined;
 
 describe('PicturesPageComponent', () => {
     let spectator: Spectator<PicturePageComponent>;
@@ -36,13 +46,19 @@ describe('PicturesPageComponent', () => {
     const createComponent = createComponentFactory({
         component: PicturePageComponent,
         componentProviders: [{ provide: PictureStateService, useValue: mockState }],
-        providers: [mockLoggerProvider(), mockProvider(PictureLightboxService)],
+        providers: [
+            mockLoggerProvider(),
+            mockProvider(PictureLightboxService),
+            { provide: AuthService, useValue: { user$: user } },
+            { provide: MODAL_DATA, useFactory: () => modalData },
+        ],
         detectChanges: false,
     });
 
     beforeEach(() => {
         jest.clearAllMocks();
         resetMockDefaults();
+        user.next(createMockUser());
         spectator = createComponent();
     });
 
@@ -100,6 +116,36 @@ describe('PicturesPageComponent', () => {
         mockState.showNoResults.mockReturnValue(true);
         spectator.detectChanges();
         expect(spectator.query('.pictures-page__empty')).toBeTruthy();
+    });
+
+    describe('adding a picture', () => {
+        const addAction = (): SidebarActionComponent | undefined =>
+            spectator.queryAll(SidebarActionComponent).find(action => action.label() === 'Добавить иллюстрацию');
+
+        it('should lead a reader who may edit to the form', () => {
+            spectator.detectChanges();
+
+            expect(addAction()?.link()).toBe('/pictures/new');
+        });
+
+        it('should not be offered to a reader who may not edit', () => {
+            user.next(createMockUser({ permissions: { canEdit: false, canModerate: false, canAdmin: false } }));
+            spectator.detectChanges();
+
+            expect(addAction()).toBeUndefined();
+        });
+
+        describe('from the picker of the editor', () => {
+            beforeAll(() => (modalData = { close: jest.fn() }));
+            afterAll(() => (modalData = undefined));
+
+            it('should not be offered over an unsaved text', () => {
+                spectator.detectChanges();
+
+                expect(spectator.component.isSelectMode).toBe(true);
+                expect(addAction()).toBeUndefined();
+            });
+        });
     });
 
     it('should not be in select mode by default', () => {

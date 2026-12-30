@@ -23,6 +23,9 @@ export interface PictureEdit {
     readonly reason: string | undefined;
 }
 
+/** The words a new picture comes with. */
+export type PictureDescription = Pick<PictureEdit, 'title' | 'source'>;
+
 export interface PictureBatchResponse {
     readonly items: readonly Picture[];
     readonly notFoundIds: readonly number[];
@@ -109,6 +112,19 @@ export type PictureEditOutcome =
     /** The uploader's time to change the texts at once is over; a moderator can still be asked. */
     | { readonly status: 'not-editable' }
     | PictureRefused;
+
+/** Why the API refused a new picture: the first message for each field of its form, and the rest. */
+export interface PictureUploadErrors {
+    readonly title: string | undefined;
+    readonly source: string | undefined;
+    readonly file: string | undefined;
+    /** A refusal no field answers for. */
+    readonly other: string | undefined;
+}
+
+export type PictureUploadOutcome =
+    | { readonly status: 'uploaded'; readonly picture: Picture }
+    | { readonly status: 'refused'; readonly errors: PictureUploadErrors };
 
 export type PictureDeletionOutcome =
     { readonly status: 'deleted' } | { readonly status: 'requested' } | PictureInUse | PictureRefused;

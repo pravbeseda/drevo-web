@@ -9,6 +9,7 @@ export class PictureGalleryPage extends BasePage {
     readonly empty = this.page.getByTestId('pictures-empty');
     readonly cards = this.page.getByTestId('picture-card');
     readonly firstCardImage = this.cards.first().locator('img');
+    readonly addPictureAction = this.sidebarAction('add-picture-action');
     readonly loadingMore = this.page.getByTestId('pictures-scroller').locator('ui-spinner');
 
     async waitForReady(): Promise<void> {

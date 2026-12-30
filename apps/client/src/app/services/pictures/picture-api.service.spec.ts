@@ -168,6 +168,20 @@ describe('PictureApiService', () => {
         return Object.fromEntries((request.body as FormData).entries());
     }
 
+    describe('uploadPicture', () => {
+        it('should POST the file with the texts and return the body as is', () => {
+            let result: PictureDto | undefined;
+            spectator.service.uploadPicture(file, texts).subscribe(dto => (result = dto));
+
+            const req = httpController.expectOne('/api/v2/pictures');
+            expect(req.request.method).toBe('POST');
+            expect(sentForm(req.request)).toEqual({ ...texts, file });
+            req.flush(pictureDto, { status: 201, statusText: 'Created' });
+
+            expect(result).toEqual(pictureDto);
+        });
+    });
+
     describe('updatePicture', () => {
         it('should PATCH the texts and return the body as is', () => {
             let result: PictureDto | undefined;
@@ -337,6 +351,7 @@ describe('PictureApiService', () => {
 
     describe('every write', () => {
         const writes: readonly (readonly [string, (service: PictureApiService) => Observable<unknown>])[] = [
+            ['uploadPicture', service => service.uploadPicture(file, texts)],
             ['updatePicture', service => service.updatePicture(123, texts)],
             ['replaceFile', service => service.replaceFile(123, file, texts)],
             ['deletePicture', service => service.deletePicture(123)],

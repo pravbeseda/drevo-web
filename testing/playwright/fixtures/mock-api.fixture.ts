@@ -282,8 +282,8 @@ export interface PictureRefusal {
     readonly details?: object;
 }
 
-/** Matches every URL that takes a picture write; the lists end before the second slash. */
-const PICTURE_WRITE_RE = /\/api\/v2\/(pictures|picture-requests)\/\d+/;
+/** Matches every URL that takes a picture write: the pictures, one of them and one request about them. */
+const PICTURE_WRITE_RE = /\/api\/v2\/(pictures$|(pictures|picture-requests)\/\d+)/;
 
 /**
  * Answer every picture write with a 500. Register it before the mocks of the writes a test expects: any other
@@ -310,6 +310,11 @@ async function mockPictureWrite(
             ...details,
         });
     });
+}
+
+/** Mock POST /api/v2/pictures — a new picture */
+export async function mockPictureUpload(page: Page, reply: PictureDto | PictureRefusal): Promise<void> {
+    await mockPictureWrite(page, ['POST', 'pictures', 201], reply);
 }
 
 /** Mock PATCH /api/v2/pictures/:id — the texts changed at once */

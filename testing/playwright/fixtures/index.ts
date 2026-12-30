@@ -20,6 +20,7 @@ export {
     mockPicturesPendingError,
     refusePictureWrites,
     mockPictureUpdate,
+    mockPictureUpload,
     mockPictureReplaceFile,
     mockPictureDelete,
     mockPictureChangeRequest,

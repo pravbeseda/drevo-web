@@ -217,6 +217,57 @@ describe('PictureService', () => {
     const texts = { title: edit.title, source: edit.source };
     const file = new File(['jpeg'], 'photo.jpg', { type: 'image/jpeg' });
 
+    describe('uploadPicture', () => {
+        it('should send the file with the texts and answer the new picture', () => {
+            pictureApiService.uploadPicture.mockReturnValue(of(pictureDto));
+
+            expect(emitted(spectator.service.uploadPicture(file, texts))).toEqual({ status: 'uploaded', picture });
+            expect(pictureApiService.uploadPicture).toHaveBeenCalledWith(file, texts);
+        });
+
+        it('should keep a refusal of the file apart from one no field answers for', () => {
+            const errors = {
+                title: ['Подпись слишком короткая', 'Второе'],
+                source: ['Укажите источник иллюстрации'],
+                file: ['Недопустимый формат файла. Разрешён только JPEG'],
+            };
+            pictureApiService.uploadPicture.mockReturnValue(
+                throwError(() => problem(422, 'picture-refused', { errors })),
+            );
+
+            expect(emitted(spectator.service.uploadPicture(file, texts))).toEqual({
+                status: 'refused',
+                errors: {
+                    title: 'Подпись слишком короткая',
+                    source: 'Укажите источник иллюстрации',
+                    file: 'Недопустимый формат файла. Разрешён только JPEG',
+                    other: undefined,
+                },
+            });
+        });
+
+        it('should explain a refusal to a restricted account', () => {
+            pictureApiService.uploadPicture.mockReturnValue(throwError(() => problem(403, 'account-restricted')));
+
+            expect(emitted(spectator.service.uploadPicture(file, texts))).toEqual({
+                status: 'refused',
+                errors: {
+                    title: undefined,
+                    source: undefined,
+                    file: undefined,
+                    other: 'Ваш аккаунт ограничен: добавлять иллюстрации нельзя.',
+                },
+            });
+        });
+
+        it.each([401, 413, 500, 503])('should pass a %d on', status => {
+            const failure = problem(status);
+            pictureApiService.uploadPicture.mockReturnValue(throwError(() => failure));
+
+            expect(failed(spectator.service.uploadPicture(file, texts))).toBe(failure);
+        });
+    });
+
     describe('updatePicture', () => {
         it('should send the texts without the reason and answer the changed picture', () => {
             pictureApiService.updatePicture.mockReturnValue(of(pictureDto));

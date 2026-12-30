@@ -1,0 +1,101 @@
+@use 'tokens' as *;
+
+:host {
+    display: block;
+}
+
+.upload {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    max-width: $picture-form-max-width;
+    margin: 0 auto;
+    padding: 24px;
+    box-sizing: border-box;
+}
+
+.upload__drop-zone {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 200px;
+    padding: 16px;
+    box-sizing: border-box;
+    color: var(--themed-text-muted);
+    text-align: center;
+    background: var(--themed-secondary-bg);
+    border: 1px dashed var(--themed-border-color);
+    border-radius: 8px;
+    cursor: pointer;
+
+    &:hover {
+        border-color: var(--themed-link-color);
+    }
+
+    &:has(:focus-visible) {
+        outline: 2px solid var(--themed-link-color);
+        outline-offset: 2px;
+    }
+
+    &:has(:disabled) {
+        cursor: default;
+    }
+}
+
+.upload__drop-zone--invalid {
+    border-color: var(--themed-text-error);
+}
+
+// Out of sight, not out of reach: the keyboard still lands on it.
+.upload__file-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.upload__preview {
+    max-width: 100%;
+    max-height: 40vh;
+    margin-bottom: 8px;
+    object-fit: contain;
+    border-radius: 4px;
+}
+
+.upload__choose {
+    color: var(--themed-link-color);
+}
+
+.upload__drop-hint {
+    @media (hover: none) {
+        display: none; // nothing to drag with a finger
+    }
+}
+
+.upload__requirements {
+    font-size: $font-size-sm;
+}
+
+.upload__error {
+    margin-top: 4px;
+    font-size: $font-size-sm;
+    color: var(--themed-text-error);
+}
+
+.upload__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+}
+
+@media (max-width: ($breakpoint-tablet - 1px)) {
+    .upload {
+        gap: 16px;
+        padding: 16px;
+    }
+}

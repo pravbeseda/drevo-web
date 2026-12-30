@@ -1,4 +1,6 @@
+import { AuthService } from '../../../../services/auth/auth.service';
 import { PictureLightboxService } from '../../../../services/pictures/picture-lightbox.service';
+import { SidebarActionComponent } from '../../../../shared/components/sidebar-action/sidebar-action.component';
 import { PictureRowComponent } from '../../components/picture-row/picture-row.component';
 import { PictureSearchBarComponent } from '../../components/picture-search-bar/picture-search-bar.component';
 import { outerRowHeight } from '../../services/picture-row-builder';
@@ -7,6 +9,7 @@ import { isPlatformBrowser } from '@angular/common';
 import {
     ChangeDetectionStrategy,
     Component,
+    computed,
     DestroyRef,
     effect,
     ElementRef,
@@ -15,7 +18,7 @@ import {
     PLATFORM_ID,
     viewChild,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { LoggerService } from '@drevo-web/core';
 import { Picture } from '@drevo-web/shared';
 import { MODAL_DATA, ModalData } from '@drevo-web/ui/modal';
@@ -31,6 +34,7 @@ const LOAD_MORE_THRESHOLD_ROWS = 2;
     imports: [
         PictureSearchBarComponent,
         PictureRowComponent,
+        SidebarActionComponent,
         SpinnerComponent,
         VirtualScrollerComponent,
         VirtualScrollerItemDirective,
@@ -47,6 +51,7 @@ export class PicturePageComponent implements OnInit {
     private readonly logger = inject(LoggerService).withContext('PicturesComponent');
     private readonly modalData = inject<ModalData<undefined, string>>(MODAL_DATA, { optional: true });
     private readonly platformId = inject(PLATFORM_ID);
+    private readonly user = toSignal(inject(AuthService).user$);
     private readonly resizeSubject = new Subject<number>();
     private resizeObserver: ResizeObserver | undefined;
 
@@ -54,6 +59,8 @@ export class PicturePageComponent implements OnInit {
 
     readonly loadMoreThreshold = LOAD_MORE_THRESHOLD_ROWS;
     readonly isSelectMode = !!this.modalData;
+    /** Not from the picker: the form would take the reader away from the text they are writing. */
+    protected readonly canAdd = computed(() => !this.isSelectMode && (this.user()?.permissions.canEdit ?? false));
     readonly isLoading = this.state.isLoading;
     readonly isLoadingMore = this.state.isLoadingMore;
     readonly rows = this.state.rows;

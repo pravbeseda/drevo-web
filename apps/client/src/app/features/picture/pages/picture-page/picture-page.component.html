@@ -1,3 +1,14 @@
+@if (canAdd()) {
+    <app-sidebar-action
+        [order]="10"
+        icon="add"
+        label="Добавить иллюстрацию"
+        priority="primary"
+        link="/pictures/new"
+        testId="add-picture-action"
+    />
+}
+
 <div
     class="pictures-page"
     data-testid="pictures-page"

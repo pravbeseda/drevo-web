@@ -1,0 +1,93 @@
+<div
+    class="upload"
+    data-testid="picture-upload"
+>
+    <div>
+        <label
+            class="upload__drop-zone"
+            [class.upload__drop-zone--invalid]="fileError()"
+            data-testid="picture-upload-drop-zone"
+        >
+            <input
+                #fileInput
+                type="file"
+                accept="image/jpeg"
+                class="upload__file-input"
+                [disabled]="isSending()"
+                [attr.aria-invalid]="!!fileError()"
+                [attr.aria-describedby]="fileError() ? 'picture-upload-file-error' : null"
+                (change)="onFileSelected()"
+                data-testid="picture-upload-file"
+            />
+            @if (previewUrl(); as url) {
+                <img
+                    class="upload__preview"
+                    [src]="url"
+                    alt="Выбранная иллюстрация"
+                    draggable="false"
+                    data-testid="picture-upload-preview"
+                />
+                <span class="upload__choose">Выбрать другой файл</span>
+            } @else {
+                <ui-icon
+                    name="add_photo_alternate"
+                    size="large"
+                />
+                <span class="upload__choose">Выбрать файл</span>
+                <span class="upload__drop-hint">или перетащите его сюда</span>
+            }
+            <span class="upload__requirements">JPEG, не больше 500 КБ</span>
+        </label>
+        @if (fileError(); as message) {
+            <div
+                class="upload__error"
+                role="alert"
+                id="picture-upload-file-error"
+                data-testid="picture-upload-file-error"
+            >
+                {{ message }}
+            </div>
+        }
+    </div>
+    <app-picture-text-field
+        label="Описание"
+        [control]="form().controls.title"
+        [tooShortMessage]="titleTooShortMessage"
+        testId="picture-upload-title"
+    />
+    <app-picture-text-field
+        label="Источник"
+        [control]="form().controls.source"
+        [tooShortMessage]="sourceMissingMessage"
+        testId="picture-upload-source"
+    />
+    @if (error(); as message) {
+        <div
+            class="upload__error"
+            role="alert"
+            data-testid="picture-upload-error"
+        >
+            {{ message }}
+        </div>
+    }
+    <div class="upload__actions">
+        <ui-button
+            variant="outlined"
+            accent="secondary"
+            link="/pictures"
+            [disabled]="isSending()"
+            testId="picture-upload-cancel"
+        >
+            Отмена
+        </ui-button>
+        <ui-button
+            variant="filled"
+            accent="primary"
+            [loading]="isSending()"
+            testId="picture-upload-submit"
+            (click)="submit()"
+        >
+            Загрузить
+        </ui-button>
+    </div>
+</div>
