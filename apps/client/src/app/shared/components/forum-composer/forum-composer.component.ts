@@ -1,11 +1,10 @@
 import { ForumDraftService, ForumMessageChange } from '../../../services/forum/forum-draft.service';
-import { ForumService } from '../../../services/forum/forum.service';
+import { ForumPostingService, PostedText } from '../../../services/forum/forum-posting.service';
 import { forumEditorExtensions, messageEditKeymap } from '../../helpers/forum-editor-extensions';
 import { quoteForumText } from '../../helpers/forum-quote';
 import { htmlToLines } from '../../helpers/html-to-text';
 import { messageExcerpt } from '../../helpers/message-excerpt';
 import { EditedMessage, ForumMessageEditService } from '../../services/forum-message-edit/forum-message-edit.service';
-import { TopicListPagesService } from '../../services/topic-list-pages/topic-list-pages.service';
 import { ForumSendBarComponent } from '../forum-send-bar/forum-send-bar.component';
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -26,7 +25,7 @@ import {
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { LoggerService, NotificationService } from '@drevo-web/core';
 import { EditorComponent } from '@drevo-web/editor';
-import { ForumMessage, ForumPostedMessage, ForumPostErrors, ForumPostOutcome } from '@drevo-web/shared';
+import { ForumMessage, ForumPostedMessage, ForumPostErrors } from '@drevo-web/shared';
 import { IconComponent } from '@drevo-web/ui/icon';
 import { IconButtonComponent } from '@drevo-web/ui/icon-button';
 import { BehaviorSubject, EMPTY, forkJoin, Observable, Subject } from 'rxjs';
@@ -78,25 +77,23 @@ interface ComposerTarget {
     },
 })
 export class ForumComposerComponent {
-    private readonly forumService = inject(ForumService);
+    private readonly posting = inject(ForumPostingService);
     private readonly document = inject(DOCUMENT);
     private readonly destroyRef = inject(DestroyRef);
     private readonly logger = inject(LoggerService).withContext('ForumComposer');
     private readonly notification = inject(NotificationService);
     private readonly drafts = inject(ForumDraftService);
-    private readonly pages = inject(TopicListPagesService);
     private readonly edit = inject(ForumMessageEditService);
     private readonly injector = inject(Injector);
 
     /** The reply; an edited message has its text in `edit`. */
     private readonly _reply = signal('');
     private readonly _replyTarget = signal<ForumMessage | undefined>(undefined);
-    private readonly _sending = signal(false);
     private readonly _error = signal<string | undefined>(undefined);
     private readonly _focused = signal(false);
     private readonly _expanded = signal(false);
 
-    /** The topic the text in the field belongs to. */
+    /** The topic the text in the field belongs to; none once the composer is gone. */
     private draftTopicId: number | undefined;
     /** Whether the topic's stored draft has been read; until then an empty field says nothing about it. */
     private readonly draftLoadedSubject = new BehaviorSubject(false);
@@ -122,10 +119,10 @@ export class ForumComposerComponent {
     /** The text in the field. */
     readonly draft = computed(() => (this.edit.message() ? this.edit.text() : this._reply()));
     readonly replyTarget = this._replyTarget.asReadonly();
-    readonly sending = this._sending.asReadonly();
+    readonly sending = computed(() => this.posting.sendingTopics().has(this.topicId()));
     readonly error = this._error.asReadonly();
     readonly expanded = this._expanded.asReadonly();
-    readonly canSend = computed(() => !this._sending() && this.draft().trim().length > 0);
+    readonly canSend = computed(() => !this.sending() && this.draft().trim().length > 0);
 
     /** Anything the reader has started, or is about to, keeps the bar on screen. */
     protected readonly open = computed(
@@ -179,7 +176,16 @@ export class ForumComposerComponent {
                 takeUntilDestroyed(),
             )
             .subscribe();
-        this.destroyRef.onDestroy(() => this.storeDraft());
+        this.posting.posted$
+            .pipe(
+                filter(({ topicId }) => topicId === this.draftTopicId),
+                takeUntilDestroyed(),
+            )
+            .subscribe(posted => this.applyPosted(posted));
+        this.destroyRef.onDestroy(() => {
+            this.storeDraft();
+            this.draftTopicId = undefined;
+        });
     }
 
     /** Chosen from a card, the answer is written next, so the cursor goes to the field. */
@@ -272,37 +278,21 @@ export class ForumComposerComponent {
             return;
         }
 
-        this._sending.set(true);
         this._error.set(undefined);
-        this.request(sent)
-            .pipe(
-                finalize(() => this._sending.set(false)),
-                takeUntilDestroyed(this.destroyRef),
-            )
-            .subscribe({
-                next: outcome => this.applyOutcome(outcome, sent),
-                // The error toast has already told the reader; the text stays for another try.
-                error: (error: unknown) => this.logger.error('Failed to post a message', error),
-            });
+        // Not tied to the life of the composer, which would cancel the request.
+        this.post(sent).subscribe(errors => this.applyRefusal(errors, sent));
     }
 
-    private request({ topicId, text, editing }: SentText): Observable<ForumPostOutcome> {
+    private post({ topicId, text, editing }: SentText): Observable<ForumPostErrors> {
         return editing
-            ? this.forumService.editMessage(editing.id, text)
-            : this.forumService.reply(topicId, text, this._replyTarget()?.id);
+            ? this.posting.edit({ topicId, messageId: editing.id, excerpt: editing.excerpt, text })
+            : this.posting.reply(topicId, text, this._replyTarget()?.id);
     }
 
-    private applyOutcome(outcome: ForumPostOutcome, sent: SentText): void {
-        if (outcome.status === 'rejected') {
-            this.applyRefusal(outcome.errors, sent);
-        } else if (sent.editing) {
-            this.applyEdited(outcome.result, sent, sent.editing);
-        } else {
-            this.applyPosted(outcome.result, sent);
-        }
-    }
-
-    /** Whether the field still holds that text: the reader may have moved to another topic, to an edit or back from it. */
+    /**
+     * Whether the field still holds that text: the reader may have closed the
+     * topic, moved to another one, to an edit or back from it.
+     */
     private isStillOpen({ topicId, editing }: SentText): boolean {
         return topicId === this.draftTopicId && editing?.id === this.edit.message()?.id;
     }
@@ -310,7 +300,6 @@ export class ForumComposerComponent {
     private applyRefusal(errors: ForumPostErrors, sent: SentText): void {
         const { topicId, text, editing } = sent;
         const reason = errors.text ?? errors.other ?? errors.title;
-        this.logger.warn('Message refused', { topicId, messageId: editing?.id, errors });
         if (this.isStillOpen(sent)) {
             this._error.set(reason);
             return;
@@ -326,46 +315,25 @@ export class ForumComposerComponent {
         this.notification.error(`Сообщение не отправлено${because}.${kept}`);
     }
 
-    private applyPosted({ message, approved }: ForumPostedMessage, sent: SentText): void {
-        const { topicId, text } = sent;
-        void this.drafts.discardSent(topicId, text);
-        this.logger.info('Reply posted', { topicId, messageId: message.id, approved });
-        if (approved) {
-            // The list stays beside whichever topic the reader is in by now.
-            this.pages.refresh();
-        }
-        if (topicId !== this.draftTopicId) {
+    /** Whichever composer sent it: this one may have opened the topic again meanwhile. */
+    private applyPosted({ topicId, text, edited, message, approved }: PostedText): void {
+        if (edited) {
+            const wasOpen = this.edit.message()?.id === message.id;
+            this.edit.settle(text, message);
+            if (wasOpen && !this.edit.message()) {
+                this._expanded.set(false);
+            }
+            this.edited.emit({ topicId, message, approved });
             return;
         }
+
         // What the reader wrote while the reply was on its way exists nowhere else.
         if (this._reply() === text) {
             this.clearReply();
         }
         if (approved) {
             this.posted.emit(message);
-        } else {
-            this.announceModeration();
         }
-    }
-
-    private applyEdited(result: ForumPostedMessage, sent: SentText, editing: EditedMessage): void {
-        const { topicId, text } = sent;
-        const { message, approved } = result;
-        const wasOpen = this.isStillOpen(sent);
-        this.edit.settle(topicId, editing, text, message);
-        if (wasOpen && !this.edit.message()) {
-            this._expanded.set(false);
-        }
-        this.logger.info('Message edited', { topicId, messageId: message.id, approved });
-        this.pages.refresh();
-        this.edited.emit(result);
-        if (!approved) {
-            this.announceModeration();
-        }
-    }
-
-    private announceModeration(): void {
-        this.notification.info('Сообщение отправлено на модерацию и появится после проверки.');
     }
 
     /** Whether nothing in the field is written, answered or edited. */

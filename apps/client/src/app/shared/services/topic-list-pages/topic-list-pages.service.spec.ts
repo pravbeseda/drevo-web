@@ -1,5 +1,6 @@
 import { TopicListPagesService } from './topic-list-pages.service';
 import { ForumMessageRemovalService, RemovedMessage } from '../../../services/forum/forum-message-removal.service';
+import { ForumPostingService, PostedText } from '../../../services/forum/forum-posting.service';
 import { ForumReadService } from '../../../services/forum/forum-read.service';
 import { LoggerService } from '@drevo-web/core';
 import { MockLogger, MockLoggerService, mockLoggerProvider } from '@drevo-web/core/testing';
@@ -33,6 +34,7 @@ describe('TopicListPagesService', () => {
     let fetchPage: jest.Mock;
     let logger: MockLogger;
     let removed: Subject<RemovedMessage>;
+    let posted: Subject<Pick<PostedText, 'edited' | 'approved'>>;
 
     const createService = createServiceFactory({
         service: TopicListPagesService,
@@ -42,8 +44,12 @@ describe('TopicListPagesService', () => {
 
     beforeEach(() => {
         removed = new Subject();
+        posted = new Subject();
         spectator = createService({
-            providers: [{ provide: ForumMessageRemovalService, useValue: { removed$: removed } }],
+            providers: [
+                { provide: ForumMessageRemovalService, useValue: { removed$: removed } },
+                { provide: ForumPostingService, useValue: { posted$: posted } },
+            ],
         });
         logger = (spectator.inject(LoggerService) as unknown as MockLoggerService).mockLogger;
         fetchPage = jest.fn().mockReturnValue(of(createPage(2, [2])));
@@ -282,6 +288,28 @@ describe('TopicListPagesService', () => {
             spectator.service.refresh();
             spectator.service.reset(undefined, fetchPage);
             spectator.service.refresh();
+
+            expect(fetchPage).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('a posted text', () => {
+        it.each([
+            ['a reply, whose topic now heads the list', { edited: false, approved: true }],
+            ['an edit, which the list may quote', { edited: true, approved: true }],
+            ['an edit that takes the message out of its topic', { edited: true, approved: false }],
+        ])('loads the first page again after %s', (_case, text) => {
+            spectator.service.reset(createPage(1, [1]), fetchPage);
+
+            posted.next(text);
+
+            expect(fetchPage.mock.calls).toEqual([[1]]);
+        });
+
+        it('changes nothing while a reply waits for a moderator', () => {
+            spectator.service.reset(createPage(1, [1]), fetchPage);
+
+            posted.next({ edited: false, approved: false });
 
             expect(fetchPage).not.toHaveBeenCalled();
         });

@@ -4,7 +4,7 @@ import { TopicListPagesService } from '../../services/topic-list-pages/topic-lis
 import { ForumSendBarComponent } from '../forum-send-bar/forum-send-bar.component';
 import { NEW_TOPIC_TARGET } from './new-topic-target';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, linkedSignal, signal } from '@angular/core';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LoggerService, NotificationService } from '@drevo-web/core';
@@ -98,10 +98,8 @@ export class NewTopicPageComponent {
         this._errors.set(NO_ERRORS);
         this.forumService
             .createTopic({ part, partId: this.target().partId, title: this._title(), text: this._text() })
-            .pipe(
-                finalize(() => this._sending.set(false)),
-                takeUntilDestroyed(this.destroyRef),
-            )
+            .pipe(finalize(() => this._sending.set(false)))
+            // Not tied to the life of the form, which would cancel the request.
             .subscribe({
                 next: outcome => this.applyOutcome(outcome, part),
                 // The error toast has already told the reader; the form stays for another try.
@@ -111,8 +109,7 @@ export class NewTopicPageComponent {
 
     private applyOutcome(outcome: ForumPostOutcome, part: string): void {
         if (outcome.status === 'rejected') {
-            this._errors.set(outcome.errors);
-            this.logger.warn('Topic refused', { part, errors: outcome.errors });
+            this.applyRefusal(outcome.errors, part);
             return;
         }
 
@@ -125,6 +122,11 @@ export class NewTopicPageComponent {
             return;
         }
 
+        if (this.destroyRef.destroyed) {
+            this.pages.refresh();
+            return;
+        }
+
         const listPart = this.target().part;
         if (listPart !== undefined && part !== listPart) {
             // The list beside the form would not hold it: open it in its own section's list.
@@ -134,6 +136,16 @@ export class NewTopicPageComponent {
 
         this.pages.refresh();
         void this.router.navigate(['../topic', topicId], { relativeTo: this.route });
+    }
+
+    private applyRefusal(errors: ForumPostErrors, part: string): void {
+        this.logger.warn('Topic refused', { part, errors });
+        this._errors.set(errors);
+        if (this.destroyRef.destroyed) {
+            const reason = errors.title ?? errors.text ?? errors.other;
+            const because = reason ? ` (${reason})` : '';
+            this.notification.error(`Тема не создана${because}.`);
+        }
     }
 
     /** A topic bound to an owner has no section to pick. */

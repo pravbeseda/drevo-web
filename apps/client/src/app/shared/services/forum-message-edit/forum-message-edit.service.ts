@@ -107,15 +107,14 @@ export class ForumMessageEditService {
      * edit, unless the reader has written on since: they are then changing what
      * was just saved.
      */
-    settle(topicId: number, { id, excerpt }: EditedMessage, text: string, posted: ForumMessage): void {
-        void this.drafts.discardSentChange({ topicId, messageId: id, excerpt, text });
-        if (this._message()?.id !== id) {
+    settle(text: string, posted: ForumMessage): void {
+        if (this._message()?.id !== posted.id) {
             return;
         }
         if (this._text() === text) {
             this.stop();
         } else {
-            this._message.set({ id, excerpt: messageExcerpt(posted, this.document), source: text });
+            this._message.set({ id: posted.id, excerpt: messageExcerpt(posted, this.document), source: text });
         }
     }
 

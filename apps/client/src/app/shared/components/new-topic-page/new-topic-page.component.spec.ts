@@ -11,7 +11,7 @@ import { ForumPostOutcome, ForumSection } from '@drevo-web/shared';
 import { ButtonToggleGroupComponent } from '@drevo-web/ui/button-toggle-group';
 import { InlineInputComponent } from '@drevo-web/ui/inline-input';
 import { Spectator, createComponentFactory, mockProvider } from '@ngneat/spectator/jest';
-import { NEVER, Observable, of, throwError } from 'rxjs';
+import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
 
 const SECTIONS: readonly ForumSection[] = [
     { id: 'common', name: 'Общий', description: '' },
@@ -189,6 +189,38 @@ describe('NewTopicPageComponent', () => {
             submit();
 
             expect(sendButton()).toBeDisabled();
+        });
+
+        describe('closed while the topic is being sent', () => {
+            let outcome: Subject<ForumPostOutcome>;
+
+            beforeEach(() => {
+                outcome = new Subject();
+                forumService.createTopic.mockReturnValue(outcome);
+                fill('Тема', 'Текст');
+                submit();
+                spectator.fixture.destroy();
+            });
+
+            it('sees it through and has the list show the topic, leaving the reader where they are', () => {
+                expect(outcome.observed).toBe(true);
+
+                created(true).subscribe(result => outcome.next(result));
+
+                expect(spectator.inject(TopicListPagesService).refresh).toHaveBeenCalled();
+                expect(navigate).not.toHaveBeenCalled();
+            });
+
+            it('tells why the forum refused it', () => {
+                outcome.next({
+                    status: 'rejected',
+                    errors: { title: 'Слишком длинный', text: undefined, other: undefined },
+                });
+
+                expect(spectator.inject(NotificationService).error).toHaveBeenCalledWith(
+                    'Тема не создана (Слишком длинный).',
+                );
+            });
         });
 
         it('lets the reader try again after a failure', () => {

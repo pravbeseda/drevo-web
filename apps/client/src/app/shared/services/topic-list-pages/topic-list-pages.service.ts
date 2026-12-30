@@ -1,4 +1,5 @@
 import { ForumMessageRemovalService } from '../../../services/forum/forum-message-removal.service';
+import { ForumPostingService } from '../../../services/forum/forum-posting.service';
 import { ForumReadService } from '../../../services/forum/forum-read.service';
 import { mergePage } from '../../helpers/merge-page';
 import { Injectable, inject, signal } from '@angular/core';
@@ -6,7 +7,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LoggerService } from '@drevo-web/core';
 import { ForumTopic, ForumTopicListResponse } from '@drevo-web/shared';
 import { EMPTY, Observable, Subject, merge } from 'rxjs';
-import { catchError, switchMap, tap } from 'rxjs/operators';
+import { catchError, filter, switchMap, tap } from 'rxjs/operators';
 
 /**
  * Where the end of the list stands. A failed end waits for the reader's retry:
@@ -54,6 +55,13 @@ export class TopicListPagesService {
                 takeUntilDestroyed(),
             )
             .subscribe();
+        inject(ForumPostingService)
+            .posted$.pipe(
+                // A reply that waits for a moderator leaves the list as it is.
+                filter(({ edited, approved }) => edited || approved),
+                takeUntilDestroyed(),
+            )
+            .subscribe(() => this.refresh());
         inject(ForumMessageRemovalService)
             .removed$.pipe(takeUntilDestroyed())
             // The row of a topic quotes its last message, which may be the deleted one.

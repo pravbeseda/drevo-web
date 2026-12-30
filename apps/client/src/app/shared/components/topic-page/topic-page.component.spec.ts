@@ -567,6 +567,14 @@ describe('TopicPageComponent', () => {
             expect(scrolled.map(element => element.id)).toEqual(['message-100']);
         });
 
+        it('shows once a message that a topic opened again meanwhile already holds', () => {
+            render(createTopicPage([createMessage(1), createMessage(100)], 1, 1));
+
+            post(createMessage(100));
+
+            expect(cardIds()).toEqual(['message-1', 'message-100']);
+        });
+
         it('opens the topic on the new message when pages below are not loaded, rather than leave a gap', () => {
             const segments = ['forum', 'topic', '42'].map(path => new UrlSegment(path, {}));
             render(createTopicPage([createMessage(3)], 2, 3), { id: '42' }, segments);
