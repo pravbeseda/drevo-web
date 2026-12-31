@@ -1859,6 +1859,21 @@ describe('PictureDetailComponent', () => {
             expect(spectator.query('[data-testid="pending-banner-author"]')).toBeTruthy();
         });
 
+        it('should not take a decision while a change to the picture is on its way', () => {
+            jest.spyOn(spectator.inject(Router), 'navigate').mockResolvedValue(true);
+            sendingPictures.set(new Set([42]));
+            spectator.detectChanges();
+
+            expect(spectator.query('[data-testid="pending-banner-approve"]')).toBeDisabled();
+            expect(spectator.query('[data-testid="pending-banner-reject"]')).toBeDisabled();
+
+            sendingPictures.set(new Set([43]));
+            spectator.detectChanges();
+            spectator.click('[data-testid="pending-banner-approve"]');
+
+            expect(pictureService.approvePending).toHaveBeenCalledTimes(1);
+        });
+
         it('should approve pending and open pictures history', () => {
             const notification = spectator.inject(NotificationService);
             const router = spectator.inject(Router);

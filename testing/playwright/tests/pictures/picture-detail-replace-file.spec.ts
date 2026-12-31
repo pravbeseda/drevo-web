@@ -256,7 +256,8 @@ test.describe('Picture detail — left while a new file is on its way', () => {
 
         await expect(detail.title).toHaveText(NEW_CAPTION);
         await expect(new LayoutPage(page).titleHeading).toHaveText(NEW_CAPTION);
-        await expect(detail.replaceFileAction).toBeEnabled();
+        await detail.openEditDialog();
+        await expect(detail.editDialogTitle).toHaveValue(NEW_CAPTION);
     });
 });
 
