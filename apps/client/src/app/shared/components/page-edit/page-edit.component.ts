@@ -48,7 +48,7 @@ import { IconComponent } from '@drevo-web/ui/icon';
 import { ModalService } from '@drevo-web/ui/modal';
 import { TooltipDirective } from '@drevo-web/ui/tooltip';
 import { WorkspaceComponent, WorkspaceTabComponent } from '@drevo-web/ui/workspace';
-import { Observable, catchError, finalize, first, firstValueFrom, filter, map, of, switchMap, tap } from 'rxjs';
+import { Observable, catchError, first, firstValueFrom, filter, map, of, switchMap, tap } from 'rxjs';
 
 const EDITOR_TAB_INDEX = 0;
 
@@ -132,6 +132,10 @@ export class PageEditComponent implements OnInit, OnDestroy {
     private editingCleared = false;
 
     readonly editorContent = this._editorContent.asReadonly();
+    /**
+     * From the click until the save is refused or the page is left. The editor is locked meanwhile:
+     * an edit made then would be in neither the saved version nor the draft.
+     */
     readonly isSaving = this._isSaving.asReadonly();
     readonly error = this._error.asReadonly();
     readonly updateLinksState = this._updateLinksState.asReadonly();
@@ -281,7 +285,7 @@ export class PageEditComponent implements OnInit, OnDestroy {
                 this.notificationService.info(missing);
                 return;
             }
-            if (content === session.content && Object.keys(this.newsMetaChange(this._newsFields())).length === 0) {
+            if (content === session.content && Object.keys(this.newsMetaChange()).length === 0) {
                 this.notificationService.info('Нет изменений для сохранения');
                 return;
             }
@@ -338,10 +342,9 @@ export class PageEditComponent implements OnInit, OnDestroy {
         if (!session) return;
 
         this._isSaving.set(true);
-        // Taken at the click, like the text: the fields stay editable while the version is checked.
-        const newsFields = this._newsFields();
 
         const save$ = this.confirmSavingOutdated(session, content).pipe(
+            tap(confirmed => this._isSaving.set(confirmed)),
             filter(confirmed => confirmed),
             tap(() =>
                 this.logger.info('Saving page', {
@@ -353,11 +356,8 @@ export class PageEditComponent implements OnInit, OnDestroy {
                 }),
             ),
             switchMap(() =>
-                session.mode === 'edit'
-                    ? this.editPage(session, content, newsFields)
-                    : this.createPage(session, content, newsFields),
+                session.mode === 'edit' ? this.editPage(session, content) : this.createPage(session, content),
             ),
-            finalize(() => this._isSaving.set(false)),
         );
 
         save$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -367,9 +367,12 @@ export class PageEditComponent implements OnInit, OnDestroy {
                 this.notificationService.success(session.mode === 'create' ? labels.created : labels.saved);
                 void this.draftEditorService.discardDraft(this.getDraftRoute());
                 this.clearEditingMark();
-                void this.router.navigateByUrl(pageUrl(session.kind, result.articleId));
+                void this.router
+                    .navigateByUrl(pageUrl(session.kind, result.articleId))
+                    .finally(() => this._isSaving.set(false));
             },
             error: (err: HttpErrorResponse) => {
+                this._isSaving.set(false);
                 this.logger.error('Failed to save page', err);
 
                 if (this.handleDuplicateTitle(err)) {
@@ -515,10 +518,11 @@ export class PageEditComponent implements OnInit, OnDestroy {
     }
 
     /** The title and the day a moderator changed on a news item being edited. */
-    private newsMetaChange({ title, newsDate }: NewsFields): NewsMetaChange {
+    private newsMetaChange(): NewsMetaChange {
         if (!this._isNewsEdit() || !this.showNewsFields()) {
             return {};
         }
+        const { title, newsDate } = this._newsFields();
         const before = this.initialNewsFields;
         return {
             ...(title.trim() === before.title ? {} : { title: title.trim() }),
@@ -534,15 +538,14 @@ export class PageEditComponent implements OnInit, OnDestroy {
     private editPage(
         session: PageEditSession,
         content: string,
-        newsFields: NewsFields,
     ): Observable<Pick<SaveArticleVersionResult, 'articleId'>> {
-        const meta = this.newsMetaChange(newsFields);
+        const meta = this.newsMetaChange();
         const meta$: Observable<unknown> =
             Object.keys(meta).length === 0
                 ? of(undefined)
                 : this.newsService.updateMeta(session.articleId, meta).pipe(
                       tap(() => {
-                          this.initialNewsFields = newsFields;
+                          this.initialNewsFields = this._newsFields();
                       }),
                   );
         const text$ =
@@ -552,14 +555,11 @@ export class PageEditComponent implements OnInit, OnDestroy {
         return meta$.pipe(switchMap(() => text$));
     }
 
-    private createPage(
-        session: PageEditSession,
-        content: string,
-        { title, newsDate, topic }: NewsFields,
-    ): Observable<SaveArticleVersionResult> {
+    private createPage(session: PageEditSession, content: string): Observable<SaveArticleVersionResult> {
         if (session.kind === 'articles') {
             return this.articleService.createArticle({ title: session.title, content, info: 'Новая статья' });
         }
+        const { title, newsDate, topic } = this._newsFields();
         // missingNewsField() let the save through, so the section is picked.
         return this.newsService.createNews({
             title: title.trim(),

@@ -5,6 +5,7 @@ import {
     mockArticleShow,
     mockArticleVersion,
     mockArticleSave,
+    holdArticleSave,
     mockArticleSaveError,
     mockArticlePreview,
     mockArticlePreviewError,
@@ -83,6 +84,24 @@ test.describe('Article edit', () => {
             await editPage.typeInEditor('Новый текст');
             await editPage.clickSave();
             await expect(getNotification(page, 'error')).toBeVisible();
+        });
+
+        // Regression, #694: a word typed while the save was in flight went nowhere, its draft discarded.
+        test('takes no typing while a save is on its way, and takes it again after a refusal', async ({
+            authenticatedPage: page,
+        }) => {
+            const refuseSave = await holdArticleSave(page);
+            await editPage.typeInEditor('Отправленный текст');
+            await editPage.clickSave();
+            await expect(editPage.saveAction).toBeDisabled();
+
+            await editPage.tryTyping(' потерянный');
+            await expect(editPage.editorContent).toHaveText('Отправленный текст');
+
+            refuseSave(500);
+            await expect(getNotification(page, 'error')).toBeVisible();
+            await editPage.appendToEditor(' и ещё');
+            await expect(editPage.editorContent).toHaveText('Отправленный текст и ещё');
         });
 
         test('shows 403 error notification when save is not authorized', async ({ authenticatedPage: page }) => {

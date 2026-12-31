@@ -17,7 +17,7 @@ import { SaveArticleVersionResult } from '@drevo-web/shared';
 import { ConfirmationConfig, ConfirmationService } from '@drevo-web/ui/confirmation';
 import { LoggerService, NotificationService } from '@drevo-web/core';
 import { createComponentFactory, Spectator, SpyObject } from '@ngneat/spectator/jest';
-import { NEVER, of, Subject, throwError } from 'rxjs';
+import { firstValueFrom, NEVER, of, Subject, throwError } from 'rxjs';
 
 const DRAFT_ROUTE = '/articles/123/version/456/edit';
 
@@ -90,6 +90,7 @@ describe('PageEditComponent', () => {
         articleService.hasNewerVersion.mockReturnValue(of(false));
         notificationService = spectator.inject(NotificationService);
         router = spectator.inject(Router);
+        router.navigateByUrl.mockResolvedValue(true);
         confirmationService = spectator.inject(ConfirmationService);
     });
 
@@ -395,12 +396,13 @@ describe('PageEditComponent', () => {
             expect(mockDraftEditorService.discardDraft).toHaveBeenCalledWith(DRAFT_ROUTE);
         });
 
-        it('should set isSaving to false after successful save', () => {
+        it('should set isSaving to false once the page is left after a successful save', async () => {
             spectator.detectChanges();
             spectator.component.contentChanged('new content');
 
             spectator.component.save();
 
+            await spectator.fixture.whenStable();
             expect(spectator.component.isSaving()).toBe(false);
         });
 
@@ -943,6 +945,41 @@ describe('PageEditComponent', () => {
                 expect(articleService.hasNewerVersion).toHaveBeenCalledTimes(1);
             });
 
+            it('should lock the text from the click on until the save is refused', () => {
+                const isLocked = (): boolean => !!spectator.query('[data-testid="article-edit"][inert]');
+                const check = new Subject<boolean>();
+                const answer = new Subject<SaveArticleVersionResult>();
+                articleService.hasNewerVersion.mockReturnValue(check);
+                articleService.saveArticleVersion.mockReturnValue(answer);
+                expect(isLocked()).toBe(false);
+
+                spectator.component.save();
+                spectator.detectChanges();
+                expect(isLocked()).toBe(true);
+
+                check.next(false);
+                spectator.detectChanges();
+                expect(isLocked()).toBe(true);
+
+                answer.error(new HttpErrorResponse({ status: 500 }));
+                spectator.detectChanges();
+                expect(isLocked()).toBe(false);
+            });
+
+            it('should keep the text locked after the save until the page is left', async () => {
+                articleService.hasNewerVersion.mockReturnValue(of(false));
+                const left = new Subject<boolean>();
+                router.navigateByUrl.mockReturnValue(firstValueFrom(left));
+
+                spectator.component.save();
+                expect(router.navigateByUrl).toHaveBeenCalledWith('/articles/123');
+                expect(spectator.component.isSaving()).toBe(true);
+
+                left.next(false);
+                await spectator.fixture.whenStable();
+                expect(spectator.component.isSaving()).toBe(false);
+            });
+
             it('should save when the check fails: it is a warning, not a gate', () => {
                 articleService.hasNewerVersion.mockReturnValue(
                     throwError(() => new HttpErrorResponse({ status: 500 })),
@@ -1089,6 +1126,7 @@ describe('PageEditComponent in create mode', () => {
         articleService.hasNewerVersion.mockReturnValue(of(false));
         notificationService = spectator.inject(NotificationService);
         router = spectator.inject(Router);
+        router.navigateByUrl.mockResolvedValue(true);
         articleService.createArticle.mockReturnValue(of(mockCreateResult));
     });
 
@@ -1271,6 +1309,7 @@ describe('PageEditComponent on a news version', () => {
         articleService.hasNewerVersion.mockReturnValue(of(false));
         notificationService = spectator.inject(NotificationService);
         router = spectator.inject(Router);
+        router.navigateByUrl.mockResolvedValue(true);
         confirmationService = spectator.inject(ConfirmationService);
         articleService.saveArticleVersion.mockReturnValue(
             of({ articleId: 7, versionId: 71, title: 'Новость', author: 'a', date: new Date(), approved: 0 }),
@@ -1389,6 +1428,7 @@ describe('PageEditComponent creating a news item', () => {
         newsService = spectator.inject(NewsService);
         notificationService = spectator.inject(NotificationService);
         router = spectator.inject(Router);
+        router.navigateByUrl.mockResolvedValue(true);
         newsService.createNews.mockReturnValue(
             of({ articleId: 7, versionId: 70, title: 'Новость', author: 'a', date: new Date(), approved: 0 }),
         );
@@ -1411,6 +1451,16 @@ describe('PageEditComponent creating a news item', () => {
 
         expect(spectator.component.newsFields().topic).toBe(5);
         expect(spectator.query(NewsTopicSidebarActionComponent)?.selected()).toBe(5);
+    });
+
+    it('locks the section while the news item is being created', () => {
+        newsService.createNews.mockReturnValue(NEVER);
+        fill('Новость', 3, 'Текст');
+
+        spectator.component.save();
+        spectator.detectChanges();
+
+        expect(spectator.query(NewsTopicSidebarActionComponent)?.busy()).toBe(true);
     });
 
     it('creates the news item from the fields and the text, then opens it', () => {
@@ -1516,6 +1566,7 @@ describe('PageEditComponent on a news version, for a moderator', () => {
         newsService = spectator.inject(NewsService);
         notificationService = spectator.inject(NotificationService);
         router = spectator.inject(Router);
+        router.navigateByUrl.mockResolvedValue(true);
         articleService.saveArticleVersion.mockReturnValue(
             of({ articleId: 7, versionId: 71, title: 'Новость', author: 'a', date: new Date(), approved: 0 }),
         );
@@ -1552,17 +1603,18 @@ describe('PageEditComponent on a news version, for a moderator', () => {
         expect(newsService.updateMeta).toHaveBeenCalled();
     });
 
-    it('saves the title as it was at the click, not as retyped while the version was being checked', () => {
+    it('locks the title and the day while a save is on its way', () => {
+        const isLocked = (): boolean => !!spectator.query('[data-testid="news-title-input"]')?.closest('[inert]');
         const check = new Subject<boolean>();
         articleService.hasNewerVersion.mockReturnValue(check);
-        spectator.component.onNewsFields({ title: 'Другая', newsDate: '2026-11-04', topic: undefined });
         spectator.component.contentChanged('Новый текст');
+        spectator.detectChanges();
+        expect(isLocked()).toBe(false);
 
         spectator.component.save();
-        spectator.component.onNewsFields({ title: 'Друг', newsDate: '2026-11-04', topic: undefined });
-        check.next(false);
+        spectator.detectChanges();
 
-        expect(newsService.updateMeta).toHaveBeenCalledWith(7, { title: 'Другая' });
+        expect(isLocked()).toBe(true);
     });
 
     it('saves neither the title nor the text when the user backs off from an outdated version', () => {

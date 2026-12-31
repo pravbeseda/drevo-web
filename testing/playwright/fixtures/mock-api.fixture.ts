@@ -871,6 +871,17 @@ export async function mockArticleSaveError(page: Page, status: number, message?:
     });
 }
 
+/** Hold POST /api/articles/save until the returned function refuses it with a status */
+export async function holdArticleSave(page: Page): Promise<(status: number) => void> {
+    let refuse: (status: number) => void = () => undefined;
+    const refusal = new Promise<number>(resolve => (refuse = resolve));
+    await page.route('**/api/articles/save', async route => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        return route.fulfill({ status: await refusal, json: apiError('Internal server error') });
+    });
+    return refuse;
+}
+
 /** Mock POST /api/articles/preview — success, returns formatted HTML */
 export async function mockArticlePreview(page: Page, html = '<p>Отформатированный текст</p>'): Promise<void> {
     await page.route('**/api/articles/preview', route => {
