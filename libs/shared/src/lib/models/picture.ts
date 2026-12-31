@@ -107,7 +107,7 @@ export interface PictureInUse {
 
 /** What became of new texts or a new file; `requested` is a change that waits for a moderator. */
 export type PictureEditOutcome =
-    | { readonly status: 'changed'; readonly picture: Picture }
+    | { readonly status: 'changed' }
     | { readonly status: 'requested' }
     /** The uploader's time to change the texts at once is over; a moderator can still be asked. */
     | { readonly status: 'not-editable' }

@@ -124,7 +124,7 @@ test.describe('Picture detail pending banners', () => {
 
         await detail.pendingCancel.click();
 
-        await expect(getNotification(page, 'success')).toContainText('Изменение отменено');
+        await expect(getNotification(page, 'success')).toContainText('Изменение иллюстрации отменено');
         await expect(detail.pendingBanners).toHaveCount(1);
         await expect(detail.pendingAuthor).toHaveCount(1);
         await expect(detail.pendingCancel).toHaveCount(0);
@@ -178,13 +178,13 @@ const MODERATOR_ACTIONS: readonly {
 }[] = [
     {
         label: 'принять',
-        successMessage: 'Изменение одобрено',
+        successMessage: 'Изменение иллюстрации одобрено',
         mockDecision: mockPictureApprovePending,
         button: detail => detail.pendingApprove,
     },
     {
         label: 'отклонить',
-        successMessage: 'Изменение отклонено',
+        successMessage: 'Изменение иллюстрации отклонено',
         mockDecision: mockPictureWithdrawPending,
         button: detail => detail.pendingReject,
     },
@@ -219,7 +219,7 @@ test.describe('Moderator resolves pending', () => {
 
         await detail.pendingReject.first().click();
 
-        await expect(getNotification(page, 'success')).toContainText('Изменение отклонено');
+        await expect(getNotification(page, 'success')).toContainText('Изменение иллюстрации отклонено');
         await expect(detail.pendingBanners).toHaveCount(1);
         await expect(page).toHaveURL(`/pictures/${PICTURE_ID}`);
     });
@@ -236,7 +236,7 @@ test.describe('Moderator resolves pending', () => {
 
         await detail.pendingApprove.first().click();
 
-        await expect(getNotification(page, 'success')).toContainText('Изменение одобрено');
+        await expect(getNotification(page, 'success')).toContainText('Изменение иллюстрации одобрено');
         await expect(page).toHaveURL('/history/pictures');
     });
 

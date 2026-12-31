@@ -26,7 +26,7 @@ import {
     PictureUsageDto,
     parseDate,
 } from '@drevo-web/shared';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { catchError, map, tap } from 'rxjs/operators';
 
 const NOT_EDITABLE_PROBLEM = 'https://drevo-info.ru/problems/picture-not-editable';
@@ -53,6 +53,13 @@ function isProblem(error: unknown, type: string): error is HttpErrorResponse {
 export class PictureService {
     private readonly pictureApiService = inject(PictureApiService);
     private readonly countsInvalidationService = inject(CountsInvalidationService);
+    private readonly changedSubject = new Subject<Picture>();
+    private readonly requestedSubject = new Subject<number>();
+
+    /** The pictures changed at once, as they are now. A change a moderator approves is not among them. */
+    readonly changed$: Observable<Picture> = this.changedSubject.asObservable();
+    /** The ids of the pictures a moderator has been asked to change or delete. */
+    readonly requested$: Observable<number> = this.requestedSubject.asObservable();
 
     /**
      * Get paginated list of pictures with optional search
@@ -128,6 +135,7 @@ export class PictureService {
         return this.pictureApiService
             .requestChange(id, file ? { ...edit, type: 'replace', file } : { ...edit, type: 'edit' })
             .pipe(
+                tap(() => this.requestedSubject.next(id)),
                 map((): PictureEditOutcome => ({ status: 'requested' })),
                 catchError((error: unknown) => this.refused(error)),
             );
@@ -144,7 +152,12 @@ export class PictureService {
      * Ask a moderator to delete a picture. Refusals are outcomes, as in `updatePicture`.
      */
     requestDeletion(id: number, reason: string): Observable<PictureDeletionOutcome> {
-        return this.deletion(this.pictureApiService.requestChange(id, { type: 'delete', reason }), 'requested');
+        return this.deletion(
+            this.pictureApiService
+                .requestChange(id, { type: 'delete', reason })
+                .pipe(tap(() => this.requestedSubject.next(id))),
+            'requested',
+        );
     }
 
     /**
@@ -188,7 +201,9 @@ export class PictureService {
 
     private changed(picture$: Observable<PictureDto>): Observable<PictureEditOutcome> {
         return picture$.pipe(
-            map((dto): PictureEditOutcome => ({ status: 'changed', picture: this.mapPicture(dto) })),
+            map(dto => this.mapPicture(dto)),
+            tap(picture => this.changedSubject.next(picture)),
+            map((): PictureEditOutcome => ({ status: 'changed' })),
             catchError((error: unknown): Observable<PictureEditOutcome> =>
                 isProblem(error, NOT_EDITABLE_PROBLEM) ? of({ status: 'not-editable' }) : this.refused(error),
             ),

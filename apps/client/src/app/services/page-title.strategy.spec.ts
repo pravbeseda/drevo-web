@@ -1,9 +1,11 @@
 import { PageTitleStrategy } from './page-title.strategy';
 import { ArticleService } from './articles';
+import { PictureService } from './pictures/picture.service';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRouteSnapshot, RouterStateSnapshot } from '@angular/router';
 import { LoggerService } from '@drevo-web/core';
 import { MockLoggerService, mockLoggerProvider } from '@drevo-web/core/testing';
+import { Picture } from '@drevo-web/shared';
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
 import { MockProvider } from 'ng-mocks';
 import { Subject } from 'rxjs';
@@ -27,6 +29,7 @@ function makeSnapshot(...routes: ActivatedRouteSnapshot[]): RouterStateSnapshot 
 describe('PageTitleStrategy', () => {
     let spectator: SpectatorService<PageTitleStrategy>;
     let renamedSubject: Subject<{ articleId: number; title: string }>;
+    let changedPictureSubject: Subject<Picture>;
     const createService = createServiceFactory({
         service: PageTitleStrategy,
         providers: [
@@ -36,12 +39,18 @@ describe('PageTitleStrategy', () => {
                     return renamedSubject.asObservable();
                 },
             }),
+            MockProvider(PictureService, {
+                get changed$() {
+                    return changedPictureSubject.asObservable();
+                },
+            }),
         ],
         mocks: [Title],
     });
 
     beforeEach(() => {
         renamedSubject = new Subject();
+        changedPictureSubject = new Subject();
         spectator = createService();
     });
 
@@ -564,6 +573,87 @@ describe('PageTitleStrategy', () => {
 
             expect(spectator.service.pageTitle()).toBe(longTitle);
             expect(titleService.setTitle).toHaveBeenCalledWith('Б'.repeat(50) + '… - Древо');
+        });
+    });
+
+    describe('picture title', () => {
+        const PICTURE = { id: 42, title: 'Старая подпись' } as Picture;
+
+        beforeEach(() => jest.spyOn(spectator.service, 'buildTitle').mockReturnValue(undefined));
+
+        function openPicture(picture: Picture | 'not-found'): void {
+            spectator.service.updateTitle(
+                makeSnapshot(makeRoute({ titleSource: 'picture', titlePrefix: '🖼️', picture })),
+            );
+        }
+
+        it('should follow the caption of the picture that heads the page', () => {
+            openPicture(PICTURE);
+
+            changedPictureSubject.next({ ...PICTURE, title: 'Новая подпись' });
+
+            expect(spectator.service.pageTitle()).toBe('Новая подпись');
+            expect(spectator.inject(Title).setTitle).toHaveBeenLastCalledWith('🖼️ Новая подпись - Древо');
+        });
+
+        it('should keep the new caption when the reader stays on the picture', () => {
+            openPicture(PICTURE);
+            changedPictureSubject.next({ ...PICTURE, title: 'Новая подпись' });
+
+            // Forward to the address of the lightbox: the route still holds what it resolved.
+            openPicture(PICTURE);
+
+            expect(spectator.service.pageTitle()).toBe('Новая подпись');
+            expect(spectator.inject(Title).setTitle).toHaveBeenLastCalledWith('🖼️ Новая подпись - Древо');
+        });
+
+        it('should take the caption as loaded when the reader comes back to the picture', () => {
+            openPicture(PICTURE);
+            changedPictureSubject.next({ ...PICTURE, title: 'Новая подпись' });
+            spectator.service.updateTitle(makeSnapshot());
+
+            openPicture({ ...PICTURE, title: 'Ещё новее' });
+
+            expect(spectator.service.pageTitle()).toBe('Ещё новее');
+        });
+
+        it('should take the caption of another picture', () => {
+            openPicture(PICTURE);
+
+            openPicture({ ...PICTURE, id: 43, title: 'Другая' });
+
+            expect(spectator.service.pageTitle()).toBe('Другая');
+        });
+
+        it.each<readonly [string, () => void]>([
+            ['another picture', () => openPicture({ ...PICTURE, id: 43, title: 'Заголовок страницы' })],
+            [
+                'an article with the same id',
+                () =>
+                    spectator.service.updateTitle(
+                        makeSnapshot(
+                            makeRoute({
+                                titleSource: 'article',
+                                article: { articleId: 42, title: 'Заголовок страницы' },
+                            }),
+                        ),
+                    ),
+            ],
+        ])('should not retitle %s', (_page, open) => {
+            openPicture(PICTURE);
+            open();
+
+            changedPictureSubject.next({ ...PICTURE, title: 'Новая подпись' });
+
+            expect(spectator.service.pageTitle()).toBe('Заголовок страницы');
+        });
+
+        it('should not name a picture that was not found', () => {
+            openPicture(PICTURE);
+
+            openPicture('not-found');
+
+            expect(spectator.service.pageTitle()).toBe('Древо');
         });
     });
 });

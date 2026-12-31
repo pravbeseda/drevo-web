@@ -1,4 +1,5 @@
 import { ArticleService } from './articles';
+import { PictureService } from './pictures/picture.service';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
@@ -16,10 +17,21 @@ const PAGE_TITLE_SOURCES: Readonly<Record<string, PageKind>> = {
     news: 'news',
 };
 
+/** The `titleSource` key whose data is a picture, titled with its caption. */
+const PICTURE_TITLE_SOURCE = 'picture';
+
 /** Reads the `title` a route's resolved data carries, `undefined` when it carries none. */
 function readTitle(data: unknown): string | undefined {
     if (typeof data === 'object' && data && 'title' in data && typeof data.title === 'string') {
         return data.title;
+    }
+
+    return undefined;
+}
+
+function readId(data: unknown): number | undefined {
+    if (typeof data === 'object' && data && 'id' in data && typeof data.id === 'number') {
+        return data.id;
     }
 
     return undefined;
@@ -54,11 +66,14 @@ export class PageTitleStrategy extends TitleStrategy {
     private readonly title = inject(Title);
     private readonly logger = inject(LoggerService).withContext('PageTitleStrategy');
     private readonly articleService = inject(ArticleService);
+    private readonly pictureService = inject(PictureService);
 
     private readonly _tabTitle = signal<string | undefined>(undefined);
     private readonly _titleContext = signal<TitleContext | undefined>(undefined);
     private readonly _titlePrefix = signal<string | undefined>(undefined);
     private readonly _pageSubtitle = signal<PageSubtitle | undefined>(undefined);
+    /** The picture whose caption is the title. */
+    private titlePictureId: number | undefined;
 
     readonly titleContext = this._titleContext.asReadonly();
     readonly tabTitle = this._tabTitle.asReadonly();
@@ -82,11 +97,19 @@ export class PageTitleStrategy extends TitleStrategy {
                 this.applyDocumentTitle();
             }
         });
+        this.pictureService.changed$.pipe(takeUntilDestroyed()).subscribe(({ id, title }) => {
+            if (id === this.titlePictureId) {
+                this._tabTitle.set(title);
+                this.applyDocumentTitle();
+            }
+        });
     }
 
     override updateTitle(snapshot: RouterStateSnapshot): void {
         const chain = this.getRouteChain(snapshot);
         const source = this.findTitleSource(chain);
+        const previousPictureId = this.titlePictureId;
+        this.titlePictureId = undefined;
         const kind =
             source && Object.hasOwn(PAGE_TITLE_SOURCES, source.key) ? PAGE_TITLE_SOURCES[source.key] : undefined;
 
@@ -98,8 +121,12 @@ export class PageTitleStrategy extends TitleStrategy {
             this._tabTitle.set(this.buildTitle(snapshot));
         } else if (source) {
             const data: unknown = source.route.data[source.key];
+            this.titlePictureId = source.key === PICTURE_TITLE_SOURCE ? readId(data) : undefined;
             this._titleContext.set(undefined);
-            this._tabTitle.set(readTitle(data));
+            // On the same picture the title may be newer than the one the route resolved.
+            if (this.titlePictureId === undefined || this.titlePictureId !== previousPictureId) {
+                this._tabTitle.set(readTitle(data));
+            }
         } else {
             this._titleContext.set(undefined);
             this._tabTitle.set(this.buildTitle(snapshot));

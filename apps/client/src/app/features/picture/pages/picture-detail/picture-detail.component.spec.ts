@@ -5,7 +5,7 @@ import { UserLinkComponent } from '../../../../shared/components/user-link/user-
 import { PictureDetailComponent } from './picture-detail.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PLATFORM_ID } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, provideRouter, Router } from '@angular/router';
 import { MockLoggerService, mockLoggerProvider } from '@drevo-web/core/testing';
 import { LoggerService, NotificationService, SKIP_ERROR_NOTIFICATION, WINDOW } from '@drevo-web/core';
 import {
@@ -22,7 +22,7 @@ import { createMockUser } from '@drevo-web/shared/testing';
 import { ConfirmationService } from '@drevo-web/ui/confirmation';
 import { ModalService } from '@drevo-web/ui/modal';
 import { createComponentFactory, mockProvider, Spectator, SpyObject } from '@ngneat/spectator/jest';
-import { BehaviorSubject, EMPTY, NEVER, Observable, of, Subject, switchMap, throwError } from 'rxjs';
+import { BehaviorSubject, defer, EMPTY, NEVER, Observable, of, Subject, switchMap, throwError } from 'rxjs';
 
 const mockPicture: Picture = {
     id: 42,
@@ -139,6 +139,28 @@ function mockObjectUrls(): void {
     globalThis.URL.revokeObjectURL = jest.fn();
 }
 
+const changedPictureSubject = new Subject<Picture>();
+const requestedChangeSubject = new Subject<number>();
+
+/** With a page that takes its time to open. */
+const slowRouterProvider = provideRouter([{ path: 'slow', resolve: { data: () => NEVER }, children: [] }]);
+
+/** As the service answers: whatever shows the picture hears of the change first. */
+function changed(picture: Picture): Observable<PictureEditOutcome> {
+    return defer(() => {
+        changedPictureSubject.next(picture);
+        return of<PictureEditOutcome>({ status: 'changed' });
+    });
+}
+
+/** `changed`, for a change or a deletion of the first picture that waits for a moderator. */
+function requested(): Observable<{ readonly status: 'requested' }> {
+    return defer(() => {
+        requestedChangeSubject.next(mockPicture.id);
+        return of({ status: 'requested' } as const);
+    });
+}
+
 describe('PictureDetailComponent', () => {
     let spectator: Spectator<PictureDetailComponent>;
     let pictureService: jest.Mocked<PictureService>;
@@ -158,6 +180,8 @@ describe('PictureDetailComponent', () => {
                 mockLoggerProvider(),
                 mockProvider(PictureLightboxService),
                 mockProvider(PictureService, {
+                    changed$: changedPictureSubject,
+                    requested$: requestedChangeSubject,
                     getPictureUsage: jest.fn().mockReturnValue(of(mockUsage)),
                     getPicturePending: jest.fn().mockReturnValue(of([])),
                     updatePicture: jest.fn(),
@@ -442,7 +466,7 @@ describe('PictureDetailComponent', () => {
                 spectator.click('[data-testid="pending-banner-cancel"]');
 
                 expect(pictureService.withdrawPending).toHaveBeenCalledWith(1);
-                expect(notification.success).toHaveBeenCalledWith('Изменение отменено');
+                expect(notification.success).toHaveBeenCalledWith('Изменение иллюстрации отменено');
                 expect(router.navigateByUrl).toHaveBeenCalledWith('/', { skipLocationChange: true });
             });
 
@@ -473,7 +497,7 @@ describe('PictureDetailComponent', () => {
                 spectator.detectChanges();
                 spectator.click('[data-testid="pending-banner-cancel"]');
 
-                expect(notification.error).toHaveBeenCalledWith('Не удалось отменить изменение');
+                expect(notification.error).toHaveBeenCalledWith('Не удалось отменить изменение иллюстрации');
                 expect(notification.info).not.toHaveBeenCalled();
             });
 
@@ -492,7 +516,7 @@ describe('PictureDetailComponent', () => {
                     .mockReturnValueOnce(firstLoad)
                     .mockReturnValueOnce(of([createPending()]));
                 spectator.inject(ModalService).open.mockReturnValue(of(mockEdit));
-                pictureService.requestEdit.mockReturnValue(of({ status: 'requested' }));
+                pictureService.requestEdit.mockReturnValue(requested());
                 spectator.detectChanges();
 
                 spectator.click('[data-testid="detail-title"]');
@@ -507,7 +531,7 @@ describe('PictureDetailComponent', () => {
                     .mockReturnValueOnce(of([createPending({ requester: anotherRequester })]))
                     .mockReturnValueOnce(throwError(() => new Error('Pending failed')));
                 spectator.inject(ModalService).open.mockReturnValue(of(mockEdit));
-                pictureService.requestEdit.mockReturnValue(of({ status: 'requested' }));
+                pictureService.requestEdit.mockReturnValue(requested());
                 spectator.detectChanges();
 
                 spectator.click('[data-testid="detail-title"]');
@@ -586,7 +610,7 @@ describe('PictureDetailComponent', () => {
             it('should send a source changed alone', () => {
                 const edit = { ...mockEdit, title: mockPicture.title };
                 modalService.open.mockReturnValue(of(edit));
-                pictureService.requestEdit.mockReturnValue(of({ status: 'requested' }));
+                pictureService.requestEdit.mockReturnValue(requested());
 
                 spectator.click('[data-testid="detail-title"]');
 
@@ -596,13 +620,13 @@ describe('PictureDetailComponent', () => {
 
             it('should keep the texts and reload the requests after a request', () => {
                 modalService.open.mockReturnValue(of(mockEdit));
-                pictureService.requestEdit.mockReturnValue(of({ status: 'requested' }));
+                pictureService.requestEdit.mockReturnValue(requested());
 
                 spectator.click('[data-testid="detail-title"]');
                 spectator.detectChanges();
 
                 expect(spectator.query('[data-testid="detail-title"]')).toHaveExactTrimmedText('Вид на Кремль');
-                expect(notification.info).toHaveBeenCalledWith('Изменение отправлено на модерацию');
+                expect(notification.info).toHaveBeenCalledWith('Изменение иллюстрации отправлено на модерацию');
                 expect(pictureService.getPicturePending).toHaveBeenCalledTimes(2);
             });
 
@@ -647,7 +671,7 @@ describe('PictureDetailComponent', () => {
                 spectator.click('[data-testid="detail-title"]');
 
                 expect(mockLogger().error).toHaveBeenCalledWith('Failed to edit picture', failure);
-                expect(notification.error).toHaveBeenCalledWith('Не удалось сохранить изменения');
+                expect(notification.error).toHaveBeenCalledWith('Не удалось изменить иллюстрацию');
                 expect(modalService.open).toHaveBeenCalledTimes(2);
                 expect(lastDialogData()).toMatchObject({ ...mockEdit, errors: noErrors });
                 expect(spectator.component.isSubmitting()).toBe(false);
@@ -662,7 +686,7 @@ describe('PictureDetailComponent', () => {
 
                 spectator.click('[data-testid="detail-title"]');
 
-                expect(notification.error).toHaveBeenCalledWith('Не удалось сохранить изменения');
+                expect(notification.error).toHaveBeenCalledWith('Не удалось изменить иллюстрацию');
                 expect(modalService.open).toHaveBeenCalledTimes(1);
             });
 
@@ -745,14 +769,14 @@ describe('PictureDetailComponent', () => {
 
             it('should send the file and the texts to a moderator', () => {
                 modalService.open.mockReturnValue(of(mockEdit));
-                pictureService.requestEdit.mockReturnValue(of({ status: 'requested' }));
+                pictureService.requestEdit.mockReturnValue(requested());
                 const file = createValidFile();
 
                 triggerFileSelect(spectator, file);
 
                 expect(pictureService.requestEdit).toHaveBeenCalledWith(42, mockEdit, file);
                 expect(pictureService.replaceFile).not.toHaveBeenCalled();
-                expect(notification.info).toHaveBeenCalledWith('Изменение отправлено на модерацию');
+                expect(notification.info).toHaveBeenCalledWith('Изменение иллюстрации отправлено на модерацию');
                 expect(pictureService.getPicturePending).toHaveBeenCalledTimes(2);
             });
 
@@ -774,7 +798,7 @@ describe('PictureDetailComponent', () => {
 
                 triggerFileSelect(spectator, createValidFile());
 
-                expect(notification.error).toHaveBeenCalledWith('Не удалось заменить файл');
+                expect(notification.error).toHaveBeenCalledWith('Не удалось заменить файл иллюстрации');
                 expect(lastDialogData()).toMatchObject({ ...mockEdit, previewUrl: 'blob:preview-url' });
                 expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
             });
@@ -794,7 +818,7 @@ describe('PictureDetailComponent', () => {
 
             it('should revoke object URL after upload completes', () => {
                 modalService.open.mockReturnValue(of(mockEdit));
-                pictureService.requestEdit.mockReturnValue(of({ status: 'requested' }));
+                pictureService.requestEdit.mockReturnValue(requested());
 
                 triggerFileSelect(spectator, createValidFile());
 
@@ -883,13 +907,13 @@ describe('PictureDetailComponent', () => {
                 pictureService.getPictureUsage.mockReturnValue(of(unusedUsage));
                 spectator.detectChanges();
                 modalService.open.mockReturnValue(of('Повтор другой иллюстрации'));
-                pictureService.requestDeletion.mockReturnValue(of({ status: 'requested' }));
+                pictureService.requestDeletion.mockReturnValue(requested());
 
                 spectator.component.deletePicture();
 
                 expect(pictureService.requestDeletion).toHaveBeenCalledWith(42, 'Повтор другой иллюстрации');
                 expect(pictureService.deletePicture).not.toHaveBeenCalled();
-                expect(notification.info).toHaveBeenCalledWith('Запрос на удаление отправлен на модерацию');
+                expect(notification.info).toHaveBeenCalledWith('Запрос на удаление иллюстрации отправлен на модерацию');
                 expect(routerNavigateSpy).not.toHaveBeenCalled();
                 expect(pictureService.getPicturePending).toHaveBeenCalledTimes(2);
             });
@@ -991,7 +1015,7 @@ describe('PictureDetailComponent', () => {
                 pictureService.getPictureUsage.mockReturnValue(of(unusedUsage));
                 spectator.detectChanges();
                 modalService.open.mockReturnValue(of('Повтор другой иллюстрации'));
-                pictureService.requestDeletion.mockReturnValue(of({ status: 'requested' }));
+                pictureService.requestDeletion.mockReturnValue(requested());
 
                 expect(spectator.component.isSubmitting()).toBe(false);
                 spectator.component.deletePicture();
@@ -1020,9 +1044,12 @@ describe('PictureDetailComponent', () => {
         const createComponent = createComponentFactory({
             component: PictureDetailComponent,
             providers: [
+                slowRouterProvider,
                 mockLoggerProvider(),
                 mockProvider(PictureLightboxService),
                 mockProvider(PictureService, {
+                    changed$: changedPictureSubject,
+                    requested$: requestedChangeSubject,
                     getPictureUsage: jest.fn().mockReturnValue(of(unusedUsage)),
                     getPicturePending: jest.fn().mockReturnValue(of([])),
                     updatePicture: jest.fn(),
@@ -1054,14 +1081,14 @@ describe('PictureDetailComponent', () => {
 
         it('should save the texts at once, without a reason', () => {
             modalService.open.mockReturnValue(of(mockDirectEdit));
-            pictureService.updatePicture.mockReturnValue(of({ status: 'changed', picture: editablePicture }));
+            pictureService.updatePicture.mockReturnValue(changed(editablePicture));
 
             spectator.click('[data-testid="detail-title"]');
 
             expect(lastDialogData()).toMatchObject({ asksReason: false, errors: noErrors });
             expect(pictureService.updatePicture).toHaveBeenCalledWith(42, mockDirectEdit);
             expect(pictureService.requestEdit).not.toHaveBeenCalled();
-            expect(notification.success).toHaveBeenCalledWith('Изменения сохранены');
+            expect(notification.success).toHaveBeenCalledWith('Иллюстрация изменена');
         });
 
         it('should not save texts nobody has changed', () => {
@@ -1077,10 +1104,7 @@ describe('PictureDetailComponent', () => {
         it('should show the texts as the API saved them', () => {
             modalService.open.mockReturnValue(of(mockDirectEdit));
             pictureService.updatePicture.mockReturnValue(
-                of({
-                    status: 'changed',
-                    picture: { ...editablePicture, title: 'Новое «описание»', source: 'Архив музея' },
-                }),
+                changed({ ...editablePicture, title: 'Новое «описание»', source: 'Архив музея' }),
             );
 
             spectator.click('[data-testid="detail-title"]');
@@ -1090,9 +1114,29 @@ describe('PictureDetailComponent', () => {
             expect(spectator.query('[data-testid="detail-source"]')).toHaveExactTrimmedText('Архив музея');
         });
 
+        it('should show a change the reader sent before leaving the page and coming back', () => {
+            changedPictureSubject.next({ ...editablePicture, title: 'Новое описание' });
+            spectator.detectChanges();
+
+            expect(spectator.query('[data-testid="detail-title"]')).toHaveExactTrimmedText('Новое описание');
+            expect(pictureService.getPicturePending).toHaveBeenCalledTimes(2);
+        });
+
+        it('should show a request the reader sent before leaving the page and coming back', () => {
+            pictureService.getPicturePending.mockReturnValue(of([createPending()]));
+
+            requestedChangeSubject.next(43);
+            spectator.detectChanges();
+            expect(spectator.query('[data-testid="pending-banner"]')).not.toExist();
+
+            requestedChangeSubject.next(42);
+            spectator.detectChanges();
+            expect(spectator.query('[data-testid="pending-banner"]')).toExist();
+        });
+
         it('should reload the requests, which are compared with the picture, after a direct edit', () => {
             modalService.open.mockReturnValue(of(mockDirectEdit));
-            pictureService.updatePicture.mockReturnValue(of({ status: 'changed', picture: editablePicture }));
+            pictureService.updatePicture.mockReturnValue(changed(editablePicture));
 
             spectator.click('[data-testid="detail-title"]');
 
@@ -1102,7 +1146,7 @@ describe('PictureDetailComponent', () => {
         it('should still ask a moderator for a new file', () => {
             mockObjectUrls();
             modalService.open.mockReturnValue(of(mockEdit));
-            pictureService.requestEdit.mockReturnValue(of({ status: 'requested' }));
+            pictureService.requestEdit.mockReturnValue(requested());
             const file = createValidFile();
 
             triggerFileSelect(spectator, file);
@@ -1122,7 +1166,7 @@ describe('PictureDetailComponent', () => {
                     .mockReturnValueOnce(of(secondAnswer))
                     .mockReturnValue(of(undefined));
                 pictureService.updatePicture.mockReturnValue(of({ status: 'not-editable' }));
-                pictureService.requestEdit.mockReturnValue(of({ status: 'requested' }));
+                pictureService.requestEdit.mockReturnValue(requested());
 
                 spectator.click('[data-testid="detail-title"]');
             }
@@ -1145,7 +1189,7 @@ describe('PictureDetailComponent', () => {
 
                 expect(pictureService.requestEdit).toHaveBeenCalledWith(42, mockEdit);
                 expect(pictureService.updatePicture).toHaveBeenCalledTimes(1);
-                expect(notification.info).toHaveBeenCalledWith('Изменение отправлено на модерацию');
+                expect(notification.info).toHaveBeenCalledWith('Изменение иллюстрации отправлено на модерацию');
             });
 
             it('should ask a moderator at once from then on', () => {
@@ -1160,6 +1204,91 @@ describe('PictureDetailComponent', () => {
             });
         });
 
+        describe.each<readonly [string, () => void]>([
+            ['has left the page', () => spectator.fixture.destroy()],
+            ['is on the way to another page', () => void spectator.inject(Router).navigateByUrl('/slow')],
+        ])('when the reader %s before the answer', (_where, leave) => {
+            /** Sends new texts, leaves, and gets the answer. */
+            function answerAfterLeaving(answer: Observable<PictureEditOutcome>): void {
+                const arrived = new Subject<void>();
+                modalService.open.mockReturnValueOnce(of(mockDirectEdit)).mockReturnValue(of(undefined));
+                pictureService.updatePicture.mockReturnValue(arrived.pipe(switchMap(() => answer)));
+                spectator.click('[data-testid="detail-title"]');
+                leave();
+                arrived.next();
+            }
+
+            it('should still say that the change was made', () => {
+                answerAfterLeaving(changed(editablePicture));
+
+                expect(notification.success).toHaveBeenCalledWith('Иллюстрация изменена');
+            });
+
+            it.each<readonly [string, Observable<PictureEditOutcome>, string]>([
+                [
+                    'was refused',
+                    of({ status: 'refused', errors: { ...noErrors, source: 'Укажите источник' } }),
+                    'Не удалось изменить иллюстрацию: Укажите источник',
+                ],
+                [
+                    'was refused for a reason no field answers for',
+                    of({ status: 'refused', errors: { ...noErrors, other: 'Файл слишком большой' } }),
+                    'Не удалось изменить иллюстрацию: Файл слишком большой',
+                ],
+                [
+                    'came too late',
+                    of({ status: 'not-editable' }),
+                    'Не удалось изменить иллюстрацию: теперь это можно сделать только через модератора',
+                ],
+                ['failed', throwError(() => new HttpErrorResponse({ status: 500 })), 'Не удалось изменить иллюстрацию'],
+            ])('should say that it %s, and open no dialog', (_outcome, answer, message) => {
+                answerAfterLeaving(answer);
+
+                expect(notification.error).toHaveBeenCalledTimes(1);
+                expect(notification.error).toHaveBeenCalledWith(message);
+                expect(modalService.open).toHaveBeenCalledTimes(1);
+            });
+
+            it.each<readonly [string, Observable<PictureDeletionOutcome>, string]>([
+                [
+                    'was refused',
+                    of({ status: 'refused', errors: { ...noErrors, reason: 'Укажите причину' } }),
+                    'Не удалось удалить иллюстрацию: Укажите причину',
+                ],
+                ['failed', throwError(() => new HttpErrorResponse({ status: 500 })), 'Не удалось удалить иллюстрацию'],
+            ])(
+                'should say that a request to delete %s, and not ask for the reason again',
+                (_outcome, answer, message) => {
+                    const arrived = new Subject<void>();
+                    modalService.open.mockReturnValueOnce(of('Повтор')).mockReturnValue(of(undefined));
+                    pictureService.requestDeletion.mockReturnValue(arrived.pipe(switchMap(() => answer)));
+                    spectator.component.deletePicture();
+
+                    leave();
+                    arrived.next();
+
+                    expect(notification.error).toHaveBeenCalledTimes(1);
+                    expect(notification.error).toHaveBeenCalledWith(message);
+                    expect(modalService.open).toHaveBeenCalledTimes(1);
+                },
+            );
+
+            it('should see a new file through and let go of its preview', () => {
+                mockObjectUrls();
+                const answer = new Subject<PictureEditOutcome>();
+                modalService.open.mockReturnValue(of(mockEdit));
+                pictureService.requestEdit.mockReturnValue(answer);
+                triggerFileSelect(spectator, createValidFile());
+
+                leave();
+                answer.next({ status: 'requested' });
+                answer.complete();
+
+                expect(notification.info).toHaveBeenCalledWith('Изменение иллюстрации отправлено на модерацию');
+                expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview-url');
+            });
+        });
+
         describe('when another picture opens before the answer', () => {
             const anotherPicture: Picture = { ...editablePicture, id: 43, title: 'Вид на Неву' };
 
@@ -1168,28 +1297,36 @@ describe('PictureDetailComponent', () => {
                 spectator.detectChanges();
             }
 
-            it.each<PictureEditOutcome>([
-                { status: 'changed', picture: { ...editablePicture, title: 'Новое описание' } },
-                { status: 'not-editable' },
-            ])('should leave its texts and rights alone when the answer is $status', outcome => {
-                const answer = new Subject<PictureEditOutcome>();
+            it.each<readonly [string, Observable<PictureEditOutcome>]>([
+                ['was made', changed({ ...editablePicture, title: 'Новое описание' })],
+                ['is no longer allowed', of({ status: 'not-editable' })],
+            ])('should leave its texts and rights alone when the change %s', (_outcome, answer) => {
+                const opened = new Subject<void>();
                 modalService.open.mockReturnValueOnce(of(mockDirectEdit)).mockReturnValueOnce(of(undefined));
-                pictureService.updatePicture.mockReturnValue(answer);
+                pictureService.updatePicture.mockReturnValue(opened.pipe(switchMap(() => answer)));
                 spectator.click('[data-testid="detail-title"]');
 
                 openAnotherPicture();
-                answer.next(outcome);
+                opened.next();
                 spectator.detectChanges();
 
                 expect(spectator.query('[data-testid="detail-title"]')).toHaveExactTrimmedText('Вид на Неву');
                 expect(spectator.component.picture()).toEqual(anotherPicture);
             });
 
-            it.each<readonly [string, Observable<PictureEditOutcome>]>([
-                ['is no longer editable', of({ status: 'not-editable' })],
-                ['is refused', of({ status: 'refused', errors: { ...noErrors, title: 'Мало' } })],
-                ['fails', throwError(() => new HttpErrorResponse({ status: 500 }))],
-            ])('should not open the dialog of the first one over it when that one %s', (_outcome, answer) => {
+            it.each<readonly [string, Observable<PictureEditOutcome>, string]>([
+                [
+                    'is no longer editable',
+                    of({ status: 'not-editable' }),
+                    'Не удалось изменить иллюстрацию: теперь это можно сделать только через модератора',
+                ],
+                [
+                    'is refused',
+                    of({ status: 'refused', errors: { ...noErrors, title: 'Мало' } }),
+                    'Не удалось изменить иллюстрацию: Мало',
+                ],
+                ['fails', throwError(() => new HttpErrorResponse({ status: 500 })), 'Не удалось изменить иллюстрацию'],
+            ])('should not open the dialog of the first one over it when that one %s', (_outcome, answer, message) => {
                 const opened = new Subject<void>();
                 modalService.open.mockReturnValueOnce(of(mockDirectEdit)).mockReturnValueOnce(of(undefined));
                 pictureService.updatePicture.mockReturnValue(opened.pipe(switchMap(() => answer)));
@@ -1200,13 +1337,17 @@ describe('PictureDetailComponent', () => {
 
                 expect(modalService.open).toHaveBeenCalledTimes(1);
                 expect(notification.error).toHaveBeenCalledTimes(1);
-                expect(notification.error).toHaveBeenCalledWith('Не удалось сохранить изменения');
+                expect(notification.error).toHaveBeenCalledWith(message);
             });
 
-            it.each<readonly [string, Observable<PictureDeletionOutcome>]>([
-                ['is refused', of({ status: 'refused', errors: { ...noErrors, reason: 'Мало' } })],
-                ['fails', throwError(() => new HttpErrorResponse({ status: 500 }))],
-            ])('should not ask over it for a reason again when the deletion %s', (_outcome, answer) => {
+            it.each<readonly [string, Observable<PictureDeletionOutcome>, string]>([
+                [
+                    'is refused',
+                    of({ status: 'refused', errors: { ...noErrors, reason: 'Мало' } }),
+                    'Не удалось удалить иллюстрацию: Мало',
+                ],
+                ['fails', throwError(() => new HttpErrorResponse({ status: 500 })), 'Не удалось удалить иллюстрацию'],
+            ])('should not ask over it for a reason again when the deletion %s', (_outcome, answer, message) => {
                 const opened = new Subject<void>();
                 modalService.open.mockReturnValueOnce(of('Повтор')).mockReturnValueOnce(of(undefined));
                 pictureService.requestDeletion.mockReturnValue(opened.pipe(switchMap(() => answer)));
@@ -1217,7 +1358,7 @@ describe('PictureDetailComponent', () => {
 
                 expect(modalService.open).toHaveBeenCalledTimes(1);
                 expect(notification.error).toHaveBeenCalledTimes(1);
-                expect(notification.error).toHaveBeenCalledWith('Не удалось удалить иллюстрацию');
+                expect(notification.error).toHaveBeenCalledWith(message);
             });
 
             it('should show its own requests only, whenever the answer about the first one comes', () => {
@@ -1237,7 +1378,8 @@ describe('PictureDetailComponent', () => {
                 spectator.detectChanges();
                 expect(spectator.queryAll('[data-testid="pending-banner"]')).toHaveLength(0);
 
-                answer.next({ status: 'changed', picture: anotherPicture });
+                changedPictureSubject.next(anotherPicture);
+                answer.next({ status: 'changed' });
                 ownRequests.next([createPending({ id: 3 })]);
                 spectator.detectChanges();
 
@@ -1282,6 +1424,8 @@ describe('PictureDetailComponent', () => {
                 mockLoggerProvider(),
                 mockProvider(PictureLightboxService),
                 mockProvider(PictureService, {
+                    changed$: changedPictureSubject,
+                    requested$: requestedChangeSubject,
                     getPictureUsage: jest.fn().mockReturnValue(of(mockUsage)),
                     getPicturePending: jest.fn().mockReturnValue(of([])),
                 }),
@@ -1326,6 +1470,8 @@ describe('PictureDetailComponent', () => {
                 mockLoggerProvider(),
                 mockProvider(PictureLightboxService),
                 mockProvider(PictureService, {
+                    changed$: changedPictureSubject,
+                    requested$: requestedChangeSubject,
                     getPictureUsage: jest.fn().mockReturnValue(of(mockUsage)),
                     getPicturePending: jest.fn().mockReturnValue(of([])),
                 }),
@@ -1365,6 +1511,8 @@ describe('PictureDetailComponent', () => {
                 mockLoggerProvider(),
                 mockProvider(PictureLightboxService),
                 mockProvider(PictureService, {
+                    changed$: changedPictureSubject,
+                    requested$: requestedChangeSubject,
                     getPictureUsage: jest.fn().mockReturnValue(EMPTY),
                     getPicturePending: jest.fn().mockReturnValue(of([])),
                 }),
@@ -1400,9 +1548,12 @@ describe('PictureDetailComponent', () => {
         const createComponent = createComponentFactory({
             component: PictureDetailComponent,
             providers: [
+                slowRouterProvider,
                 mockLoggerProvider(),
                 mockProvider(PictureLightboxService),
                 mockProvider(PictureService, {
+                    changed$: changedPictureSubject,
+                    requested$: requestedChangeSubject,
                     getPictureUsage: jest.fn().mockReturnValue(of(mockUsage)),
                     getPicturePending: jest.fn().mockReturnValue(of([createPending({ requester: anotherRequester })])),
                     approvePending: jest.fn().mockReturnValue(of({ status: 'done' })),
@@ -1445,7 +1596,7 @@ describe('PictureDetailComponent', () => {
 
             it('should save the texts of any picture at once, without a reason', () => {
                 modalService.open.mockReturnValue(of(mockDirectEdit));
-                pictureService.updatePicture.mockReturnValue(of({ status: 'changed', picture: mockPicture }));
+                pictureService.updatePicture.mockReturnValue(changed(mockPicture));
 
                 spectator.click('[data-testid="detail-title"]');
 
@@ -1458,7 +1609,7 @@ describe('PictureDetailComponent', () => {
                 routeData.next({ picture: mockPicture });
                 spectator.detectChanges();
                 modalService.open.mockReturnValue(of(mockDirectEdit));
-                pictureService.updatePicture.mockReturnValue(of({ status: 'changed', picture: editablePicture }));
+                pictureService.updatePicture.mockReturnValue(changed(editablePicture));
 
                 spectator.click('[data-testid="detail-title"]');
 
@@ -1470,7 +1621,7 @@ describe('PictureDetailComponent', () => {
             it('should send a request instead after losing the rank', () => {
                 modalService.open.mockReturnValueOnce(of(mockDirectEdit)).mockReturnValueOnce(of(mockEdit));
                 pictureService.updatePicture.mockReturnValue(of({ status: 'not-editable' }));
-                pictureService.requestEdit.mockReturnValue(of({ status: 'requested' }));
+                pictureService.requestEdit.mockReturnValue(requested());
 
                 spectator.click('[data-testid="detail-title"]');
 
@@ -1490,7 +1641,7 @@ describe('PictureDetailComponent', () => {
             beforeEach(() => {
                 mockObjectUrls();
                 spectator.inject(ModalService).open.mockReturnValue(of(mockDirectEdit));
-                pictureService.replaceFile.mockReturnValue(of({ status: 'changed', picture: replacedPicture }));
+                pictureService.replaceFile.mockReturnValue(changed(replacedPicture));
             });
 
             it('should replace the file at once, without a reason', () => {
@@ -1507,7 +1658,7 @@ describe('PictureDetailComponent', () => {
                 triggerFileSelect(spectator, createValidFile());
                 spectator.detectChanges();
 
-                expect(spectator.inject(NotificationService).success).toHaveBeenCalledWith('Файл заменён');
+                expect(spectator.inject(NotificationService).success).toHaveBeenCalledWith('Файл иллюстрации заменён');
                 expect(spectator.query('[data-testid="detail-title"]')).toHaveExactTrimmedText('Новое описание');
                 expect(spectator.query('[data-testid="detail-image"] img')).toHaveAttribute(
                     'src',
@@ -1644,7 +1795,7 @@ describe('PictureDetailComponent', () => {
                 openAnotherPicture();
                 answer.next({ status: 'done' });
 
-                expect(notification.success).toHaveBeenCalledWith('Изменение одобрено');
+                expect(notification.success).toHaveBeenCalledWith('Изменение иллюстрации одобрено');
                 expect(navigate).not.toHaveBeenCalled();
             });
 
@@ -1657,6 +1808,60 @@ describe('PictureDetailComponent', () => {
                 answer.error(new HttpErrorResponse({ status: 404 }));
 
                 expect(notification.info).toHaveBeenCalledTimes(1);
+                expect(navigate).not.toHaveBeenCalled();
+            });
+        });
+
+        describe.each<readonly [string, () => void]>([
+            ['has left the page', () => spectator.fixture.destroy()],
+            ['is on the way to another page', () => void spectator.inject(Router).navigateByUrl('/slow')],
+        ])('when the moderator %s before the answer', (_where, leave) => {
+            let navigate: jest.SpyInstance;
+            let notification: SpyObject<NotificationService>;
+
+            beforeEach(() => {
+                pictureService.getPictureUsage.mockReturnValueOnce(of(unusedUsage));
+                navigate = jest.spyOn(spectator.inject(Router), 'navigate').mockResolvedValue(true);
+                notification = spectator.inject(NotificationService);
+                spectator.detectChanges();
+            });
+
+            it('should say that the picture is deleted and not call them back', () => {
+                const answer = new Subject<PictureDeletionOutcome>();
+                spectator.inject(ConfirmationService).open.mockReturnValue(of('confirm'));
+                pictureService.deletePicture.mockReturnValue(answer);
+                spectator.component.deletePicture();
+
+                leave();
+                answer.next({ status: 'deleted' });
+
+                expect(notification.success).toHaveBeenCalledWith('Иллюстрация удалена');
+                expect(navigate).not.toHaveBeenCalled();
+            });
+
+            it.each<readonly [string, Observable<PictureDecisionOutcome>, 'success' | 'info' | 'error', string]>([
+                ['is made', of({ status: 'done' }), 'success', 'Изменение иллюстрации отклонено'],
+                [
+                    'comes too late',
+                    throwError(() => new HttpErrorResponse({ status: 404 })),
+                    'info',
+                    'Решение по этому предложению уже принято, либо пользователь отменил предложение',
+                ],
+                [
+                    'fails',
+                    throwError(() => new HttpErrorResponse({ status: 500 })),
+                    'error',
+                    'Не удалось отклонить изменение иллюстрации',
+                ],
+            ])('should say that a decision %s and not call them back', (_outcome, answer, type, message) => {
+                const arrived = new Subject<void>();
+                pictureService.withdrawPending.mockReturnValueOnce(arrived.pipe(switchMap(() => answer)));
+                spectator.click('[data-testid="pending-banner-reject"]');
+
+                leave();
+                arrived.next();
+
+                expect(notification[type]).toHaveBeenCalledWith(message);
                 expect(navigate).not.toHaveBeenCalled();
             });
         });
@@ -1679,7 +1884,7 @@ describe('PictureDetailComponent', () => {
             spectator.click('[data-testid="pending-banner-approve"]');
 
             expect(pictureService.approvePending).toHaveBeenCalledWith(1);
-            expect(notification.success).toHaveBeenCalledWith('Изменение одобрено');
+            expect(notification.success).toHaveBeenCalledWith('Изменение иллюстрации одобрено');
             expect(router.navigate).toHaveBeenCalledWith(['/history/pictures']);
             expect(router.navigateByUrl).not.toHaveBeenCalled();
         });
@@ -1694,7 +1899,7 @@ describe('PictureDetailComponent', () => {
             spectator.click('[data-testid="pending-banner-reject"]');
 
             expect(pictureService.withdrawPending).toHaveBeenCalledWith(1);
-            expect(notification.success).toHaveBeenCalledWith('Изменение отклонено');
+            expect(notification.success).toHaveBeenCalledWith('Изменение иллюстрации отклонено');
             expect(router.navigate).toHaveBeenCalledWith(['/history/pictures']);
             expect(router.navigateByUrl).not.toHaveBeenCalled();
         });
@@ -1830,7 +2035,7 @@ describe('PictureDetailComponent', () => {
             spectator.detectChanges();
             spectator.click('[data-testid="pending-banner-approve"]');
 
-            expect(notification.error).toHaveBeenCalledWith('Не удалось одобрить изменение');
+            expect(notification.error).toHaveBeenCalledWith('Не удалось одобрить изменение иллюстрации');
             expect(notification.info).not.toHaveBeenCalled();
             expect(spectator.component.pendingActionInProgress()).toBeUndefined();
             expect(router.navigate).not.toHaveBeenCalled();
@@ -1885,7 +2090,7 @@ describe('PictureDetailComponent', () => {
             spectator.detectChanges();
             spectator.click('[data-testid="pending-banner-reject"]');
 
-            expect(notification.error).toHaveBeenCalledWith('Не удалось отклонить изменение');
+            expect(notification.error).toHaveBeenCalledWith('Не удалось отклонить изменение иллюстрации');
             expect(notification.info).not.toHaveBeenCalled();
             expect(router.navigate).not.toHaveBeenCalled();
         });
@@ -1898,6 +2103,8 @@ describe('PictureDetailComponent', () => {
                 mockLoggerProvider(),
                 mockProvider(PictureLightboxService),
                 mockProvider(PictureService, {
+                    changed$: changedPictureSubject,
+                    requested$: requestedChangeSubject,
                     getPictureUsage: jest.fn().mockReturnValue(EMPTY),
                     getPicturePending: jest.fn().mockReturnValue(of([])),
                 }),
@@ -1929,6 +2136,8 @@ describe('PictureDetailComponent', () => {
                 mockLoggerProvider(),
                 mockProvider(PictureLightboxService),
                 mockProvider(PictureService, {
+                    changed$: changedPictureSubject,
+                    requested$: requestedChangeSubject,
                     getPictureUsage: jest.fn().mockReturnValue(EMPTY),
                     getPicturePending: jest.fn().mockReturnValue(of([])),
                 }),
