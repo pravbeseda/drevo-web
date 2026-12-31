@@ -9,7 +9,7 @@ import {
     PictureUsage,
 } from '@drevo-web/shared';
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
-import { Observable, of, throwError } from 'rxjs';
+import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
 import { CountsInvalidationService } from '../counts/counts-invalidation.service';
 import { PictureApiService } from './picture-api.service';
 import { PictureService } from './picture.service';
@@ -289,6 +289,44 @@ describe('PictureService', () => {
 
             expect(emitted(spectator.service.replaceFile(123, file, edit))).toEqual({ status: 'changed' });
             expect(pictureApiService.replaceFile).toHaveBeenCalledWith(123, file, texts);
+        });
+    });
+
+    describe('sendingPictures', () => {
+        const sending = (): readonly number[] => [...spectator.service.sendingPictures()];
+
+        it.each<readonly [string, keyof PictureApiService, () => Observable<unknown>]>([
+            ['new texts', 'updatePicture', () => spectator.service.updatePicture(123, edit)],
+            ['a new file', 'replaceFile', () => spectator.service.replaceFile(123, file, edit)],
+            ['a request for a change', 'requestChange', () => spectator.service.requestEdit(123, edit)],
+            ['a deletion', 'deletePicture', () => spectator.service.deletePicture(123)],
+            ['a request for a deletion', 'requestChange', () => spectator.service.requestDeletion(123, 'Повтор')],
+        ])('should hold the picture until %s is answered', (_what, method, send) => {
+            const answer = new Subject<unknown>();
+            (pictureApiService[method] as jest.Mock).mockReturnValue(answer);
+
+            const sent$ = send();
+            expect(sending()).toEqual([]);
+
+            sent$.subscribe();
+            expect(sending()).toEqual([123]);
+
+            answer.next(pictureDto);
+            answer.complete();
+            expect(sending()).toEqual([]);
+        });
+
+        it('should let the picture go when sending fails, and keep the others', () => {
+            pictureApiService.updatePicture.mockReturnValueOnce(NEVER);
+            const answer = new Subject<PictureDto>();
+            pictureApiService.updatePicture.mockReturnValueOnce(answer);
+            spectator.service.updatePicture(7, edit).subscribe();
+            spectator.service.updatePicture(123, edit).subscribe({ error: () => undefined });
+            expect(sending()).toEqual([7, 123]);
+
+            answer.error(new Error('offline'));
+
+            expect(sending()).toEqual([7]);
         });
     });
 

@@ -286,7 +286,7 @@ test.describe('Moderator pending action returns 404', () => {
                 await button(detail).click();
 
                 await expect(getNotification(page, 'info')).toContainText(
-                    'Решение по этому предложению уже принято, либо пользователь отменил предложение',
+                    'Решение по этому изменению иллюстрации уже принято, либо пользователь его отменил',
                 );
                 expect(await didErrorAppear()).toBe(false);
 
@@ -308,7 +308,9 @@ test.describe('User cancel pending returns 404', () => {
             const didErrorAppear = await watchForNotification(page, 'error');
             await detail.pendingCancel.click();
 
-            await expect(getNotification(page, 'info')).toContainText('Решение по этому предложению уже принято');
+            await expect(getNotification(page, 'info')).toContainText(
+                'Решение по этому изменению иллюстрации уже принято',
+            );
             expect(await didErrorAppear()).toBe(false);
 
             await expect(detail.pendingBanners).toHaveCount(1);

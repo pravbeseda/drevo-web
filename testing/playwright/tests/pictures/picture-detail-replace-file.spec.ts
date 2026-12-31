@@ -244,15 +244,19 @@ test.describe('Picture detail — left while a new file is on its way', () => {
         await expect(detail.dialog).toHaveCount(0);
     });
 
-    test('shows the new picture to a reader who has come back to it by then', async ({ page, isMobile }) => {
+    test('holds the picture for a reader who has come back, and shows the new one', async ({ page, isMobile }) => {
         await leaveBeforeAnswer(page, isMobile, { ...PICTURE, title: NEW_CAPTION });
         await page.goBack();
         await expect(detail.title).toHaveText('Тестовая иллюстрация');
+        await detail.openMobileMenu();
+        // A change made now would be overwritten by the one on its way.
+        await expect(detail.replaceFileAction).toBeDisabled();
 
         await answer();
 
         await expect(detail.title).toHaveText(NEW_CAPTION);
         await expect(new LayoutPage(page).titleHeading).toHaveText(NEW_CAPTION);
+        await expect(detail.replaceFileAction).toBeEnabled();
     });
 });
 

@@ -42,7 +42,7 @@ import { ConfirmationService } from '@drevo-web/ui/confirmation';
 import { FormatDatePipe } from '@drevo-web/ui/format-date';
 import { ModalService } from '@drevo-web/ui/modal';
 import { SpinnerComponent } from '@drevo-web/ui/spinner';
-import { defer, EMPTY, merge, Observable, of, startWith, Subject, switchAll, switchMap } from 'rxjs';
+import { EMPTY, merge, Observable, of, startWith, Subject, switchAll, switchMap } from 'rxjs';
 import { catchError, filter, finalize, map } from 'rxjs/operators';
 
 const NO_ERRORS: PictureChangeErrors = { title: undefined, source: undefined, reason: undefined, other: undefined };
@@ -76,7 +76,8 @@ function isFinal(error: unknown): boolean {
 
 /**
  * What the reader has confirmed is seen through even after they leave, and a toast tells how it ended.
- * So no write here is tied to the life of the page, nor is a dialog: those close on any navigation.
+ * So no write here is tied to the life of the page, nor is a dialog: `ModalService` closes those when the
+ * reader navigates (all but one opened while another page is loading, #689).
  */
 @Component({
     selector: 'app-picture-detail',
@@ -149,10 +150,12 @@ export class PictureDetailComponent {
     readonly canModerate = computed(() => this.user()?.permissions.canModerate ?? false);
     readonly currentUserId = computed(() => this.user()?.id);
 
-    private readonly _isSubmitting = signal(false);
-    readonly isSubmitting = this._isSubmitting.asReadonly();
-
     private readonly pictureId = computed(() => this.picture()?.id);
+    /** Also when it was sent from an earlier visit: it would overwrite a change made now. */
+    protected readonly isSubmitting = computed(() => {
+        const id = this.pictureId();
+        return id !== undefined && this.pictureService.sendingPictures().has(id);
+    });
     private readonly _refreshPendingSubject = new Subject<void>();
     private readonly _usageFromRefusalSubject = new Subject<PictureUsage>();
     private readonly _pendingActionInProgress = signal<number | undefined>(undefined);
@@ -214,7 +217,7 @@ export class PictureDetailComponent {
 
     readonly canDelete = computed(() => {
         const usage = this.usage();
-        return !this._isSubmitting() && usage?.articles.length === 0 && usage.news.length === 0;
+        return !this.isSubmitting() && usage?.articles.length === 0 && usage.news.length === 0;
     });
 
     constructor() {
@@ -266,7 +269,7 @@ export class PictureDetailComponent {
 
     editTexts(): void {
         const pic = this.picture();
-        if (!pic || !this.canEdit() || this._isSubmitting()) return;
+        if (!pic || !this.canEdit() || this.isSubmitting()) return;
 
         // The rank as well: a server that could not check who is reading answers as to a guest, with `canEdit: false`.
         this.runEdit(pic, this.textEdit(pic, this.canModerate() || pic.canEdit)).subscribe();
@@ -299,7 +302,7 @@ export class PictureDetailComponent {
     }
 
     selectFile(): void {
-        if (this._isSubmitting()) return;
+        if (this.isSubmitting()) return;
         this.fileInputRef()?.nativeElement.click();
     }
 
@@ -367,7 +370,7 @@ export class PictureDetailComponent {
             .pipe(
                 filter(edit => edit !== undefined),
                 switchMap(edit =>
-                    this.submitting(action.send(edit)).pipe(
+                    action.send(edit).pipe(
                         switchMap(outcome => this.applyEdit(outcome, pic, action, edit)),
                         catchError((error: unknown) => {
                             this.logger.error('Failed to edit picture', error);
@@ -439,13 +442,6 @@ export class PictureDetailComponent {
         this._picture.update(shown => (shown?.id === id ? change(shown) : shown));
     }
 
-    private submitting<T>(request$: Observable<T>): Observable<T> {
-        return defer(() => {
-            this._isSubmitting.set(true);
-            return request$.pipe(finalize(() => this._isSubmitting.set(false)));
-        });
-    }
-
     deletePicture(): void {
         const pic = this.picture();
         if (!pic || !this.canDelete()) return;
@@ -461,10 +457,9 @@ export class PictureDetailComponent {
 
         return reason$.pipe(
             switchMap(reason =>
-                this.submitting(
-                    reason === undefined
-                        ? this.pictureService.deletePicture(pic.id)
-                        : this.pictureService.requestDeletion(pic.id, reason),
+                (reason === undefined
+                    ? this.pictureService.deletePicture(pic.id)
+                    : this.pictureService.requestDeletion(pic.id, reason)
                 ).pipe(
                     switchMap(outcome => this.applyDeletion(outcome, pic, reason)),
                     catchError((error: unknown) => {
@@ -654,8 +649,8 @@ export class PictureDetailComponent {
                 if (isNotFound(error)) {
                     const notFoundMessage =
                         pendingAction === 'cancel'
-                            ? 'Решение по этому предложению уже принято'
-                            : 'Решение по этому предложению уже принято, либо пользователь отменил предложение';
+                            ? 'Решение по этому изменению иллюстрации уже принято'
+                            : 'Решение по этому изменению иллюстрации уже принято, либо пользователь его отменил';
                     this.notificationService.info(notFoundMessage);
                     this.logger.info('Pending action returned 404', {
                         pendingId: pending.id,

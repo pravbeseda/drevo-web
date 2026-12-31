@@ -2,11 +2,12 @@ import { CountsInvalidationService } from '../counts/counts-invalidation.service
 import { PictureApiService } from './picture-api.service';
 import { DEFAULT_PICTURES_PAGE_SIZE, MAX_PICTURE_ID } from './picture.constants';
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, Signal, signal } from '@angular/core';
 import { ACCOUNT_RESTRICTED_PROBLEM, readApiErrorBody, readApiRefusal } from '@drevo-web/core';
 import {
     Picture,
     PictureBatchResponse,
+    PictureChangeRequestDto,
     PictureDecisionOutcome,
     PictureDeletionOutcome,
     PictureDescription,
@@ -26,8 +27,8 @@ import {
     PictureUsageDto,
     parseDate,
 } from '@drevo-web/shared';
-import { Observable, of, Subject, throwError } from 'rxjs';
-import { catchError, map, tap } from 'rxjs/operators';
+import { defer, Observable, of, Subject, throwError } from 'rxjs';
+import { catchError, finalize, map, tap } from 'rxjs/operators';
 
 const NOT_EDITABLE_PROBLEM = 'https://drevo-info.ru/problems/picture-not-editable';
 const IN_USE_PROBLEM = 'https://drevo-info.ru/problems/picture-in-use';
@@ -55,11 +56,14 @@ export class PictureService {
     private readonly countsInvalidationService = inject(CountsInvalidationService);
     private readonly changedSubject = new Subject<Picture>();
     private readonly requestedSubject = new Subject<number>();
+    private readonly _sendingPictures = signal<ReadonlySet<number>>(new Set());
 
     /** The pictures changed at once, as they are now. A change a moderator approves is not among them. */
     readonly changed$: Observable<Picture> = this.changedSubject.asObservable();
     /** The ids of the pictures a moderator has been asked to change or delete. */
     readonly requested$: Observable<number> = this.requestedSubject.asObservable();
+    /** The ids of the pictures with a change or a deletion on its way, which may outlive the page it was sent from. */
+    readonly sendingPictures: Signal<ReadonlySet<number>> = this._sendingPictures.asReadonly();
 
     /**
      * Get paginated list of pictures with optional search
@@ -118,34 +122,33 @@ export class PictureService {
      * outcome the page shows, not a failure; anything else still fails the stream.
      */
     updatePicture(id: number, { title, source }: PictureEdit): Observable<PictureEditOutcome> {
-        return this.changed(this.pictureApiService.updatePicture(id, { title, source }));
+        return this.changed(id, this.pictureApiService.updatePicture(id, { title, source }));
     }
 
     /**
      * Replace the file at once, with the title and the source. Refusals are outcomes, as in `updatePicture`.
      */
     replaceFile(id: number, file: File, { title, source }: PictureEdit): Observable<PictureEditOutcome> {
-        return this.changed(this.pictureApiService.replaceFile(id, file, { title, source }));
+        return this.changed(id, this.pictureApiService.replaceFile(id, file, { title, source }));
     }
 
     /**
      * Ask a moderator for new texts, and for a new file when there is one. Refusals are outcomes, as in `updatePicture`.
      */
     requestEdit(id: number, edit: PictureEdit, file?: File): Observable<PictureEditOutcome> {
-        return this.pictureApiService
-            .requestChange(id, file ? { ...edit, type: 'replace', file } : { ...edit, type: 'edit' })
-            .pipe(
-                tap(() => this.requestedSubject.next(id)),
-                map((): PictureEditOutcome => ({ status: 'requested' })),
-                catchError((error: unknown) => this.refused(error)),
-            );
+        const change: PictureChangeRequestDto = file ? { ...edit, type: 'replace', file } : { ...edit, type: 'edit' };
+        return this.sending(id, this.pictureApiService.requestChange(id, change)).pipe(
+            tap(() => this.requestedSubject.next(id)),
+            map((): PictureEditOutcome => ({ status: 'requested' })),
+            catchError((error: unknown) => this.refused(error)),
+        );
     }
 
     /**
      * Delete a picture at once. Refusals are outcomes, as in `updatePicture`.
      */
     deletePicture(id: number): Observable<PictureDeletionOutcome> {
-        return this.deletion(this.pictureApiService.deletePicture(id), 'deleted');
+        return this.deletion(this.sending(id, this.pictureApiService.deletePicture(id)), 'deleted');
     }
 
     /**
@@ -153,9 +156,9 @@ export class PictureService {
      */
     requestDeletion(id: number, reason: string): Observable<PictureDeletionOutcome> {
         return this.deletion(
-            this.pictureApiService
-                .requestChange(id, { type: 'delete', reason })
-                .pipe(tap(() => this.requestedSubject.next(id))),
+            this.sending(id, this.pictureApiService.requestChange(id, { type: 'delete', reason })).pipe(
+                tap(() => this.requestedSubject.next(id)),
+            ),
             'requested',
         );
     }
@@ -199,8 +202,15 @@ export class PictureService {
         return this.pictureApiService.getPictureUsage(pictureId);
     }
 
-    private changed(picture$: Observable<PictureDto>): Observable<PictureEditOutcome> {
-        return picture$.pipe(
+    private sending<T>(id: number, answer$: Observable<T>): Observable<T> {
+        return defer(() => {
+            this._sendingPictures.update(ids => new Set(ids).add(id));
+            return answer$;
+        }).pipe(finalize(() => this._sendingPictures.update(ids => new Set([...ids].filter(other => other !== id)))));
+    }
+
+    private changed(id: number, picture$: Observable<PictureDto>): Observable<PictureEditOutcome> {
+        return this.sending(id, picture$).pipe(
             map(dto => this.mapPicture(dto)),
             tap(picture => this.changedSubject.next(picture)),
             map((): PictureEditOutcome => ({ status: 'changed' })),
