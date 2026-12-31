@@ -2116,6 +2116,40 @@ describe('PictureDetailComponent', () => {
                 expect(spectator.query('[data-testid="pending-banner-new-title"]')).toHaveValue('Описание без ошибки');
             });
 
+            it.each<readonly [string, Observable<readonly PicturePending[]>]>([
+                ['is on its way', NEVER],
+                ['fails', throwError(() => new Error('Pending failed'))],
+            ])('should take the rejected request off the page even while the new list %s', (_state, reload) => {
+                pictureService.getPicturePending
+                    .mockReturnValueOnce(of([resolved, another]))
+                    .mockReturnValueOnce(reload);
+                setUpRouter();
+                spectator.detectChanges();
+
+                spectator.component.runPendingAction(resolved, 'reject');
+                spectator.detectChanges();
+
+                expect(spectator.component.pendingChanges()).toEqual([another]);
+                expect(spectator.queryAll('[data-testid="pending-banner"]')).toHaveLength(1);
+            });
+
+            it('should take no other decision while one is on its way', () => {
+                const approval = new Subject<PictureDecisionOutcome>();
+                pictureService.getPicturePending.mockReturnValueOnce(of([resolved, another]));
+                pictureService.approvePending.mockReturnValueOnce(approval);
+                setUpRouter();
+                spectator.detectChanges();
+
+                spectator.component.runPendingAction(resolved, 'approve');
+                spectator.detectChanges();
+                spectator.component.runPendingAction(another, 'reject');
+
+                spectator
+                    .queryAll('[data-testid="pending-banner-reject"]')
+                    .forEach(button => expect(button).toBeDisabled());
+                expect(pictureService.withdrawPending).not.toHaveBeenCalled();
+            });
+
             it('should open pictures history after reject 404 even with another foreign pending loaded', () => {
                 pictureService.withdrawPending.mockReturnValueOnce(
                     throwError(() => new HttpErrorResponse({ status: 404 })),

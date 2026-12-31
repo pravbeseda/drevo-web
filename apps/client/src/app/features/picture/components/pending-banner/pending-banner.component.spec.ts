@@ -458,6 +458,23 @@ describe('PendingBannerComponent', () => {
             );
         });
 
+        it('should not send what is typed in a field that is gone', () => {
+            setup();
+            spectator.typeInElement('Вид', newTitle);
+            spectator.setInput('pending', {
+                ...textsPending,
+                picture: { ...mockPicture, title: 'Новое описание' },
+            });
+            expect(spectator.query(newTitle)).toBeNull();
+
+            spectator.typeInElement('Архив музея, ф. 7', newSource);
+            spectator.click(approve);
+
+            expect(actionSpy).toHaveBeenCalledWith(
+                expect.objectContaining({ correction: { title: 'Новое описание', source: 'Архив музея, ф. 7' } }),
+            );
+        });
+
         it('should take no typing while the decision is on its way', () => {
             setup();
 

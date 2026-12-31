@@ -163,7 +163,7 @@ export class PictureDetailComponent {
     private readonly _pendingActionInProgress = signal<number | undefined>(undefined);
     readonly pendingActionInProgress = this._pendingActionInProgress.asReadonly();
 
-    readonly pendingChanges = toSignal(
+    private readonly loadedPendingChanges = toSignal(
         toObservable(this.pictureId).pipe(
             switchMap(id =>
                 id
@@ -177,6 +177,9 @@ export class PictureDetailComponent {
         ),
         { initialValue: [] as readonly PicturePending[] },
     );
+    /** A request that is settled leaves it at once, ahead of the list loaded anew. */
+    private readonly _pendingChanges = linkedSignal(() => this.loadedPendingChanges());
+    readonly pendingChanges = this._pendingChanges.asReadonly();
 
     /** Absent when it could not be loaded. A refused deletion names the pages anew, and drops a load still on its way. */
     private readonly usageResult = toSignal(
@@ -582,6 +585,7 @@ export class PictureDetailComponent {
             );
         if (pendingAction === 'cancel' || hasMoreToModerate) {
             // In place: another request may hold texts the moderator has been correcting.
+            this._pendingChanges.update(changes => changes.filter(({ id }) => id !== resolved.id));
             this.refreshPending(resolved.picture.id);
             return;
         }
@@ -637,7 +641,7 @@ export class PictureDetailComponent {
     }
 
     runPendingAction(pending: PicturePending, pendingAction: PendingAction, correction?: PictureDescription): void {
-        if (this._pendingActionInProgress() === pending.id) return;
+        if (this._pendingActionInProgress() !== undefined) return;
 
         let request$: Observable<PictureDecisionOutcome>;
         let successMessage: string;

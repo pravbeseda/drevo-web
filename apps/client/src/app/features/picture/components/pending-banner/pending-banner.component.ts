@@ -18,6 +18,10 @@ interface EditableText {
     readonly tooShortMessage: string;
 }
 
+interface BannerText extends PendingText {
+    readonly editable: EditableText | undefined;
+}
+
 @Component({
     selector: 'app-pending-banner',
     imports: [BannerComponent, ButtonComponent, IconComponent, PictureTextFieldComponent, UserLinkComponent],
@@ -50,7 +54,7 @@ export class PendingBannerComponent {
         };
     });
 
-    protected readonly texts = computed(() => {
+    protected readonly texts = computed((): readonly BannerText[] => {
         const { title, source } = this.controls();
         const editable: Partial<Record<PendingText['key'], EditableText>> = this.canDecide()
             ? {
@@ -76,18 +80,19 @@ export class PendingBannerComponent {
     }
 
     private correction(): PictureDescription | undefined {
-        const { title, source } = this.controls();
-        const newTitle = correctedText(title);
-        const newSource = correctedText(source);
+        const texts = this.texts();
+        const newTitle = correctedText(texts, 'new-title');
+        const newSource = correctedText(texts, 'new-source');
         if (newTitle === undefined && newSource === undefined) return undefined;
 
-        // Not the control's own text: one the request leaves out is the picture's, which may be another by now.
+        // A text that is not shown is the picture's own, which may be another by now than when the page opened.
         const current = requestedPicture(this.pending());
         return { title: newTitle ?? current.title, source: newSource ?? current.source ?? '' };
     }
 }
 
-function correctedText({ value, defaultValue }: FormControl<string>): string | undefined {
-    const text = value.trim();
-    return text === defaultValue.trim() ? undefined : text;
+function correctedText(texts: readonly BannerText[], key: PendingText['key']): string | undefined {
+    const control = texts.find(text => text.key === key)?.editable?.control;
+    const typed = control?.value.trim();
+    return typed === control?.defaultValue.trim() ? undefined : typed;
 }
