@@ -70,7 +70,7 @@ describe('isValidReturnUrl', () => {
 
         it('should reject null/undefined', () => {
             expect(isValidReturnUrl(null as unknown as string)).toBe(false);
-            expect(isValidReturnUrl(undefined as unknown as string)).toBe(false);
+            expect(isValidReturnUrl()).toBe(false);
         });
 
         it('should reject relative paths without leading slash', () => {
