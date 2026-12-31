@@ -1,27 +1,33 @@
 @let hasError = control().invalid && control().dirty;
 <label
     class="text-field__label"
-    [for]="testId()"
+    [for]="id()"
 >
     {{ label() }}
     @if (isOptional()) {
         <span class="text-field__optional">(необязательно)</span>
     }
 </label>
-<textarea
-    #textArea
-    class="text-field__input"
-    [id]="testId()"
-    [rows]="rows()"
-    [formControl]="control()"
-    [attr.aria-invalid]="hasError"
-    [attr.aria-describedby]="hasError ? testId() + '-error' : undefined"
-    [attr.data-testid]="testId()"
-></textarea>
+<div
+    class="text-field__box"
+    [attr.data-text]="control().value"
+>
+    <textarea
+        #textArea
+        class="text-field__input"
+        [id]="id()"
+        [rows]="rows()"
+        [readOnly]="isReadonly()"
+        [formControl]="control()"
+        [attr.aria-invalid]="hasError"
+        [attr.aria-describedby]="hasError ? id() + '-error' : undefined"
+        [attr.data-testid]="testId()"
+    ></textarea>
+</div>
 @if (hasError) {
     <div
         class="text-field__error"
-        [id]="testId() + '-error'"
+        [id]="id() + '-error'"
         [attr.data-testid]="testId() + '-error'"
     >
         @if (control().getError('refused'); as refusal) {

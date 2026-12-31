@@ -311,4 +311,166 @@ describe('PendingBannerComponent', () => {
 
         expect(imageClickSpy).toHaveBeenCalledWith(expect.objectContaining({ id: 10 }));
     });
+
+    describe('correcting the texts', () => {
+        const newTitle = '[data-testid="pending-banner-new-title"]';
+        const newSource = '[data-testid="pending-banner-new-source"]';
+        const approve = '[data-testid="pending-banner-approve"]';
+
+        const textsPending: PicturePending = {
+            ...foreignPending,
+            type: 'edit',
+            imageUrl: undefined,
+            title: 'Новое описание',
+            source: 'Архив музея',
+            reason: 'Нашёлся оригинал',
+        };
+
+        let actionSpy: jest.Mock;
+
+        function setup(pending = textsPending, canModerate = true): void {
+            spectator = createComponent({ props: { pending, currentUserId: 1, canModerate } });
+            actionSpy = jest.fn();
+            spectator.output('action').subscribe(actionSpy);
+        }
+
+        it('should let a moderator type in both texts of a foreign pending', () => {
+            setup();
+
+            expect(spectator.query('[data-testid="pending-banner-text"]')).toHaveExactTrimmedText(
+                'Изменение описания и источника',
+            );
+            expect(spectator.query(newTitle)).toHaveValue('Новое описание');
+            expect(spectator.query(newSource)).toHaveValue('Архив музея');
+            expect(spectator.query('[data-testid="pending-banner-reason"]')).toHaveExactTrimmedText('Нашёлся оригинал');
+        });
+
+        it.each<readonly [string, PicturePending, boolean]>([
+            ['a member', textsPending, false],
+            ['the moderator who asked for it', { ...textsPending, requester: mockPending.requester }, true],
+        ])('should only show the texts to %s', (_reader, pending, canModerate) => {
+            setup(pending, canModerate);
+
+            expect(spectator.query(newTitle)).toHaveExactTrimmedText('Новое описание');
+            expect(spectator.query(newSource)).toHaveExactTrimmedText('Архив музея');
+        });
+
+        it('should approve the texts as the moderator has corrected them', () => {
+            setup();
+
+            spectator.typeInElement(' Описание без ошибки ', newTitle);
+            spectator.typeInElement('Архив музея, ф. 7', newSource);
+            spectator.click(approve);
+
+            expect(actionSpy).toHaveBeenCalledWith({
+                pending: textsPending,
+                action: 'approve',
+                correction: { title: 'Описание без ошибки', source: 'Архив музея, ф. 7' },
+            });
+        });
+
+        it('should send the text it does not show along with the corrected one', () => {
+            setup({ ...textsPending, title: mockPicture.title });
+            expect(spectator.query(newTitle)).toBeNull();
+
+            spectator.typeInElement('Архив музея, ф. 7', newSource);
+            spectator.click(approve);
+
+            expect(actionSpy).toHaveBeenCalledWith(
+                expect.objectContaining({ correction: { title: mockPicture.title, source: 'Архив музея, ф. 7' } }),
+            );
+        });
+
+        it('should call no correction what only adds blanks around, or is typed back', () => {
+            setup();
+
+            spectator.typeInElement('Новое описание ', newTitle);
+            spectator.typeInElement('Другой архив', newSource);
+            spectator.typeInElement('Архив музея', newSource);
+            spectator.click(approve);
+
+            expect(actionSpy).toHaveBeenCalledWith({ pending: textsPending, action: 'approve', correction: undefined });
+        });
+
+        it('should not approve a corrected text the API would refuse', () => {
+            setup();
+
+            spectator.typeInElement('Вид', newTitle);
+            spectator.click(approve);
+
+            expect(actionSpy).not.toHaveBeenCalled();
+            expect(spectator.query('[data-testid="pending-banner-new-title-error"]')).toHaveExactTrimmedText(
+                'Минимум 5 символов',
+            );
+            expect(spectator.query(newTitle)).toBeFocused();
+        });
+
+        it('should ask for a source that has been wiped', () => {
+            setup();
+
+            spectator.typeInElement('', newSource);
+            spectator.click(approve);
+
+            expect(actionSpy).not.toHaveBeenCalled();
+            expect(spectator.query('[data-testid="pending-banner-new-source-error"]')).toHaveExactTrimmedText(
+                'Укажите источник иллюстрации',
+            );
+        });
+
+        it('should approve a request nobody has corrected whatever its texts are', () => {
+            setup({ ...textsPending, title: 'Вид' });
+
+            spectator.click(approve);
+
+            expect(actionSpy).toHaveBeenCalledWith(expect.objectContaining({ action: 'approve' }));
+        });
+
+        it('should reject without a look at what is typed', () => {
+            setup();
+
+            spectator.typeInElement('Вид', newTitle);
+            spectator.click('[data-testid="pending-banner-reject"]');
+
+            expect(actionSpy).toHaveBeenCalledWith({ pending: textsPending, action: 'reject' });
+        });
+
+        it('should keep what is typed when the requests are loaded again', () => {
+            setup();
+            spectator.typeInElement('Описание без ошибки', newTitle);
+
+            spectator.setInput('pending', { ...textsPending, picture: { ...mockPicture, source: 'Открытка' } });
+
+            expect(spectator.query(newTitle)).toHaveValue('Описание без ошибки');
+        });
+
+        it('should send the source the picture has by now when the request brings none', () => {
+            const oldRequest = { ...textsPending, source: undefined };
+            setup({ ...oldRequest, picture: { ...mockPicture, source: 'Открытка' } });
+            spectator.setInput('pending', { ...oldRequest, picture: { ...mockPicture, source: 'Открытка 1912 года' } });
+
+            spectator.typeInElement('Описание без ошибки', newTitle);
+            spectator.click(approve);
+
+            expect(actionSpy).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    correction: { title: 'Описание без ошибки', source: 'Открытка 1912 года' },
+                }),
+            );
+        });
+
+        it('should take no typing while the decision is on its way', () => {
+            setup();
+
+            spectator.setInput('isBusy', true);
+
+            expect(spectator.query<HTMLTextAreaElement>(newTitle)?.readOnly).toBe(true);
+            expect(spectator.query<HTMLTextAreaElement>(newSource)?.readOnly).toBe(true);
+        });
+
+        it('should give the fields ids no other request on the page has', () => {
+            setup();
+
+            expect(spectator.query(newTitle)?.id).toContain(String(textsPending.id));
+        });
+    });
 });

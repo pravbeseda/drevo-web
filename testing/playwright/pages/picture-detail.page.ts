@@ -1,5 +1,6 @@
 import { BasePage } from './base.page';
 import { assertIsDefined } from '@drevo-web/shared';
+import { Locator } from '@playwright/test';
 
 export class PictureDetailPage extends BasePage {
     readonly image = this.page.getByTestId('detail-image');
@@ -28,6 +29,7 @@ export class PictureDetailPage extends BasePage {
     readonly pendingAuthor = this.page.getByTestId('pending-banner-author');
     readonly pendingNewTitle = this.page.getByTestId('pending-banner-new-title');
     readonly pendingNewSource = this.page.getByTestId('pending-banner-new-source');
+    readonly pendingNewTitleError = this.page.getByTestId('pending-banner-new-title-error');
     readonly pendingReason = this.page.getByTestId('pending-banner-reason');
     readonly pendingNewImage = this.page.getByTestId('pending-banner-new-image');
 
@@ -98,6 +100,11 @@ export class PictureDetailPage extends BasePage {
     async waitForEditDialog(): Promise<void> {
         await this.editDialogHeading.waitFor({ state: 'visible' });
         await this.page.locator('mat-dialog-container:focus-within').waitFor();
+    }
+
+    /** How far the text of the field runs out of it, in pixels */
+    async textOverflow(field: Locator): Promise<number> {
+        return field.evaluate(textArea => textArea.scrollHeight - textArea.clientHeight);
     }
 
     /** How far the dialog's fields scroll, in pixels */

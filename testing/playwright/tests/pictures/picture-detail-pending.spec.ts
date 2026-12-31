@@ -7,6 +7,7 @@ import {
     mockPictureWithdrawPending,
     mockPictureDetail,
     mockPicturePending,
+    mockPictureUpdate,
     refusePictureWrites,
     mockPictureImages,
     mockPictureUsage,
@@ -14,6 +15,7 @@ import {
     mockPicturesPendingEmpty,
 } from '../../fixtures';
 import { getNotification, watchForNotification } from '../../helpers/notification';
+import { watchSentMethods } from '../../helpers/sent-methods';
 import {
     createPictureDto,
     createPictureRequestDto,
@@ -80,7 +82,7 @@ test.describe('Picture detail pending banners', () => {
         await expect(detail.pendingApprove).toHaveCount(1);
         await expect(detail.pendingReject).toHaveCount(1);
         await expect(detail.pendingAuthor).toHaveCount(1);
-        await expect(detail.pendingNewTitle).toHaveText('Текст на модерации');
+        await expect(detail.pendingNewTitle).toHaveValue('Текст на модерации');
     });
 
     test('shows a source changed alone and the reason', async ({ authenticatedPage: page }) => {
@@ -265,6 +267,106 @@ test.describe('Moderator resolves pending', () => {
         await expect(detail.pendingBanners).toHaveCount(1);
         await expect(detail.pendingReject).toBeEnabled();
         await expect(page).toHaveURL(`/pictures/${PICTURE_ID}`);
+    });
+});
+
+test.describe('Moderator corrects the texts of a request', () => {
+    const REQUEST_ID = 80;
+    const CORRECTED = { title: 'Заголовок без ошибки', source: 'Архив музея\nФонд 7' };
+
+    test.beforeEach(async ({ page }) => {
+        await mockAuthApi(page, mockUsers.moderator);
+        await mockPicturesHistoryEmpty(page);
+        await mockPictureApprovePending(page, REQUEST_ID);
+    });
+
+    function openRequest(page: Page, title = 'Новый заголовок'): Promise<PictureDetailPage> {
+        return openPicture(page, [createRequest('edit', { id: REQUEST_ID, title, source: 'Архив музея' })]);
+    }
+
+    test('approves the request and saves the corrected texts over it', async ({ page }) => {
+        await mockPictureUpdate(page, PICTURE_ID, { ...PICTURE, ...CORRECTED });
+        const detail = await openRequest(page);
+        await expect(detail.pendingTexts).toHaveText('Изменение описания и источника');
+        const sentMethods = watchSentMethods(page);
+
+        await detail.pendingNewTitle.fill(CORRECTED.title);
+        await detail.pendingNewSource.fill(CORRECTED.source);
+        const [request] = await Promise.all([
+            page.waitForRequest(sent => sent.method() === 'PATCH'),
+            detail.pendingApprove.click(),
+        ]);
+
+        expect(request.postDataJSON()).toEqual(CORRECTED);
+        await expect(getNotification(page, 'success')).toContainText(
+            'Изменение иллюстрации одобрено с вашими правками',
+        );
+        await expect(page).toHaveURL('/history/pictures');
+        expect(sentMethods.filter(method => method !== 'GET')).toEqual(['POST', 'PATCH']);
+    });
+
+    test('keeps what is typed in one request when another is rejected', async ({ page }) => {
+        const other = createRequest('edit', { id: 81, requester: OTHER_MEMBER });
+        const corrected = createRequest('edit', { id: REQUEST_ID });
+        await mockPictureWithdrawPending(page, other.id);
+        const detail = await openPicture(page, [corrected, other]);
+        await mockPicturePending(page, PICTURE_ID, [corrected]);
+
+        await detail.pendingNewTitle.first().fill(CORRECTED.title);
+        await detail.pendingReject.last().click();
+
+        await expect(getNotification(page, 'success')).toContainText('Изменение иллюстрации отклонено');
+        await expect(detail.pendingBanners).toHaveCount(1);
+        await expect(detail.pendingNewTitle).toHaveValue(CORRECTED.title);
+    });
+
+    test('approves nothing while a corrected text is too short', async ({ page }) => {
+        const detail = await openRequest(page);
+        const sentMethods = watchSentMethods(page);
+
+        await detail.pendingNewTitle.fill('Вид');
+        await detail.pendingApprove.click();
+
+        await expect(detail.pendingNewTitleError).toHaveText('Минимум 5 символов');
+        await expect(detail.pendingNewTitle).toBeFocused();
+        expect(sentMethods).not.toContain('POST');
+    });
+
+    test('gets the corrected texts back when they are refused after the approval', async ({ page }) => {
+        await mockPictureUpdate(page, PICTURE_ID, {
+            refused: 422,
+            type: 'picture-refused',
+            details: { errors: { title: ['Подпись не подходит'] } },
+        });
+        const detail = await openRequest(page);
+
+        await detail.pendingNewTitle.fill(CORRECTED.title);
+        await detail.pendingApprove.click();
+
+        await expect(detail.editDialogHeading).toHaveText('Правки к одобренному изменению');
+        await expect(detail.editDialogTitle).toHaveValue(CORRECTED.title);
+        await expect(detail.editDialogTitleError).toHaveText('Подпись не подходит');
+
+        await detail.editDialogCancel.click();
+        await expect(page).toHaveURL('/history/pictures');
+    });
+
+    test('sees every line of the texts, as asked for and as typed', async ({ page }) => {
+        const longTitle = 'Вид на Кремль с Софийской набережной. '.repeat(12).trim();
+        const detail = await openRequest(page, longTitle);
+        const heightOf = async (field: Locator): Promise<number> => (await field.boundingBox())?.height ?? 0;
+
+        expect(await detail.textOverflow(detail.pendingNewTitle)).toBe(0);
+        const oneLine = await heightOf(detail.pendingNewSource);
+        expect(await heightOf(detail.pendingNewTitle)).toBeGreaterThan(oneLine * 2);
+
+        await detail.pendingNewSource.fill('Архив\nФонд 7\nОпись 1\n');
+
+        await expect.poll(() => heightOf(detail.pendingNewSource)).toBeGreaterThan(oneLine * 2);
+        expect(await detail.textOverflow(detail.pendingNewSource)).toBe(0);
+
+        await detail.pendingNewTitle.fill('Вид на Кремль');
+        await expect.poll(() => heightOf(detail.pendingNewTitle)).toBeCloseTo(oneLine);
     });
 });
 

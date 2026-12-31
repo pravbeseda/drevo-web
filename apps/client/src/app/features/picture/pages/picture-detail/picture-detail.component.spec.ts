@@ -459,7 +459,7 @@ describe('PictureDetailComponent', () => {
                 );
             });
 
-            it('should cancel own pending and reload page', () => {
+            it('should cancel own pending and load the requests again', () => {
                 pictureService.getPicturePending.mockReturnValue(of([createPending()]));
                 pictureService.withdrawPending.mockReturnValue(of({ status: 'done' }));
                 const notification = spectator.inject(NotificationService);
@@ -471,7 +471,8 @@ describe('PictureDetailComponent', () => {
 
                 expect(pictureService.withdrawPending).toHaveBeenCalledWith(1);
                 expect(notification.success).toHaveBeenCalledWith('Изменение иллюстрации отменено');
-                expect(router.navigateByUrl).toHaveBeenCalledWith('/', { skipLocationChange: true });
+                expect(pictureService.getPicturePending).toHaveBeenCalledTimes(2);
+                expect(router.navigateByUrl).not.toHaveBeenCalled();
             });
 
             it('should show info notification on cancel 404 and reload page', () => {
@@ -1889,6 +1890,141 @@ describe('PictureDetailComponent', () => {
             expect(router.navigateByUrl).not.toHaveBeenCalled();
         });
 
+        describe('when the moderator corrects the texts of a request', () => {
+            const correction = { title: 'Описание без ошибки', source: 'Архив музея, ф. 7' };
+            const pending = createPending({ requester: anotherRequester, source: 'Архив музея' });
+
+            let modalService: jest.Mocked<ModalService>;
+            let notification: SpyObject<NotificationService>;
+            let navigate: jest.SpyInstance;
+
+            beforeEach(() => {
+                modalService = spectator.inject(ModalService);
+                notification = spectator.inject(NotificationService);
+                navigate = jest.spyOn(spectator.inject(Router), 'navigate').mockResolvedValue(true);
+                pictureService.getPicturePending.mockReturnValueOnce(of([pending]));
+                spectator.detectChanges();
+            });
+
+            function approveCorrected(): void {
+                spectator.typeInElement(correction.title, '[data-testid="pending-banner-new-title"]');
+                spectator.typeInElement(correction.source, '[data-testid="pending-banner-new-source"]');
+                spectator.click('[data-testid="pending-banner-approve"]');
+            }
+
+            it('should approve the request first, then save the corrected texts over it', () => {
+                const approval = new Subject<PictureDecisionOutcome>();
+                pictureService.approvePending.mockReturnValueOnce(approval);
+                pictureService.updatePicture.mockReturnValue(changed({ ...editablePicture, ...correction }));
+
+                approveCorrected();
+                expect(pictureService.updatePicture).not.toHaveBeenCalled();
+                approval.next({ status: 'done' });
+                approval.complete();
+
+                expect(pictureService.updatePicture).toHaveBeenCalledWith(42, { ...correction, reason: undefined });
+                expect(notification.success.mock.calls).toEqual([['Изменение иллюстрации одобрено с вашими правками']]);
+                expect(mockLogger().info).toHaveBeenCalledWith('Picture changed', {
+                    id: 42,
+                    action: 'Правки к одобренному изменению',
+                });
+                expect(navigate).toHaveBeenCalledWith(['/history/pictures']);
+            });
+
+            it('should hold the request until the corrected texts are saved', () => {
+                const saving = new Subject<PictureEditOutcome>();
+                pictureService.updatePicture.mockReturnValue(saving);
+
+                approveCorrected();
+
+                expect(spectator.component.pendingActionInProgress()).toBe(pending.id);
+                expect(navigate).not.toHaveBeenCalled();
+
+                saving.next({ status: 'changed' });
+                saving.complete();
+
+                expect(spectator.component.pendingActionInProgress()).toBeUndefined();
+                expect(navigate).toHaveBeenCalledTimes(1);
+            });
+
+            it('should save nothing when the approval fails, and keep what is typed', () => {
+                pictureService.approvePending.mockReturnValueOnce(
+                    throwError(() => new HttpErrorResponse({ status: 500 })),
+                );
+
+                approveCorrected();
+                spectator.detectChanges();
+
+                expect(pictureService.updatePicture).not.toHaveBeenCalled();
+                expect(notification.error).toHaveBeenCalledWith('Не удалось одобрить изменение иллюстрации');
+                expect(spectator.query('[data-testid="pending-banner-new-title"]')).toHaveValue(correction.title);
+            });
+
+            it('should give the corrected texts back in the dialog when saving them fails', () => {
+                pictureService.updatePicture
+                    .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500 })))
+                    .mockReturnValueOnce(changed({ ...editablePicture, ...correction }));
+                modalService.open.mockReturnValue(of({ ...correction, reason: undefined }));
+
+                approveCorrected();
+
+                expect(notification.error).toHaveBeenCalledWith(
+                    'Изменение иллюстрации одобрено, но ваши правки не сохранены',
+                );
+                expect(lastDialogData()).toMatchObject({ ...correction, asksReason: false });
+                expect(pictureService.approvePending).toHaveBeenCalledTimes(1);
+                expect(pictureService.updatePicture).toHaveBeenCalledTimes(2);
+                expect(navigate).toHaveBeenCalledTimes(1);
+            });
+
+            it('should say what of the corrected texts was refused, and leave when the moderator gives up', () => {
+                const errors = { ...noErrors, title: 'Подпись слишком короткая' };
+                pictureService.updatePicture.mockReturnValue(of({ status: 'refused', errors }));
+                modalService.open.mockReturnValue(of(undefined));
+
+                approveCorrected();
+
+                expect(lastDialogData()).toMatchObject({
+                    heading: 'Правки к одобренному изменению',
+                    ...correction,
+                    errors,
+                });
+                expect(notification.success).not.toHaveBeenCalled();
+                expect(navigate).toHaveBeenCalledWith(['/history/pictures']);
+            });
+
+            it('should compare a second try with the texts the approval has left', () => {
+                pictureService.updatePicture.mockReturnValue(
+                    of({ status: 'refused', errors: { ...noErrors, other: 'Отказано' } }),
+                );
+                modalService.open.mockReturnValue(
+                    of({ title: pending.title, source: pending.source, reason: undefined }),
+                );
+
+                approveCorrected();
+
+                expect(pictureService.updatePicture).toHaveBeenCalledTimes(1);
+            });
+
+            it('should see the corrected texts through after the moderator has left', () => {
+                const approval = new Subject<PictureDecisionOutcome>();
+                pictureService.approvePending.mockReturnValueOnce(approval);
+                pictureService.updatePicture.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+                approveCorrected();
+
+                spectator.fixture.destroy();
+                approval.next({ status: 'done' });
+                approval.complete();
+
+                expect(pictureService.updatePicture).toHaveBeenCalledTimes(1);
+                expect(notification.error).toHaveBeenCalledWith(
+                    'Изменение иллюстрации одобрено, но ваши правки не сохранены',
+                );
+                expect(modalService.open).not.toHaveBeenCalled();
+                expect(navigate).not.toHaveBeenCalled();
+            });
+        });
+
         it('should reject pending and open pictures history', () => {
             const notification = spectator.inject(NotificationService);
             const router = spectator.inject(Router);
@@ -1939,18 +2075,19 @@ describe('PictureDetailComponent', () => {
                 expect(router.navigateByUrl).not.toHaveBeenCalled();
             });
 
-            it('should reload page after reject while another foreign pending remains', () => {
+            it('should stay and load the requests again after reject while another foreign pending remains', () => {
                 pictureService.getPicturePending.mockReturnValueOnce(of([resolved, another]));
                 const router = setUpRouter();
 
                 spectator.detectChanges();
                 spectator.component.runPendingAction(resolved, 'reject');
 
-                expect(router.navigateByUrl).toHaveBeenCalledWith('/', { skipLocationChange: true });
+                expect(pictureService.getPicturePending).toHaveBeenCalledTimes(2);
+                expect(router.navigateByUrl).not.toHaveBeenCalled();
                 expect(router.navigate).not.toHaveBeenCalled();
             });
 
-            it('should reload page after reject while the pending of a namesake remains', () => {
+            it('should stay and load the requests again after reject while the pending of a namesake remains', () => {
                 pictureService.getPicturePending.mockReturnValueOnce(
                     of([resolved, createPending({ id: 2, requester: { id: 8, name: moderatorUser.name } })]),
                 );
@@ -1959,8 +2096,24 @@ describe('PictureDetailComponent', () => {
                 spectator.detectChanges();
                 spectator.component.runPendingAction(resolved, 'reject');
 
-                expect(router.navigateByUrl).toHaveBeenCalledWith('/', { skipLocationChange: true });
+                expect(pictureService.getPicturePending).toHaveBeenCalledTimes(2);
+                expect(router.navigateByUrl).not.toHaveBeenCalled();
                 expect(router.navigate).not.toHaveBeenCalled();
+            });
+
+            it('should keep what is typed in the other request when one is rejected', () => {
+                pictureService.getPicturePending
+                    .mockReturnValueOnce(of([another, resolved]))
+                    .mockReturnValueOnce(of([another]));
+                setUpRouter();
+                spectator.detectChanges();
+
+                spectator.typeInElement('Описание без ошибки', '[data-testid="pending-banner-new-title"]');
+                spectator.component.runPendingAction(resolved, 'reject');
+                spectator.detectChanges();
+
+                expect(spectator.queryAll('[data-testid="pending-banner"]')).toHaveLength(1);
+                expect(spectator.query('[data-testid="pending-banner-new-title"]')).toHaveValue('Описание без ошибки');
             });
 
             it('should open pictures history after reject 404 even with another foreign pending loaded', () => {

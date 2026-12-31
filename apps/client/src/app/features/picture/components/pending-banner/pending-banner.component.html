@@ -26,14 +26,27 @@
     }
 
     @for (item of texts(); track item.key) {
-        <div class="pending-banner__field">
-            <span class="pending-banner__label">{{ item.label }}</span>
-            <div
-                class="pending-banner__preview-text"
-                [attr.data-testid]="'pending-banner-' + item.key"
-                [textContent]="item.text"
-            ></div>
-        </div>
+        @if (item.editable; as editable) {
+            <app-picture-text-field
+                appearance="inline"
+                [rows]="1"
+                [label]="item.label"
+                [control]="editable.control"
+                [tooShortMessage]="editable.tooShortMessage"
+                [isReadonly]="isBusy()"
+                [fieldId]="'pending-' + pending().id + '-' + item.key"
+                [testId]="'pending-banner-' + item.key"
+            />
+        } @else {
+            <div class="pending-banner__field">
+                <span class="pending-banner__label">{{ item.label }}</span>
+                <div
+                    class="pending-banner__preview-text"
+                    [attr.data-testid]="'pending-banner-' + item.key"
+                    [textContent]="item.text"
+                ></div>
+            </div>
+        }
     }
 
     @if (hasNewImage()) {
@@ -60,13 +73,13 @@
             >
                 Отменить
             </ui-button>
-        } @else if (canModerate()) {
+        } @else if (canDecide()) {
             <ui-button
                 variant="filled"
                 accent="primary"
                 testId="pending-banner-approve"
                 [disabled]="isBusy()"
-                (click)="emitAction('approve')"
+                (click)="approve()"
             >
                 OK
             </ui-button>
