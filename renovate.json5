@@ -13,7 +13,8 @@
     packageRules: [
         {
             // A minor or major of Angular or Nx carries schematics that rewrite source; `nx migrate` runs
-            // them and a version bump does not. Patches stay in the weekly npm group.
+            // them and a version bump does not. Patches come in a weekly PR of their own: without
+            // separateMinorPatch Renovate offers only the newest version, so a new minor would hide them.
             matchPackageNames: [
                 '@angular/**',
                 '@angular-devkit/**',
@@ -23,8 +24,9 @@
                 '@nx/**',
                 'nx',
             ],
-            matchUpdateTypes: ['minor', 'major'],
-            enabled: false,
+            separateMinorPatch: true,
+            minor: { enabled: false },
+            major: { enabled: false },
         },
         {
             // `overrides` in pnpm-workspace.yaml pins eslint-plugin-sonarjs>typescript to the same version;
