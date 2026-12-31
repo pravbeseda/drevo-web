@@ -1,8 +1,8 @@
 import { AuthService } from '../../../../services/auth/auth.service';
 import { PictureLightboxService } from '../../../../services/pictures/picture-lightbox.service';
-import { SidebarActionComponent } from '../../../../shared/components/sidebar-action/sidebar-action.component';
 import { PictureStateService } from '../../services/picture-state.service';
 import { PicturePageComponent } from './picture-page.component';
+import { provideRouter } from '@angular/router';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { User } from '@drevo-web/shared';
 import { createMockUser } from '@drevo-web/shared/testing';
@@ -47,6 +47,7 @@ describe('PicturesPageComponent', () => {
         component: PicturePageComponent,
         componentProviders: [{ provide: PictureStateService, useValue: mockState }],
         providers: [
+            provideRouter([]),
             mockLoggerProvider(),
             mockProvider(PictureLightboxService),
             { provide: AuthService, useValue: { user$: user } },
@@ -119,20 +120,20 @@ describe('PicturesPageComponent', () => {
     });
 
     describe('adding a picture', () => {
-        const addAction = (): SidebarActionComponent | undefined =>
-            spectator.queryAll(SidebarActionComponent).find(action => action.label() === 'Добавить иллюстрацию');
+        const addButton = (): Element | null => spectator.query('[data-testid="pictures-add"]');
 
         it('should lead a reader who may edit to the form', () => {
             spectator.detectChanges();
 
-            expect(addAction()?.link()).toBe('/pictures/new');
+            expect(addButton()).toHaveText('Добавить иллюстрацию');
+            expect(addButton()).toHaveAttribute('href', '/pictures/new');
         });
 
         it('should not be offered to a reader who may not edit', () => {
             user.next(createMockUser({ permissions: { canEdit: false, canModerate: false, canAdmin: false } }));
             spectator.detectChanges();
 
-            expect(addAction()).toBeUndefined();
+            expect(addButton()).not.toExist();
         });
 
         describe('from the picker of the editor', () => {
@@ -143,7 +144,7 @@ describe('PicturesPageComponent', () => {
                 spectator.detectChanges();
 
                 expect(spectator.component.isSelectMode).toBe(true);
-                expect(addAction()).toBeUndefined();
+                expect(addButton()).not.toExist();
             });
         });
     });

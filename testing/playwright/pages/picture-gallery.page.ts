@@ -9,7 +9,9 @@ export class PictureGalleryPage extends BasePage {
     readonly empty = this.page.getByTestId('pictures-empty');
     readonly cards = this.page.getByTestId('picture-card');
     readonly firstCardImage = this.cards.first().locator('img');
-    readonly addPictureAction = this.sidebarAction('add-picture-action');
+    readonly addPicture = this.page.getByTestId('pictures-add');
+    /** What every page with a side panel, or with floating buttons on a phone, draws there. */
+    readonly sidePanelActions = this.page.locator('app-right-sidebar .action-button:visible');
     readonly loadingMore = this.page.getByTestId('pictures-scroller').locator('ui-spinner');
 
     async waitForReady(): Promise<void> {
@@ -26,6 +28,24 @@ export class PictureGalleryPage extends BasePage {
     /** Wait for empty state to appear */
     async waitForEmpty(): Promise<void> {
         await this.empty.waitFor({ state: 'visible' });
+    }
+
+    /** Where the button to add a picture stands: beside the search, and how far from the right edge of the page. */
+    async addPictureLayout(): Promise<{ readonly isRightOfSearch: boolean; readonly fromRightEdge: number }> {
+        const [button, search, page] = await Promise.all([
+            this.addPicture.boundingBox(),
+            this.searchInput.boundingBox(),
+            this.root.boundingBox(),
+        ]);
+        if (!button || !search || !page) throw new Error('The search row is not laid out');
+        const searchMiddle = search.y + search.height / 2;
+        return {
+            isRightOfSearch:
+                button.x >= search.x + search.width &&
+                button.y < searchMiddle &&
+                searchMiddle < button.y + button.height,
+            fromRightEdge: page.x + page.width - (button.x + button.width),
+        };
     }
 
     /** Type into the search input */

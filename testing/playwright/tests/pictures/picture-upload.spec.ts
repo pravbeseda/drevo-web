@@ -56,7 +56,7 @@ test.describe('Picture upload', () => {
     }) => {
         await mockPictureUpload(page, NEW_PICTURE);
         await openGallery(page);
-        await gallery.addPictureAction.click();
+        await gallery.addPicture.click();
         await expect(page).toHaveURL('/pictures/new');
         await expect(page).toHaveTitle(/Новая иллюстрация/);
 
@@ -153,7 +153,7 @@ test.describe('Picture upload', () => {
             return undefined;
         });
         await openGallery(page);
-        await gallery.addPictureAction.click();
+        await gallery.addPicture.click();
         await upload.fillIn(PHOTO, 'Храм в Кижах', 'Архив музея');
         await upload.submit.click();
         await expect.poll(() => held.length).toBe(1);

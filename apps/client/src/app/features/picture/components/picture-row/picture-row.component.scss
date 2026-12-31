@@ -1,5 +1,4 @@
-// Keep in sync with GAP in picture-row-builder.ts
-$picture-gap: 8px;
+@use 'index' as *;
 
 .picture-row {
     display: flex;

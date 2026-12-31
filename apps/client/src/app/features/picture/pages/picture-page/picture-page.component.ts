@@ -1,6 +1,5 @@
 import { AuthService } from '../../../../services/auth/auth.service';
 import { PictureLightboxService } from '../../../../services/pictures/picture-lightbox.service';
-import { SidebarActionComponent } from '../../../../shared/components/sidebar-action/sidebar-action.component';
 import { PictureRowComponent } from '../../components/picture-row/picture-row.component';
 import { PictureSearchBarComponent } from '../../components/picture-search-bar/picture-search-bar.component';
 import { outerRowHeight } from '../../services/picture-row-builder';
@@ -21,6 +20,8 @@ import {
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { LoggerService } from '@drevo-web/core';
 import { Picture } from '@drevo-web/shared';
+import { ButtonComponent } from '@drevo-web/ui/button';
+import { IconComponent } from '@drevo-web/ui/icon';
 import { MODAL_DATA, ModalData } from '@drevo-web/ui/modal';
 import { SpinnerComponent } from '@drevo-web/ui/spinner';
 import { VirtualScrollerComponent, VirtualScrollerItemDirective } from '@drevo-web/ui/virtual-scroller';
@@ -32,9 +33,10 @@ const LOAD_MORE_THRESHOLD_ROWS = 2;
 @Component({
     selector: 'app-pictures-page',
     imports: [
+        ButtonComponent,
+        IconComponent,
         PictureSearchBarComponent,
         PictureRowComponent,
-        SidebarActionComponent,
         SpinnerComponent,
         VirtualScrollerComponent,
         VirtualScrollerItemDirective,

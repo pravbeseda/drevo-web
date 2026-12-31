@@ -1,3 +1,5 @@
+@use 'index' as *;
+
 :host {
     display: flex;
     flex-direction: column;
@@ -9,6 +11,27 @@
     flex-direction: column;
     height: 100%;
     margin: 1rem 0 0 1rem;
+
+    &__toolbar {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding-right: $picture-gap;
+    }
+
+    &__search {
+        flex: 1;
+        min-width: 0;
+    }
+
+    /* On a phone the search needs the room more than the button does. */
+    &__add-what {
+        @media (max-width: ($breakpoint-tablet - 1px)) {
+            display: none;
+        }
+    }
 
     &__loading {
         display: flex;

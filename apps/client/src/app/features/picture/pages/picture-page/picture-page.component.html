@@ -1,19 +1,29 @@
-@if (canAdd()) {
-    <app-sidebar-action
-        [order]="10"
-        icon="add"
-        label="Добавить иллюстрацию"
-        priority="primary"
-        link="/pictures/new"
-        testId="add-picture-action"
-    />
-}
-
 <div
     class="pictures-page"
     data-testid="pictures-page"
 >
-    <app-picture-search-bar (searchChange)="onSearchChange($event)" />
+    <div class="pictures-page__toolbar">
+        <app-picture-search-bar
+            class="pictures-page__search"
+            (searchChange)="onSearchChange($event)"
+        />
+        @if (canAdd()) {
+            <ui-button
+                accent="primary"
+                link="/pictures/new"
+                testId="pictures-add"
+            >
+                <ui-icon
+                    name="add"
+                    size="small"
+                />
+                <span>
+                    Добавить
+                    <span class="pictures-page__add-what">иллюстрацию</span>
+                </span>
+            </ui-button>
+        }
+    </div>
 
     @if (isLoading()) {
         <div

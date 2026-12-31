@@ -11,6 +11,9 @@ import { createPictureDtoList, createPicturesListResponse } from '../../mocks';
 import { PictureGalleryPage } from '../../pages/picture-gallery.page';
 import { Page } from '@playwright/test';
 
+/** The pictures keep this clear of the scrollbar, and the button lines up with them. */
+const EDGE_GAP_PX = 8;
+
 test.describe('Picture gallery', () => {
     let gallery: PictureGalleryPage;
 
@@ -25,6 +28,15 @@ test.describe('Picture gallery', () => {
 
         test('shows search bar', async () => {
             await expect(gallery.searchBar).toBeVisible();
+        });
+
+        test('keeps the button to add a picture beside the search, at the right edge, and no side panel', async () => {
+            await expect(gallery.addPicture).toBeInViewport({ ratio: 1 });
+
+            const { isRightOfSearch, fromRightEdge } = await gallery.addPictureLayout();
+            expect(isRightOfSearch).toBe(true);
+            expect(fromRightEdge).toBeCloseTo(EDGE_GAP_PX, 0);
+            await expect(gallery.sidePanelActions).toHaveCount(0);
         });
 
         test('shows picture cards after loading', async () => {
