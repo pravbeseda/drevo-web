@@ -5,6 +5,7 @@ import {
     mockPictureUsage,
     mockPicturePending,
     mockPictureReplaceFile,
+    mockPicturesApi,
     mockPictureChangeRequest,
     refusePictureWrites,
     mockAuthApi,
@@ -15,8 +16,10 @@ import { createPictureDto, mockPictureData, mockUsers } from '../../mocks';
 import { readFormField } from '../../helpers/form-data';
 import { getNotification } from '../../helpers/notification';
 import { watchSentMethods } from '../../helpers/sent-methods';
+import { LayoutPage } from '../../pages/layout.page';
 import { PictureDetailPage } from '../../pages/picture-detail.page';
-import { Page } from '@playwright/test';
+import { PictureGalleryPage } from '../../pages/picture-gallery.page';
+import { Page, Route } from '@playwright/test';
 
 const PICTURE_ID = 42;
 const PICTURE = createPictureDto({
@@ -124,7 +127,7 @@ test.describe('Picture detail — file replacement', () => {
             await detail.editDialogConfirm.click();
 
             const notification = getNotification(page, 'info');
-            await expect(notification).toContainText('Изменение отправлено на модерацию');
+            await expect(notification).toContainText('Изменение иллюстрации отправлено на модерацию');
         });
 
         test('upload error shows error notification', async ({ authenticatedPage: page }) => {
@@ -138,7 +141,7 @@ test.describe('Picture detail — file replacement', () => {
             ]);
 
             const notification = getNotification(page, 'error').filter({
-                hasText: 'Не удалось заменить файл',
+                hasText: 'Не удалось заменить файл иллюстрации',
             });
             await expect(notification).toBeVisible();
         });
@@ -182,6 +185,82 @@ test.describe('Picture detail — file replacement', () => {
     });
 });
 
+test.describe('Picture detail — left while a new file is on its way', () => {
+    const NEW_CAPTION = 'Новое описание';
+    const gallery = '/pictures';
+    let detail: PictureDetailPage;
+    let answer: () => Promise<void>;
+
+    /** Sends a new file and goes to the gallery; the API replies once `answer` is called. */
+    async function leaveBeforeAnswer(
+        page: Page,
+        isMobile: boolean,
+        reply: Parameters<typeof mockPictureReplaceFile>[2],
+    ): Promise<void> {
+        await mockAuthApi(page, mockUsers.moderator);
+        await mockPicturesApi(page);
+        detail = await openPicture(page);
+        await mockPictureReplaceFile(page, PICTURE_ID, reply);
+        const held: Route[] = [];
+        await page.route(`**/api/v2/pictures/${PICTURE_ID}/file`, route => {
+            held.push(route);
+        });
+        answer = () => held[0].fallback();
+
+        await selectFile(detail, NEW_PHOTO);
+        await detail.waitForEditDialog();
+        await detail.editDialogTitle.fill(NEW_CAPTION);
+        await detail.editDialogConfirm.click();
+        await expect.poll(() => held.length).toBe(1);
+        await expect(detail.dialog).toHaveCount(0);
+
+        const layout = new LayoutPage(page);
+        await layout.openSidebarOnMobile(isMobile);
+        await layout.navItem('Иллюстрации').click();
+        await expect(page).toHaveURL(gallery);
+        await new PictureGalleryPage(page).waitForReady();
+    }
+
+    test('tells there that the file is replaced', async ({ page, isMobile }) => {
+        await leaveBeforeAnswer(page, isMobile, { ...PICTURE, title: NEW_CAPTION });
+
+        await answer();
+
+        await expect(getNotification(page, 'success')).toContainText('Файл иллюстрации заменён');
+        await expect(page).toHaveURL(gallery);
+    });
+
+    test('tells there why the file was refused, with no dialog', async ({ page, isMobile }) => {
+        const refusal = 'Подпись слишком короткая. Минимальная длина: 5';
+        await leaveBeforeAnswer(page, isMobile, {
+            refused: 422,
+            type: 'picture-refused',
+            details: { errors: { title: [refusal] } },
+        });
+
+        await answer();
+
+        await expect(getNotification(page, 'error')).toContainText(`Не удалось заменить файл иллюстрации: ${refusal}`);
+        await expect(detail.dialog).toHaveCount(0);
+    });
+
+    test('holds the picture for a reader who has come back, and shows the new one', async ({ page, isMobile }) => {
+        await leaveBeforeAnswer(page, isMobile, { ...PICTURE, title: NEW_CAPTION });
+        await page.goBack();
+        await expect(detail.title).toHaveText('Тестовая иллюстрация');
+        await detail.openMobileMenu();
+        // A change made now would be overwritten by the one on its way.
+        await expect(detail.replaceFileAction).toBeDisabled();
+
+        await answer();
+
+        await expect(detail.title).toHaveText(NEW_CAPTION);
+        await expect(new LayoutPage(page).titleHeading).toHaveText(NEW_CAPTION);
+        await detail.openEditDialog();
+        await expect(detail.editDialogTitle).toHaveValue(NEW_CAPTION);
+    });
+});
+
 test.describe('Picture detail — file replacement by a moderator', () => {
     test('takes effect at once', async ({ page }) => {
         await mockAuthApi(page, mockUsers.moderator);
@@ -200,7 +279,7 @@ test.describe('Picture detail — file replacement by a moderator', () => {
         expect(request.postDataBuffer()?.toString()).toContain('name="file"; filename="new-photo.jpg"');
         expect(readFormField(request, 'title')).toBe('Новое описание');
         expect(readFormField(request, 'source')).toBe('Открытка 1912 года');
-        await expect(getNotification(page, 'success')).toContainText('Файл заменён');
+        await expect(getNotification(page, 'success')).toContainText('Файл иллюстрации заменён');
         await expect(detail.title).toHaveText('Новое описание');
     });
 });

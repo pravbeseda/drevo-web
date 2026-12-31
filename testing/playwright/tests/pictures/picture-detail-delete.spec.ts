@@ -88,7 +88,9 @@ test.describe('Picture detail — deletion', () => {
             expect(request.method()).toBe('POST');
             expect(readFormField(request, 'type')).toBe('delete');
             expect(readFormField(request, 'reason')).toBe('Повтор другой иллюстрации');
-            await expect(getNotification(page, 'info')).toContainText('Запрос на удаление отправлен на модерацию');
+            await expect(getNotification(page, 'info')).toContainText(
+                'Запрос на удаление иллюстрации отправлен на модерацию',
+            );
             await expect(page).toHaveURL(new RegExp(`/pictures/${PICTURE_ID}`));
         });
 

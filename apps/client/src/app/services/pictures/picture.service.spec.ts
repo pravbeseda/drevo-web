@@ -9,7 +9,7 @@ import {
     PictureUsage,
 } from '@drevo-web/shared';
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
-import { Observable, of, throwError } from 'rxjs';
+import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
 import { CountsInvalidationService } from '../counts/counts-invalidation.service';
 import { PictureApiService } from './picture-api.service';
 import { PictureService } from './picture.service';
@@ -269,10 +269,10 @@ describe('PictureService', () => {
     });
 
     describe('updatePicture', () => {
-        it('should send the texts without the reason and answer the changed picture', () => {
+        it('should send the texts without the reason', () => {
             pictureApiService.updatePicture.mockReturnValue(of(pictureDto));
 
-            expect(emitted(spectator.service.updatePicture(123, edit))).toEqual({ status: 'changed', picture });
+            expect(emitted(spectator.service.updatePicture(123, edit))).toEqual({ status: 'changed' });
             expect(pictureApiService.updatePicture).toHaveBeenCalledWith(123, texts);
         });
 
@@ -284,11 +284,96 @@ describe('PictureService', () => {
     });
 
     describe('replaceFile', () => {
-        it('should send the file with the texts, without the reason, and answer the changed picture', () => {
+        it('should send the file with the texts, without the reason', () => {
             pictureApiService.replaceFile.mockReturnValue(of(pictureDto));
 
-            expect(emitted(spectator.service.replaceFile(123, file, edit))).toEqual({ status: 'changed', picture });
+            expect(emitted(spectator.service.replaceFile(123, file, edit))).toEqual({ status: 'changed' });
             expect(pictureApiService.replaceFile).toHaveBeenCalledWith(123, file, texts);
+        });
+    });
+
+    describe('sendingPictures', () => {
+        const sending = (): readonly number[] => [...spectator.service.sendingPictures()];
+
+        it.each<readonly [string, keyof PictureApiService, () => Observable<unknown>]>([
+            ['new texts', 'updatePicture', () => spectator.service.updatePicture(123, edit)],
+            ['a new file', 'replaceFile', () => spectator.service.replaceFile(123, file, edit)],
+            ['a request for a change', 'requestChange', () => spectator.service.requestEdit(123, edit)],
+            ['a deletion', 'deletePicture', () => spectator.service.deletePicture(123)],
+            ['a request for a deletion', 'requestChange', () => spectator.service.requestDeletion(123, 'Повтор')],
+        ])('should hold the picture until %s is answered', (_what, method, send) => {
+            const answer = new Subject<unknown>();
+            (pictureApiService[method] as jest.Mock).mockReturnValue(answer);
+
+            const sent$ = send();
+            expect(sending()).toEqual([]);
+
+            sent$.subscribe();
+            expect(sending()).toEqual([123]);
+
+            answer.next(pictureDto);
+            answer.complete();
+            expect(sending()).toEqual([]);
+        });
+
+        it('should let the picture go when sending fails, and keep the others', () => {
+            pictureApiService.updatePicture.mockReturnValueOnce(NEVER);
+            const answer = new Subject<PictureDto>();
+            pictureApiService.updatePicture.mockReturnValueOnce(answer);
+            spectator.service.updatePicture(7, edit).subscribe();
+            spectator.service.updatePicture(123, edit).subscribe({ error: () => undefined });
+            expect(sending()).toEqual([7, 123]);
+
+            answer.error(new Error('offline'));
+
+            expect(sending()).toEqual([7]);
+        });
+    });
+
+    describe('changed$ and requested$', () => {
+        let announced: Picture[];
+        let requested: number[];
+
+        beforeEach(() => {
+            announced = [];
+            requested = [];
+            spectator.service.changed$.subscribe(changed => announced.push(changed));
+            spectator.service.requested$.subscribe(id => requested.push(id));
+        });
+
+        it('should announce a picture with new texts or a new file', () => {
+            pictureApiService.updatePicture.mockReturnValue(of(pictureDto));
+            pictureApiService.replaceFile.mockReturnValue(of({ ...pictureDto, title: 'Новый файл' }));
+
+            spectator.service.updatePicture(123, edit).subscribe();
+            spectator.service.replaceFile(123, file, edit).subscribe();
+
+            expect(announced).toEqual([picture, { ...picture, title: 'Новый файл' }]);
+            expect(requested).toEqual([]);
+        });
+
+        it('should announce the picture a moderator is asked to change or delete', () => {
+            pictureApiService.requestChange.mockReturnValue(of(requestDto));
+
+            spectator.service.requestEdit(123, edit).subscribe();
+            spectator.service.requestDeletion(124, 'Повтор').subscribe();
+
+            expect(requested).toEqual([123, 124]);
+            expect(announced).toEqual([]);
+        });
+
+        it('should stay silent about what was not done', () => {
+            pictureApiService.updatePicture.mockReturnValue(throwError(() => problem(403, 'picture-not-editable')));
+            pictureApiService.requestChange.mockReturnValue(throwError(() => problem(403, 'account-restricted')));
+            pictureApiService.deletePicture.mockReturnValue(of(undefined));
+
+            spectator.service.updatePicture(123, edit).subscribe();
+            spectator.service.requestEdit(123, edit).subscribe();
+            spectator.service.requestDeletion(123, 'Повтор').subscribe();
+            spectator.service.deletePicture(123).subscribe();
+
+            expect(announced).toEqual([]);
+            expect(requested).toEqual([]);
         });
     });
 

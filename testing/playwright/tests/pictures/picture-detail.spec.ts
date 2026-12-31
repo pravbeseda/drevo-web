@@ -18,6 +18,7 @@ import { readFormField } from '../../helpers/form-data';
 import { getNotification } from '../../helpers/notification';
 import { watchSentMethods } from '../../helpers/sent-methods';
 import { createPictureDto, createPictureShowingPageDto, mockPictureData, mockUsers } from '../../mocks';
+import { LayoutPage } from '../../pages/layout.page';
 import { LoginPage } from '../../pages/login.page';
 import { PictureDetailPage } from '../../pages/picture-detail.page';
 import { Page } from '@playwright/test';
@@ -166,9 +167,24 @@ test.describe('Picture detail', () => {
             ]);
 
             expect(request.postDataJSON()).toEqual({ title: 'Обновлённое описание', source: 'Архив музея' });
-            await expect(getNotification(page, 'success')).toContainText('Изменения сохранены');
+            await expect(getNotification(page, 'success')).toContainText('Иллюстрация изменена');
             await expect(detail.title).toHaveText('Обновлённое описание');
             await expect(detail.source).toHaveText('Архив музея');
+        });
+
+        test('the header and the tab follow the new caption', async ({ page }) => {
+            await mockAuthApi(page, mockUsers.moderator);
+            await mockPictureUpdate(page, PICTURE_ID, { ...PICTURE, title: 'Обновлённое описание' });
+            await openPicture(page, { ...PICTURE, canEdit: true });
+            const { titleHeading } = new LayoutPage(page);
+            await expect(titleHeading).toHaveText('Тестовая иллюстрация');
+
+            await detail.openEditDialog();
+            await detail.editDialogTitle.fill('Обновлённое описание');
+            await detail.editDialogConfirm.click();
+
+            await expect(titleHeading).toHaveText('Обновлённое описание');
+            await expect(page).toHaveTitle('🖼️ Обновлённое описание - Древо');
         });
 
         test('an uploader changes a picture still open to them at once', async ({ authenticatedPage: page }) => {
@@ -180,7 +196,7 @@ test.describe('Picture detail', () => {
             await detail.editDialogTitle.fill('Новое описание');
             await detail.editDialogConfirm.click();
 
-            await expect(getNotification(page, 'success')).toContainText('Изменения сохранены');
+            await expect(getNotification(page, 'success')).toContainText('Иллюстрация изменена');
             await expect(detail.title).toHaveText('Новое описание');
         });
 
@@ -210,7 +226,7 @@ test.describe('Picture detail', () => {
             expect(readFormField(request, 'type')).toBe('edit');
             expect(readFormField(request, 'title')).toBe('Новое описание');
             expect(readFormField(request, 'reason')).toBe('Опечатка');
-            await expect(getNotification(page, 'info')).toContainText('Изменение отправлено на модерацию');
+            await expect(getNotification(page, 'info')).toContainText('Изменение иллюстрации отправлено на модерацию');
         });
 
         test('a regular user sends both texts and the reason for moderation', async ({ authenticatedPage: page }) => {
@@ -232,7 +248,7 @@ test.describe('Picture detail', () => {
             expect(readFormField(request, 'title')).toBe('Новое описание');
             expect(readFormField(request, 'source')).toBe('Открытка 1912 года');
             expect(readFormField(request, 'reason')).toBe('Опечатка');
-            await expect(getNotification(page, 'info')).toContainText('Изменение отправлено на модерацию');
+            await expect(getNotification(page, 'info')).toContainText('Изменение иллюстрации отправлено на модерацию');
             await expect(detail.title).toHaveText('Тестовая иллюстрация');
         });
 
@@ -250,7 +266,7 @@ test.describe('Picture detail', () => {
             await detail.editDialogSource.fill('Архив музея');
             await detail.editDialogConfirm.click();
 
-            await expect(getNotification(page, 'info')).toContainText('Изменение отправлено на модерацию');
+            await expect(getNotification(page, 'info')).toContainText('Изменение иллюстрации отправлено на модерацию');
         });
 
         test('selecting the source to copy it does not open the dialog', async ({ authenticatedPage: page }) => {
@@ -294,7 +310,7 @@ test.describe('Picture detail', () => {
             ]);
 
             await expect(
-                getNotification(page, 'error').filter({ hasText: 'Не удалось сохранить изменения' }),
+                getNotification(page, 'error').filter({ hasText: 'Не удалось изменить иллюстрацию' }),
             ).toBeVisible();
             await expect(detail.editDialogSource).toHaveValue('Архив музея');
             await expect(detail.editDialogReason).toHaveValue('Нашёлся оригинал');
