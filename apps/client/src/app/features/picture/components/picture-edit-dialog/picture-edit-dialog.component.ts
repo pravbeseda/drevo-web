@@ -1,4 +1,4 @@
-import { TITLE_MIN_LENGTH } from '../../constants/picture.constants';
+import { SOURCE_MISSING_MESSAGE, TITLE_MIN_LENGTH, TITLE_TOO_SHORT_MESSAGE } from '../../constants/picture.constants';
 import { textControl } from '../../helpers/text-control';
 import { PictureDialogComponent } from '../picture-dialog/picture-dialog.component';
 import { PictureTextFieldComponent } from '../picture-text-field/picture-text-field.component';
@@ -38,7 +38,8 @@ export class PictureEditDialogComponent {
         reason: textControl(this.data.reason ?? '', 0, this.data.errors.reason),
     });
 
-    protected readonly titleTooShortMessage = `Минимум ${TITLE_MIN_LENGTH} символов`;
+    protected readonly titleTooShortMessage = TITLE_TOO_SHORT_MESSAGE;
+    protected readonly sourceMissingMessage = SOURCE_MISSING_MESSAGE;
 
     confirm(): void {
         const { title, source, reason } = this.form.getRawValue();

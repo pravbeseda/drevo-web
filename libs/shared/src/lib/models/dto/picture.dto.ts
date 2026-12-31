@@ -68,7 +68,7 @@ export interface PictureUsageDto {
     readonly news: readonly PictureShowingPageDto[];
 }
 
-/** The title and the source, as a change made at once sends them: both, whichever of them is new. */
+/** The title and the source, as an upload and a change made at once send them: both, whichever of them is new. */
 export interface PictureTextsDto {
     readonly title: string;
     readonly source: string;

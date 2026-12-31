@@ -79,6 +79,17 @@ export class PictureApiService {
     }
 
     /**
+     * Add a picture. It is shown at once, without a moderator.
+     */
+    uploadPicture(file: File, texts: PictureTextsDto): Observable<PictureDto> {
+        return this.http.post<PictureDto>(
+            `${this.apiUrl}/api/v2/pictures`,
+            this.toFormData({ ...texts, file }),
+            this.writeOptions(),
+        );
+    }
+
+    /**
      * Change the title and the source at once. A moderator may do it to any picture, an uploader to their own for 24 hours.
      */
     updatePicture(id: number, texts: PictureTextsDto): Observable<PictureDto> {

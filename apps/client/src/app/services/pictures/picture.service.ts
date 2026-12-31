@@ -9,6 +9,7 @@ import {
     PictureBatchResponse,
     PictureDecisionOutcome,
     PictureDeletionOutcome,
+    PictureDescription,
     PictureDto,
     PictureEdit,
     PictureEditOutcome,
@@ -20,6 +21,7 @@ import {
     PictureRefused,
     PictureRequestDto,
     PicturesListResponseDto,
+    PictureUploadOutcome,
     PictureUsage,
     PictureUsageDto,
     parseDate,
@@ -32,6 +34,9 @@ const IN_USE_PROBLEM = 'https://drevo-info.ru/problems/picture-in-use';
 /** What to tell the reader about a 403, by its problem type. */
 const FORBIDDEN_MESSAGES: ReadonlyMap<string, string> = new Map([
     [ACCOUNT_RESTRICTED_PROBLEM, 'Ваш аккаунт ограничен: изменять иллюстрации нельзя.'],
+]);
+const UPLOAD_FORBIDDEN_MESSAGES: ReadonlyMap<string, string> = new Map([
+    [ACCOUNT_RESTRICTED_PROBLEM, 'Ваш аккаунт ограничен: добавлять иллюстрации нельзя.'],
 ]);
 
 function isProblem(error: unknown, type: string): error is HttpErrorResponse {
@@ -84,6 +89,19 @@ export class PictureService {
                     items: dtos.map(dto => this.mapPicture(dto)),
                     notFoundIds: ids.filter(id => !foundIds.has(id)),
                 };
+            }),
+        );
+    }
+
+    /**
+     * Add a picture. Refusals are outcomes, as in `updatePicture`.
+     */
+    uploadPicture(file: File, { title, source }: PictureDescription): Observable<PictureUploadOutcome> {
+        return this.pictureApiService.uploadPicture(file, { title, source }).pipe(
+            map((dto): PictureUploadOutcome => ({ status: 'uploaded', picture: this.mapPicture(dto) })),
+            catchError((error: unknown): Observable<PictureUploadOutcome> => {
+                const errors = readApiRefusal(error, ['title', 'source', 'file'], UPLOAD_FORBIDDEN_MESSAGES);
+                return errors ? of({ status: 'refused', errors }) : throwError(() => error);
             }),
         );
     }

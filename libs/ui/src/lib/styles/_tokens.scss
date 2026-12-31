@@ -77,6 +77,13 @@ $font-scale-value-width: 48px;
 // Article
 $article-max-width: 1000px;
 
+// Picture upload form
+$picture-form-max-width: 640px;
+
+// Between the pictures of the gallery, and between them and its right edge.
+// Keep in sync with GAP in picture-row-builder.ts
+$picture-gap: 8px;
+
 // Scrollbar
 $scrollbar-thin-width: 4px;
 $scrollbar-wide-width: 8px;

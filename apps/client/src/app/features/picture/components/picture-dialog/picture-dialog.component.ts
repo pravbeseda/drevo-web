@@ -1,3 +1,4 @@
+import { showInvalidFields } from '../../helpers/show-invalid-fields';
 import { PictureTextFieldComponent } from '../picture-text-field/picture-text-field.component';
 import { ChangeDetectionStrategy, Component, contentChildren, input, output } from '@angular/core';
 import { ButtonAccent, ButtonComponent } from '@drevo-web/ui/button';
@@ -28,12 +29,6 @@ export class PictureDialogComponent {
     private readonly fields = contentChildren(PictureTextFieldComponent);
 
     protected confirm(): void {
-        const invalidFields = this.fields().filter(field => field.control().invalid);
-        if (invalidFields.length === 0) {
-            this.confirmed.emit();
-            return;
-        }
-        invalidFields.forEach(field => field.showError());
-        invalidFields[0].focus();
+        if (!showInvalidFields(this.fields())) this.confirmed.emit();
     }
 }

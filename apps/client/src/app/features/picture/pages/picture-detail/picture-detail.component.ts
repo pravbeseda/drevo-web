@@ -8,6 +8,7 @@ import { UserLinkComponent } from '../../../../shared/components/user-link/user-
 import { PendingBannerComponent } from '../../components/pending-banner/pending-banner.component';
 import { PictureDeleteDialogData } from '../../components/picture-delete-dialog/picture-delete-dialog.component';
 import { PictureEditDialogData } from '../../components/picture-edit-dialog/picture-edit-dialog.component';
+import { pictureFileError } from '../../helpers/picture-file';
 import { PendingAction } from '../../models/pending.model';
 import { PictureResolveResult } from '../../resolvers/picture.resolver';
 import { isPlatformBrowser } from '@angular/common';
@@ -43,9 +44,6 @@ import { ModalService } from '@drevo-web/ui/modal';
 import { SpinnerComponent } from '@drevo-web/ui/spinner';
 import { defer, EMPTY, merge, Observable, of, startWith, Subject, switchAll, switchMap } from 'rxjs';
 import { catchError, filter, finalize, map } from 'rxjs/operators';
-
-const MAX_FILE_SIZE_BYTES = 500 * 1024;
-const ALLOWED_FILE_TYPE = 'image/jpeg';
 
 const NO_ERRORS: PictureChangeErrors = { title: undefined, source: undefined, reason: undefined, other: undefined };
 const DELETION_FAILED_MESSAGE = 'Не удалось удалить иллюстрацию';
@@ -297,13 +295,9 @@ export class PictureDetailComponent {
 
         if (!file) return;
 
-        if (file.type !== ALLOWED_FILE_TYPE) {
-            this.notificationService.error('Допустимый формат — только JPEG');
-            return;
-        }
-
-        if (file.size > MAX_FILE_SIZE_BYTES) {
-            this.notificationService.error('Максимальный размер файла — 500 КБ');
+        const error = pictureFileError(file);
+        if (error) {
+            this.notificationService.error(error);
             return;
         }
 
