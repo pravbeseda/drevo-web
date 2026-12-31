@@ -1,6 +1,7 @@
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
 import { of, throwError } from 'rxjs';
 import { CountsInvalidationService } from '../counts/counts-invalidation.service';
+import { SKIP_ERROR_NOTIFICATION } from '@drevo-web/core';
 import {
     ApprovalStatus,
     ArticleHistoryItemDto,
@@ -717,6 +718,45 @@ describe('ArticleService', () => {
                 expect(typeof result).toBe('string');
                 done();
             });
+        });
+    });
+
+    describe('hasNewerVersion', () => {
+        /** The history answers one status at a time: the newest version in it, if there is one. */
+        const answerNewest = (newest: { readonly approved?: number; readonly pending?: number }): void => {
+            articleApiService.getArticlesHistory.mockImplementation(({ approved } = {}) => {
+                const versionId = approved === ApprovalStatus.Approved ? newest.approved : newest.pending;
+                const items = versionId === undefined ? [] : [{ versionId } as ArticleHistoryItemDto];
+                return of({ items, total: items.length, page: 1, pageSize: 1, totalPages: items.length });
+            });
+        };
+
+        it.each([
+            ['a newer approved version', { approved: 11 }, true],
+            ['a newer version waiting for a moderator', { approved: 10, pending: 12 }, true],
+            ['only itself as the approved one', { approved: 10 }, false],
+            ['only itself as the pending one', { approved: 8, pending: 10 }, false],
+            ['no approved or pending version', {}, false],
+        ])('should answer for a page with %s', (_case, newest, expected) => {
+            answerNewest(newest);
+            let result: boolean | undefined;
+
+            spectator.service.hasNewerVersion(10, 42).subscribe(answer => (result = answer));
+
+            expect(result).toBe(expected);
+        });
+
+        it('should ask for one version of the page in each status, without an error toast', () => {
+            answerNewest({});
+
+            spectator.service.hasNewerVersion(10, 42, 'news').subscribe();
+
+            const calls = articleApiService.getArticlesHistory.mock.calls;
+            expect(calls.map(([request, kind]) => [request, kind])).toEqual([
+                [{ articleId: 42, approved: ApprovalStatus.Approved, pageSize: 1 }, 'news'],
+                [{ articleId: 42, approved: ApprovalStatus.Pending, pageSize: 1 }, 'news'],
+            ]);
+            expect(calls.every(([, , context]) => context?.get(SKIP_ERROR_NOTIFICATION))).toBe(true);
         });
     });
 

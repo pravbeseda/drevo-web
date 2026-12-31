@@ -37,6 +37,7 @@ export {
     mockNewsCreate,
     mockArticleNewsApi,
     mockArticleCounts,
+    mockNewestVersions,
     mockNewsHistory,
     mockNewsMeta,
     mockNewsSave,

@@ -289,6 +289,7 @@ export class ArticleApiService {
     getArticlesHistory(
         request: ArticleHistoryRequestDto = {},
         kind: PageKind = 'articles',
+        context?: HttpContext,
     ): Observable<ArticleHistoryResponseDto> {
         const {
             page = 1,
@@ -321,6 +322,7 @@ export class ArticleApiService {
             .get<ApiResponse<ArticleHistoryResponseDto>>(`${this.apiUrl}/api/${kind}/history`, {
                 params,
                 withCredentials: true,
+                context,
             })
             .pipe(
                 map(response => {

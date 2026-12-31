@@ -10,3 +10,7 @@
     border: 1px solid var(--themed-border-color);
     font-size: $font-size-md;
 }
+
+:host(.tone-warning) {
+    border-color: var(--themed-text-warning);
+}

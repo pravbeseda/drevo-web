@@ -6,18 +6,18 @@ import { LinksService } from '../../../services/links/links.service';
 import { PageEditSession, toEditSession } from '../../models/page-edit-session';
 import { DraftEditorService } from '../../services/draft-editor/draft-editor.service';
 import { createMockArticle } from '../../testing/article-testing.helper';
-import { createMockUser } from '@drevo-web/shared/testing';
+import { createMockUser, expectObjectLike } from '@drevo-web/shared/testing';
 import { PageEditComponent } from './page-edit.component';
 import { NewsFieldsComponent } from '../news-fields/news-fields.component';
 import { NewsTopicSidebarActionComponent } from '../news-topic-sidebar-action/news-topic-sidebar-action.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
-import { mockLoggerProvider } from '@drevo-web/core/testing';
+import { mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
 import { SaveArticleVersionResult } from '@drevo-web/shared';
-import { ConfirmationService } from '@drevo-web/ui/confirmation';
-import { NotificationService } from '@drevo-web/core';
+import { ConfirmationConfig, ConfirmationService } from '@drevo-web/ui/confirmation';
+import { LoggerService, NotificationService } from '@drevo-web/core';
 import { createComponentFactory, Spectator, SpyObject } from '@ngneat/spectator/jest';
-import { NEVER, of, throwError } from 'rxjs';
+import { NEVER, of, Subject, throwError } from 'rxjs';
 
 const DRAFT_ROUTE = '/articles/123/version/456/edit';
 
@@ -87,6 +87,7 @@ describe('PageEditComponent', () => {
         mockInwork.clearEditing.mockClear().mockReturnValue(of(undefined));
         spectator = createComponent();
         articleService = spectator.inject(ArticleService);
+        articleService.hasNewerVersion.mockReturnValue(of(false));
         notificationService = spectator.inject(NotificationService);
         router = spectator.inject(Router);
         confirmationService = spectator.inject(ConfirmationService);
@@ -212,6 +213,7 @@ describe('PageEditComponent', () => {
 
             spectator = createComponent();
             articleService = spectator.inject(ArticleService);
+            articleService.hasNewerVersion.mockReturnValue(of(false));
             confirmationService = spectator.inject(ConfirmationService);
             articleService.saveArticleVersion.mockReturnValue(
                 of({
@@ -767,6 +769,206 @@ describe('PageEditComponent', () => {
         });
     });
 
+    describe('outdated version', () => {
+        const OUTDATED = expectObjectLike<ConfirmationConfig>({
+            title: 'Устаревшая редакция',
+            message: expect.stringContaining('устаревшую версию статьи') as string,
+            disableClose: true,
+        });
+        const OUTDATED_ON_SAVE = expectObjectLike<ConfirmationConfig>({
+            title: 'Устаревшая редакция',
+            message: expect.stringContaining('У статьи есть более новая редакция') as string,
+        });
+        const savedVersion: SaveArticleVersionResult = {
+            articleId: 123,
+            versionId: 999,
+            title: 'Test Article Title',
+            author: 'Test Author',
+            date: new Date('2024-01-15T10:00:00Z'),
+            approved: 0,
+        };
+
+        it('should open the newest version without a warning', () => {
+            spectator.detectChanges();
+
+            expect(articleService.hasNewerVersion).toHaveBeenCalledWith(456, 123, 'articles');
+            expect(confirmationService.open).not.toHaveBeenCalled();
+            expect(mockInwork.markEditing).toHaveBeenCalled();
+        });
+
+        it('should warn on opening an outdated version, marking nothing until answered', () => {
+            articleService.hasNewerVersion.mockReturnValue(of(true));
+            confirmationService.open.mockReturnValue(NEVER);
+
+            spectator.detectChanges();
+
+            expect(confirmationService.open).toHaveBeenCalledWith(OUTDATED);
+            expect(mockInwork.markEditing).not.toHaveBeenCalled();
+        });
+
+        it('should let the user edit the outdated version', () => {
+            articleService.hasNewerVersion.mockReturnValue(of(true));
+            confirmationService.open.mockReturnValue(of('continue'));
+
+            spectator.detectChanges();
+
+            expect(mockInwork.markEditing).toHaveBeenCalledWith('Test Article Title', 456);
+            expect(router.navigateByUrl).not.toHaveBeenCalled();
+        });
+
+        it('should go back to the version when the user decides not to edit it', () => {
+            articleService.hasNewerVersion.mockReturnValue(of(true));
+            confirmationService.open.mockReturnValue(of('back'));
+
+            spectator.detectChanges();
+            spectator.component.ngOnDestroy();
+
+            expect(router.navigateByUrl).toHaveBeenCalledWith('/articles/123/version/456');
+            expect(mockInwork.markEditing).not.toHaveBeenCalled();
+            expect(mockInwork.clearEditing).not.toHaveBeenCalled();
+        });
+
+        it.each([['continue'], ['back'], [undefined]])('should log the answer %s to the warning', answer => {
+            articleService.hasNewerVersion.mockReturnValue(of(true));
+            confirmationService.open.mockReturnValue(of(answer));
+            const logger = spectator.inject(LoggerService) as unknown as MockLoggerService;
+
+            spectator.detectChanges();
+
+            expect(logger.mockLogger.info).toHaveBeenCalledWith('Editing warning answered', {
+                title: 'Устаревшая редакция',
+                answer,
+                versionId: 456,
+            });
+        });
+
+        it('should warn of the other editor first, then of the outdated version', () => {
+            mockInwork.getActiveEditor.mockReturnValue(of('OtherUser'));
+            articleService.hasNewerVersion.mockReturnValue(of(true));
+            confirmationService.open.mockReturnValue(of('continue'));
+
+            spectator.detectChanges();
+
+            expect(confirmationService.open.mock.calls).toEqual([
+                [expect.objectContaining({ title: 'Статья редактируется' })],
+                [OUTDATED],
+            ]);
+        });
+
+        it('should not ask about the version once the user gave way to the other editor', () => {
+            mockInwork.getActiveEditor.mockReturnValue(of('OtherUser'));
+            articleService.hasNewerVersion.mockReturnValue(of(true));
+            confirmationService.open.mockReturnValue(of('back'));
+
+            spectator.detectChanges();
+
+            expect(confirmationService.open).toHaveBeenCalledTimes(1);
+        });
+
+        it('should open the editor when the check fails: it is a warning, not a gate', () => {
+            const error = new HttpErrorResponse({ status: 500 });
+            articleService.hasNewerVersion.mockReturnValue(throwError(() => error));
+            const logger = spectator.inject(LoggerService) as unknown as MockLoggerService;
+
+            spectator.detectChanges();
+
+            expect(confirmationService.open).not.toHaveBeenCalled();
+            expect(mockInwork.markEditing).toHaveBeenCalled();
+            expect(logger.mockLogger.error).toHaveBeenCalledWith('Failed to check for a newer version', error);
+        });
+
+        describe('on save', () => {
+            beforeEach(() => {
+                articleService.saveArticleVersion.mockReturnValue(of(savedVersion));
+                spectator.detectChanges();
+                spectator.component.contentChanged('new content');
+                // The version became outdated while it was being edited.
+                articleService.hasNewerVersion.mockReturnValue(of(true));
+            });
+
+            it('should warn before saving over a newer version', () => {
+                confirmationService.open.mockReturnValue(NEVER);
+
+                spectator.component.save();
+
+                expect(confirmationService.open).toHaveBeenCalledWith(OUTDATED_ON_SAVE);
+                expect(articleService.saveArticleVersion).not.toHaveBeenCalled();
+            });
+
+            it('should save once the user confirms', () => {
+                confirmationService.open.mockReturnValue(of('confirm'));
+
+                spectator.component.save();
+
+                expect(articleService.saveArticleVersion).toHaveBeenCalledWith(
+                    { versionId: 456, content: 'new content' },
+                    'articles',
+                );
+            });
+
+            it.each([['cancel'], [undefined]])(
+                'should stay in the editor, ready to save again, on the answer %s',
+                answer => {
+                    confirmationService.open.mockReturnValue(of(answer));
+
+                    spectator.component.save();
+
+                    expect(articleService.saveArticleVersion).not.toHaveBeenCalled();
+                    expect(spectator.component.isSaving()).toBe(false);
+                    expect(spectator.component.editorContent()).toBe('new content');
+                    expect(mockDraftEditorService.discardDraft).not.toHaveBeenCalled();
+                },
+            );
+
+            it('should log a refused save', () => {
+                confirmationService.open.mockReturnValue(of('cancel'));
+                const logger = spectator.inject(LoggerService) as unknown as MockLoggerService;
+
+                spectator.component.save();
+
+                expect(logger.mockLogger.info).toHaveBeenCalledWith('Save warning answered', {
+                    title: 'Устаревшая редакция',
+                    answer: 'cancel',
+                    versionId: 456,
+                });
+            });
+
+            it('should not start a second save while the first one is being checked', () => {
+                articleService.hasNewerVersion.mockClear().mockReturnValue(NEVER);
+
+                spectator.component.save();
+                spectator.component.save();
+
+                expect(spectator.component.isSaving()).toBe(true);
+                expect(articleService.hasNewerVersion).toHaveBeenCalledTimes(1);
+            });
+
+            it('should save when the check fails: it is a warning, not a gate', () => {
+                articleService.hasNewerVersion.mockReturnValue(
+                    throwError(() => new HttpErrorResponse({ status: 500 })),
+                );
+
+                spectator.component.save();
+
+                expect(confirmationService.open).not.toHaveBeenCalled();
+                expect(articleService.saveArticleVersion).toHaveBeenCalled();
+            });
+
+            it('should ask about the text warnings first, then about the version', () => {
+                spectator.component.contentChanged('== ((ссылка)) ==');
+                confirmationService.open.mockReturnValue(of('confirm'));
+
+                spectator.component.save();
+
+                expect(confirmationService.open.mock.calls).toEqual([
+                    [expect.objectContaining({ title: 'Предупреждения в тексте' })],
+                    [OUTDATED_ON_SAVE],
+                ]);
+                expect(articleService.saveArticleVersion).toHaveBeenCalledTimes(1);
+            });
+        });
+    });
+
     describe('cancel method', () => {
         it('should navigate immediately when no draft exists', async () => {
             spectator.detectChanges();
@@ -884,6 +1086,7 @@ describe('PageEditComponent in create mode', () => {
         mockInwork.clearEditing.mockClear().mockReturnValue(of(undefined));
         spectator = createComponent();
         articleService = spectator.inject(ArticleService);
+        articleService.hasNewerVersion.mockReturnValue(of(false));
         notificationService = spectator.inject(NotificationService);
         router = spectator.inject(Router);
         articleService.createArticle.mockReturnValue(of(mockCreateResult));
@@ -923,6 +1126,15 @@ describe('PageEditComponent in create mode', () => {
             info: 'Новая статья',
         });
         expect(articleService.saveArticleVersion).not.toHaveBeenCalled();
+    });
+
+    it('should not look for a newer version of a page that does not exist yet', () => {
+        spectator.detectChanges();
+        spectator.component.contentChanged('Текст новой статьи');
+
+        spectator.component.save();
+
+        expect(articleService.hasNewerVersion).not.toHaveBeenCalled();
     });
 
     it('should navigate to the created article', () => {
@@ -1056,6 +1268,7 @@ describe('PageEditComponent on a news version', () => {
         mockInwork.clearEditing.mockClear().mockReturnValue(of(undefined));
         spectator = createComponent();
         articleService = spectator.inject(ArticleService);
+        articleService.hasNewerVersion.mockReturnValue(of(false));
         notificationService = spectator.inject(NotificationService);
         router = spectator.inject(Router);
         confirmationService = spectator.inject(ConfirmationService);
@@ -1082,6 +1295,22 @@ describe('PageEditComponent on a news version', () => {
         );
         expect(notificationService.success).toHaveBeenCalledWith('Новость сохранена');
         expect(router.navigateByUrl).toHaveBeenCalledWith('/news/7');
+    });
+
+    it('warns of an outdated news version on opening and on saving, naming it as one', () => {
+        articleService.hasNewerVersion.mockReturnValue(of(true));
+        confirmationService.open.mockReturnValueOnce(of('continue')).mockReturnValueOnce(of('confirm'));
+
+        spectator.detectChanges();
+        spectator.component.contentChanged('Новый текст');
+        spectator.component.save();
+
+        expect(articleService.hasNewerVersion).toHaveBeenCalledWith(70, 7, 'news');
+        expect(confirmationService.open.mock.calls.map(([config]) => config.message)).toEqual([
+            expect.stringContaining('устаревшую версию новости'),
+            expect.stringContaining('У новости есть более новая редакция'),
+        ]);
+        expect(articleService.saveArticleVersion).toHaveBeenCalled();
     });
 
     it('keeps its draft under the news version', () => {
@@ -1283,6 +1512,7 @@ describe('PageEditComponent on a news version, for a moderator', () => {
         mockDraftEditorService.getDraft.mockClear().mockResolvedValue(undefined);
         spectator = createComponent();
         articleService = spectator.inject(ArticleService);
+        articleService.hasNewerVersion.mockReturnValue(of(false));
         newsService = spectator.inject(NewsService);
         notificationService = spectator.inject(NotificationService);
         router = spectator.inject(Router);
@@ -1309,6 +1539,43 @@ describe('PageEditComponent on a news version, for a moderator', () => {
         expect(articleService.saveArticleVersion).not.toHaveBeenCalled();
         expect(notificationService.success).toHaveBeenCalledWith('Новость сохранена');
         expect(router.navigateByUrl).toHaveBeenCalledWith('/news/7');
+    });
+
+    it('saves a changed title alone without a word about a newer version: no text is replaced', () => {
+        const confirmation = spectator.inject(ConfirmationService);
+        articleService.hasNewerVersion.mockReturnValue(of(true));
+        spectator.component.onNewsFields({ title: 'Другая', newsDate: '2026-11-04', topic: undefined });
+
+        spectator.component.save();
+
+        expect(confirmation.open).not.toHaveBeenCalled();
+        expect(newsService.updateMeta).toHaveBeenCalled();
+    });
+
+    it('saves the title as it was at the click, not as retyped while the version was being checked', () => {
+        const check = new Subject<boolean>();
+        articleService.hasNewerVersion.mockReturnValue(check);
+        spectator.component.onNewsFields({ title: 'Другая', newsDate: '2026-11-04', topic: undefined });
+        spectator.component.contentChanged('Новый текст');
+
+        spectator.component.save();
+        spectator.component.onNewsFields({ title: 'Друг', newsDate: '2026-11-04', topic: undefined });
+        check.next(false);
+
+        expect(newsService.updateMeta).toHaveBeenCalledWith(7, { title: 'Другая' });
+    });
+
+    it('saves neither the title nor the text when the user backs off from an outdated version', () => {
+        const confirmation = spectator.inject(ConfirmationService);
+        confirmation.open.mockReturnValue(of('cancel'));
+        articleService.hasNewerVersion.mockReturnValue(of(true));
+        spectator.component.onNewsFields({ title: 'Другая', newsDate: '2026-11-04', topic: undefined });
+        spectator.component.contentChanged('Новый текст');
+
+        spectator.component.save();
+
+        expect(newsService.updateMeta).not.toHaveBeenCalled();
+        expect(articleService.saveArticleVersion).not.toHaveBeenCalled();
     });
 
     it('saves the meta first, then the text, when both changed', () => {
@@ -1379,6 +1646,7 @@ describe('PageEditComponent on an undated news version, for a moderator', () => 
         mockDraftEditorService.getDraft.mockClear().mockResolvedValue(undefined);
         spectator = createComponent();
         articleService = spectator.inject(ArticleService);
+        articleService.hasNewerVersion.mockReturnValue(of(false));
         newsService = spectator.inject(NewsService);
         articleService.saveArticleVersion.mockReturnValue(
             of({ articleId: 7, versionId: 71, title: 'Новость', author: 'a', date: new Date(), approved: 0 }),

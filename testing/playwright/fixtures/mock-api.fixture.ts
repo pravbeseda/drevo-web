@@ -10,6 +10,7 @@ import {
     mockUsers,
 } from '../mocks';
 import {
+    createArticleHistoryItemDto,
     createArticleHistoryResponse,
     createArticlesSearchResponse,
     createModerationResponseDto,
@@ -93,6 +94,7 @@ export async function mockAuthApi(page: Page, user: User = mockUsers.authenticat
 
     await mockSidebarCounts(page);
     await mockEditCheck(page);
+    await mockNewestVersions(page);
 }
 
 /**
@@ -101,6 +103,26 @@ export async function mockAuthApi(page: Page, user: User = mockUsers.authenticat
  */
 export async function mockEditCheck(page: Page, verdict: EditCheckResponseDto = { allowed: true }): Promise<void> {
     await page.route('**/api/*/edit-check**', route => route.fulfill({ json: apiSuccess(verdict) }));
+}
+
+/**
+ * Mock GET /api/{kind}/history for the newest version of a page in one status — how the
+ * editor learns that the version it edits is outdated. A later call overrides the default
+ * a signed-in page starts with: no version newer than the edited one.
+ */
+export async function mockNewestVersions(
+    page: Page,
+    newest: { readonly approved?: number; readonly pending?: number } = {},
+): Promise<void> {
+    await page.route('**/api/*/history?**', route => {
+        const params = new URL(route.request().url()).searchParams;
+        if (params.get('size') !== '1' || !params.has('articleId')) {
+            return route.fallback();
+        }
+        const versionId = params.get('approved') === '1' ? newest.approved : newest.pending;
+        const items = versionId === undefined ? [] : [createArticleHistoryItemDto({ versionId })];
+        return route.fulfill({ json: apiSuccess(createArticleHistoryResponse(items)) });
+    });
 }
 
 /** The sidebar loads these for a signed-in user on every page; a 401 from the real backend would log them out. */

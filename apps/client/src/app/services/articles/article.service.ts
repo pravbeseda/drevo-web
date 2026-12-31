@@ -1,8 +1,9 @@
 import { CountsInvalidationService } from '../counts/counts-invalidation.service';
 import { ArticleApiService } from './article-api.service';
 import { DEFAULT_ARTICLE_SEARCH_PAGE_SIZE } from './article.constants';
+import { HttpContext } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { LoggerService } from '@drevo-web/core';
+import { LoggerService, SKIP_ERROR_NOTIFICATION } from '@drevo-web/core';
 import {
     ApprovalStatus,
     ArticleCounts,
@@ -38,7 +39,7 @@ import {
     parseCalendarDate,
     parseDate,
 } from '@drevo-web/shared';
-import { Observable, Subject } from 'rxjs';
+import { Observable, Subject, forkJoin } from 'rxjs';
 import { map, tap } from 'rxjs/operators';
 
 const EDIT_REFUSED_REASON = 'Редактирование недоступно';
@@ -230,6 +231,27 @@ export class ArticleService {
         return this.articleApiService
             .getArticlesHistory(params, kind)
             .pipe(map(response => this.mapHistoryResponse(response)));
+    }
+
+    /**
+     * Whether the page has a newer version that an edit of this one would override:
+     * an approved one, or one still waiting for a moderator.
+     *
+     * The history filters by one status at a time, hence a request for each.
+     *
+     * @param versionId - The version in question
+     * @param articleId - The page it belongs to
+     * @param kind - Page kind: articles and news share the version endpoints
+     * @returns Observable with the answer; a failure is the caller's to handle, no toast is shown
+     */
+    hasNewerVersion(versionId: number, articleId: number, kind: PageKind = 'articles'): Observable<boolean> {
+        const context = new HttpContext().set(SKIP_ERROR_NOTIFICATION, true);
+        const newestOf = (approved: ApprovalStatus): Observable<ArticleHistoryResponseDto> =>
+            this.articleApiService.getArticlesHistory({ articleId, approved, pageSize: 1 }, kind, context);
+
+        return forkJoin([newestOf(ApprovalStatus.Approved), newestOf(ApprovalStatus.Pending)]).pipe(
+            map(responses => responses.some(({ items }) => items.some(item => item.versionId > versionId))),
+        );
     }
 
     renameArticle(articleId: number, title: string): Observable<RenameArticleResponse> {

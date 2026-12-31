@@ -5,6 +5,7 @@ import {
     mockAuthApi,
     mockArticlePreview,
     mockEditCheck,
+    mockNewestVersions,
     mockNewsCreate,
     mockNewsHistory,
     mockNewsMeta,
@@ -14,6 +15,7 @@ import {
     mockNewsVersion,
     mockNewsVersionShow,
 } from '../../fixtures';
+import { getConfirmationDialogMessage } from '../../helpers/confirmation-dialog';
 import { getNotification } from '../../helpers/notification';
 import { createArticleHistoryResponse, mockUsers } from '../../mocks';
 import { createCreateArticleResponseDto, createSaveArticleVersionResponseDto } from '../../mocks/articles';
@@ -54,6 +56,15 @@ test.describe('News editing', () => {
 
         expect((await save).postDataJSON()).toEqual(expect.objectContaining({ versionId: VERSION_ID }));
         await expect(page).toHaveURL(`/news/${NEWS_ID}`);
+    });
+
+    test('warns that the news version being opened is outdated', async ({ authenticatedPage: page }) => {
+        await mockNewsVersion(page, VERSION_ID, NEWS);
+        await mockNewestVersions(page, { approved: VERSION_ID + 1 });
+
+        await page.goto(`/news/${NEWS_ID}/version/${VERSION_ID}/edit`);
+
+        await expect(getConfirmationDialogMessage(page)).toContainText('устаревшую версию новости');
     });
 
     test('creates a news item from the news history', async ({ authenticatedPage: page }) => {

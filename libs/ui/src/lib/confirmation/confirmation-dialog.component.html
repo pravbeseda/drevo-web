@@ -6,7 +6,12 @@
         {{ config.title }}
     </h2>
     <div class="confirmation-dialog__content">
-        <p class="confirmation-dialog__message">{{ config.message }}</p>
+        <p
+            class="confirmation-dialog__message"
+            data-testid="confirmation-dialog-message"
+        >
+            {{ config.message }}
+        </p>
     </div>
     <div class="confirmation-dialog__actions">
         @for (button of config.buttons; track button.key) {

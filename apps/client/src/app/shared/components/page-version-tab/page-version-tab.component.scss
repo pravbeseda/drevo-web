@@ -21,7 +21,8 @@ ui-banner {
     margin-bottom: 1rem;
 }
 
-.banner-header {
+.banner-header,
+.banner-warning {
     display: flex;
     align-items: center;
     gap: 6px;
