@@ -37,32 +37,13 @@ describe('LogExportService', () => {
             ],
         });
 
-        // Track created links for download testing
-        let createdLink: HTMLAnchorElement | null = null;
-        // lib.dom deprecates only the string-options overload; both references here
-        // resolve to the modern signature.
-        // eslint-disable-next-line @typescript-eslint/no-deprecated
-        let originalCreateElement: typeof document.createElement;
+        let click: jest.SpyInstance<void, []>;
 
         beforeEach(() => {
             spectator = createService();
             jest.clearAllMocks();
-            createdLink = null;
-
-            // Store original
-            // eslint-disable-next-line @typescript-eslint/no-deprecated
-            originalCreateElement = document.createElement.bind(document);
-
-            // Mock createElement to capture anchor element
-            jest.spyOn(document, 'createElement').mockImplementation((tagName: string) => {
-                const element = originalCreateElement(tagName);
-                if (tagName === 'a') {
-                    createdLink = element as HTMLAnchorElement;
-                    // Mock click to prevent actual navigation
-                    jest.spyOn(createdLink, 'click').mockImplementation();
-                }
-                return element;
-            });
+            // Not implemented by jsdom: it would navigate to the file.
+            click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation();
 
             // Mock URL methods
             URL.createObjectURL = jest.fn().mockReturnValue('blob:test');
@@ -116,10 +97,10 @@ describe('LogExportService', () => {
 
                 await spectator.service.downloadLogs();
 
-                expect(createdLink).not.toBeNull();
-                expect(createdLink!.getAttribute('href')).toBe('blob:test');
-                expect(createdLink!.getAttribute('download')).toMatch(/^drevo-logs-\d{4}-\d{2}-\d{2}\.csv$/);
-                expect(createdLink!.click).toHaveBeenCalled();
+                expect(click).toHaveBeenCalledTimes(1);
+                const [link] = click.mock.contexts as HTMLAnchorElement[];
+                expect(link.getAttribute('href')).toBe('blob:test');
+                expect(link.getAttribute('download')).toMatch(/^drevo-logs-\d{4}-\d{2}-\d{2}\.csv$/);
                 expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test');
             });
 
@@ -155,8 +136,7 @@ describe('LogExportService', () => {
                 await spectator.service.downloadLogs();
 
                 // Verify download was triggered
-                expect(createdLink).not.toBeNull();
-                expect(createdLink!.click).toHaveBeenCalled();
+                expect(click).toHaveBeenCalledTimes(1);
                 expect(URL.createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
             });
 
@@ -173,8 +153,7 @@ describe('LogExportService', () => {
                 await spectator.service.downloadLogs();
 
                 // Verify download was triggered
-                expect(createdLink).not.toBeNull();
-                expect(createdLink!.click).toHaveBeenCalled();
+                expect(click).toHaveBeenCalledTimes(1);
             });
         });
 
