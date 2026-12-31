@@ -1937,13 +1937,13 @@ describe('PictureDetailComponent', () => {
 
                 approveCorrected();
 
-                expect(spectator.component.pendingActionInProgress()).toBe(pending.id);
+                expect(spectator.component.isDeciding()).toBe(true);
                 expect(navigate).not.toHaveBeenCalled();
 
                 saving.next({ status: 'changed' });
                 saving.complete();
 
-                expect(spectator.component.pendingActionInProgress()).toBeUndefined();
+                expect(spectator.component.isDeciding()).toBe(false);
                 expect(navigate).toHaveBeenCalledTimes(1);
             });
 
@@ -2224,7 +2224,7 @@ describe('PictureDetailComponent', () => {
 
             expect(notification.error).toHaveBeenCalledWith('Не удалось одобрить изменение иллюстрации');
             expect(notification.info).not.toHaveBeenCalled();
-            expect(spectator.component.pendingActionInProgress()).toBeUndefined();
+            expect(spectator.component.isDeciding()).toBe(false);
             expect(router.navigate).not.toHaveBeenCalled();
         });
 
@@ -2246,7 +2246,7 @@ describe('PictureDetailComponent', () => {
             expect(spectator.query('[data-testid="detail-news-link"]')).toExist();
             expect(pictureService.getPictureUsage).toHaveBeenCalledTimes(1);
             expect(spectator.query('[data-testid="pending-banner"]')).toExist();
-            expect(spectator.component.pendingActionInProgress()).toBeUndefined();
+            expect(spectator.component.isDeciding()).toBe(false);
             expect(router.navigate).not.toHaveBeenCalled();
         });
 

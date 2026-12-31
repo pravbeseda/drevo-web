@@ -56,7 +56,7 @@
                     [pending]="pending"
                     [currentUserId]="currentUserId()"
                     [canModerate]="canModerate()"
-                    [isBusy]="isSubmitting() || pendingActionInProgress() !== undefined"
+                    [isBusy]="isSubmitting() || isDeciding()"
                     (action)="runPendingAction($event.pending, $event.action, $event.correction)"
                     (imageClick)="openPendingImage($event)"
                 />

@@ -160,8 +160,9 @@ export class PictureDetailComponent {
     });
     private readonly _refreshPendingSubject = new Subject<void>();
     private readonly _usageFromRefusalSubject = new Subject<PictureUsage>();
-    private readonly _pendingActionInProgress = signal<number | undefined>(undefined);
-    readonly pendingActionInProgress = this._pendingActionInProgress.asReadonly();
+    private readonly _isDeciding = signal(false);
+    /** Whether a decision on any of the requests is on its way; there is one at a time. */
+    readonly isDeciding = this._isDeciding.asReadonly();
 
     private readonly loadedPendingChanges = toSignal(
         toObservable(this.pictureId).pipe(
@@ -641,7 +642,7 @@ export class PictureDetailComponent {
     }
 
     runPendingAction(pending: PicturePending, pendingAction: PendingAction, correction?: PictureDescription): void {
-        if (this._pendingActionInProgress() !== undefined) return;
+        if (this._isDeciding()) return;
 
         let request$: Observable<PictureDecisionOutcome>;
         let successMessage: string;
@@ -669,8 +670,8 @@ export class PictureDetailComponent {
                 break;
         }
 
-        this._pendingActionInProgress.set(pending.id);
-        request$.pipe(finalize(() => this._pendingActionInProgress.set(undefined))).subscribe({
+        this._isDeciding.set(true);
+        request$.pipe(finalize(() => this._isDeciding.set(false))).subscribe({
             next: outcome => {
                 if (outcome.status === 'in-use') {
                     this.explainInUse(pending.picture.id, outcome.usage);
