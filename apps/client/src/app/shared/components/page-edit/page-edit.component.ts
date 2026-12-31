@@ -48,7 +48,7 @@ import { IconComponent } from '@drevo-web/ui/icon';
 import { ModalService } from '@drevo-web/ui/modal';
 import { TooltipDirective } from '@drevo-web/ui/tooltip';
 import { WorkspaceComponent, WorkspaceTabComponent } from '@drevo-web/ui/workspace';
-import { Observable, first, firstValueFrom, filter, map, of, switchMap, tap } from 'rxjs';
+import { Observable, catchError, first, firstValueFrom, filter, map, of, switchMap, tap } from 'rxjs';
 
 const EDITOR_TAB_INDEX = 0;
 
@@ -61,6 +61,7 @@ const LABELS: Readonly<
 };
 
 const NEW_NEWS_INFO = 'Новая новость';
+const OUTDATED_TITLE = 'Устаревшая редакция';
 
 /** The wiki editor of an article or a news item: an existing version, or a page not created yet. */
 @Component({
@@ -131,6 +132,10 @@ export class PageEditComponent implements OnInit, OnDestroy {
     private editingCleared = false;
 
     readonly editorContent = this._editorContent.asReadonly();
+    /**
+     * From the click until the save is refused or the page is left. The editor is locked meanwhile:
+     * an edit made then would be in neither the saved version nor the draft.
+     */
     readonly isSaving = this._isSaving.asReadonly();
     readonly error = this._error.asReadonly();
     readonly updateLinksState = this._updateLinksState.asReadonly();
@@ -197,7 +202,7 @@ export class PageEditComponent implements OnInit, OnDestroy {
             title: session.title,
         });
 
-        this.checkInworkAndMark(session);
+        this.warnAndMark(session);
 
         const draftRoute = this.getDraftRoute();
         const isReentry = this.draftEditorService.hasActiveSession(draftRoute);
@@ -306,20 +311,30 @@ export class PageEditComponent implements OnInit, OnDestroy {
     }
 
     private confirmAndSave(content: string, warningCount: number): void {
-        this.confirmationService
+        this.confirmSaving('Предупреждения в тексте', `В тексте найдены предупреждения (${warningCount}). Сохранить?`)
+            .pipe(
+                filter(confirmed => confirmed),
+                takeUntilDestroyed(this.destroyRef),
+            )
+            .subscribe(() => this.performSave(content));
+    }
+
+    private confirmSaving(title: string, message: string): Observable<boolean> {
+        return this.confirmationService
             .open({
-                title: 'Предупреждения в тексте',
-                message: `В тексте найдены предупреждения (${warningCount}). Сохранить?`,
+                title,
+                message,
                 buttons: [
                     { key: 'cancel', label: 'Отмена' },
                     { key: 'confirm', label: 'Сохранить', accent: 'primary' },
                 ],
             })
             .pipe(
-                filter(result => result === 'confirm'),
-                takeUntilDestroyed(this.destroyRef),
-            )
-            .subscribe(() => this.performSave(content));
+                tap(answer =>
+                    this.logger.info('Save warning answered', { title, answer, versionId: this.session?.versionId }),
+                ),
+                map(answer => answer === 'confirm'),
+            );
     }
 
     private performSave(content: string): void {
@@ -327,25 +342,34 @@ export class PageEditComponent implements OnInit, OnDestroy {
         if (!session) return;
 
         this._isSaving.set(true);
-        this.logger.info('Saving page', {
-            kind: session.kind,
-            mode: session.mode,
-            versionId: session.versionId,
-            articleId: session.articleId,
-            contentLength: content.length,
-        });
 
-        const save$ = session.mode === 'edit' ? this.editPage(session, content) : this.createPage(session, content);
+        const save$ = this.confirmSavingOutdated(session, content).pipe(
+            tap(confirmed => this._isSaving.set(confirmed)),
+            filter(confirmed => confirmed),
+            tap(() =>
+                this.logger.info('Saving page', {
+                    kind: session.kind,
+                    mode: session.mode,
+                    versionId: session.versionId,
+                    articleId: session.articleId,
+                    contentLength: content.length,
+                }),
+            ),
+            switchMap(() =>
+                session.mode === 'edit' ? this.editPage(session, content) : this.createPage(session, content),
+            ),
+        );
 
         save$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
             next: result => {
-                this._isSaving.set(false);
                 this.logger.info('Page saved', { articleId: result.articleId });
                 const labels = LABELS[session.kind];
                 this.notificationService.success(session.mode === 'create' ? labels.created : labels.saved);
                 void this.draftEditorService.discardDraft(this.getDraftRoute());
                 this.clearEditingMark();
-                void this.router.navigateByUrl(pageUrl(session.kind, result.articleId));
+                void this.router
+                    .navigateByUrl(pageUrl(session.kind, result.articleId))
+                    .finally(() => this._isSaving.set(false));
             },
             error: (err: HttpErrorResponse) => {
                 this._isSaving.set(false);
@@ -593,35 +617,68 @@ export class PageEditComponent implements OnInit, OnDestroy {
         return `${dateStr}, ${timeStr}`;
     }
 
-    private checkInworkAndMark(session: PageEditSession): void {
-        // The backend keeps editing marks for articles only.
-        if (session.kind !== 'articles') {
-            return;
-        }
-        // In create mode versionId is 0, and that is intentional: the inwork mark
-        // is keyed by title (not versionId), the backend defaults versionId to 0,
-        // and locking the title during creation is what warns a second author of a
-        // concurrent create. It cannot go stale or collide — clearEditingMark()
-        // removes it by title on success and on destroy, a backend TTL expires it,
-        // and editing the real version later REPLACEs the row by title.
-        this.inworkService
-            .getActiveEditor(session.title)
+    /** The warnings before editing, one at a time; once they are passed, others are shown that the page is being edited. */
+    private warnAndMark(session: PageEditSession): void {
+        this.confirmInworkEditing(session)
             .pipe(
-                switchMap(editor => (editor ? this.confirmInworkEditing(editor, session) : of(true))),
-                filter(shouldMark => shouldMark),
+                switchMap(confirmed => (confirmed ? this.confirmEditingOutdated(session) : of(false))),
+                // The backend keeps editing marks for articles only.
+                filter(confirmed => confirmed && session.kind === 'articles'),
+                // In create mode versionId is 0, and that is intentional: the inwork mark
+                // is keyed by title (not versionId), the backend defaults versionId to 0,
+                // and locking the title during creation is what warns a second author of a
+                // concurrent create. It cannot go stale or collide — clearEditingMark()
+                // removes it by title on success and on destroy, a backend TTL expires it,
+                // and editing the real version later REPLACEs the row by title.
                 switchMap(() => this.inworkService.markEditing(session.title, session.versionId)),
                 takeUntilDestroyed(this.destroyRef),
             )
             .subscribe();
     }
 
-    private confirmInworkEditing(editor: string, session: PageEditSession): Observable<boolean> {
+    private confirmInworkEditing(session: PageEditSession): Observable<boolean> {
+        if (session.kind !== 'articles') {
+            return of(true);
+        }
+        const backUrl = session.mode === 'create' ? session.exitUrl : pageUrl(session.kind, session.articleId);
+        return this.inworkService
+            .getActiveEditor(session.title)
+            .pipe(
+                switchMap(editor =>
+                    editor
+                        ? this.confirmEditing(
+                              'Статья редактируется',
+                              `Эту статью сейчас редактирует участник «${editor}», одновременная работа может привести к конфликту версий. ` +
+                                  'Рекомендуем Вам повременить с правкой этой статьи. Вы настаиваете на редактировании?',
+                              backUrl,
+                          )
+                        : of(true),
+                ),
+            );
+    }
+
+    private confirmEditingOutdated(session: PageEditSession): Observable<boolean> {
+        return this.isOutdated(session).pipe(
+            switchMap(outdated =>
+                outdated
+                    ? this.confirmEditing(
+                          OUTDATED_TITLE,
+                          `Вы пытаетесь отредактировать устаревшую версию ${LABELS[session.kind].of}, при этом будут отменены все изменения, ` +
+                              'сделанные после этой редакции. Для нахождения актуальной редакции перейдите на вкладку «Версии». ' +
+                              'Вы настаиваете на редактировании устаревшей редакции текста?',
+                          session.exitUrl,
+                      )
+                    : of(true),
+            ),
+        );
+    }
+
+    /** Asks whether to go on editing despite a warning; «Назад» leaves the editor for `backUrl`. */
+    private confirmEditing(title: string, message: string, backUrl: string): Observable<boolean> {
         return this.confirmationService
             .open({
-                title: 'Статья редактируется',
-                message:
-                    `Эту статью сейчас редактирует участник «${editor}», одновременная работа может привести к конфликту версий. ` +
-                    'Рекомендуем Вам повременить с правкой этой статьи. Вы настаиваете на редактировании?',
+                title,
+                message,
                 buttons: [
                     { key: 'back', label: 'Назад' },
                     { key: 'continue', label: 'Редактировать', accent: 'primary' },
@@ -629,20 +686,57 @@ export class PageEditComponent implements OnInit, OnDestroy {
                 disableClose: true,
             })
             .pipe(
-                map(result => {
-                    if (result === 'continue') {
+                map(answer => {
+                    this.logger.info('Editing warning answered', {
+                        title,
+                        answer,
+                        versionId: this.session?.versionId,
+                    });
+                    if (answer === 'continue') {
                         return true;
                     }
                     this.editingCleared = true;
                     // Closed without an answer, possibly by a navigation that a redirect here would override.
-                    if (result === 'back') {
-                        void this.router.navigateByUrl(
-                            session.mode === 'create' ? session.exitUrl : pageUrl(session.kind, session.articleId),
-                        );
+                    if (answer === 'back') {
+                        void this.router.navigateByUrl(backUrl);
                     }
                     return false;
                 }),
             );
+    }
+
+    /**
+     * Checked anew on every save of a changed text: the version may have become outdated while it was
+     * being edited. A save of the news title or day alone replaces no text.
+     */
+    private confirmSavingOutdated(session: PageEditSession, content: string): Observable<boolean> {
+        if (content === session.content) {
+            return of(true);
+        }
+        return this.isOutdated(session).pipe(
+            switchMap(outdated =>
+                outdated
+                    ? this.confirmSaving(
+                          OUTDATED_TITLE,
+                          `У ${LABELS[session.kind].of} есть более новая редакция. Если сохранить ваш текст, ` +
+                              'все изменения, сделанные после той редакции, которую вы правили, будут отменены. Сохранить?',
+                      )
+                    : of(true),
+            ),
+        );
+    }
+
+    /** Whether the page has a newer version than the edited one; a failed check answers no, so it never bars an edit. */
+    private isOutdated(session: PageEditSession): Observable<boolean> {
+        if (session.mode === 'create') {
+            return of(false);
+        }
+        return this.articleService.hasNewerVersion(session.versionId, session.articleId, session.kind).pipe(
+            catchError((err: unknown) => {
+                this.logger.error('Failed to check for a newer version', err);
+                return of(false);
+            }),
+        );
     }
 
     private clearEditingMark(): void {

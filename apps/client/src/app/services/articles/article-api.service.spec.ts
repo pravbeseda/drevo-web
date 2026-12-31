@@ -1,4 +1,4 @@
-import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpContext, HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { readApiErrorBody, SKIP_ERROR_FOR_STATUSES, SKIP_ERROR_NOTIFICATION } from '@drevo-web/core';
 import { ApprovalStatusDto, ModerationRequestDto } from '@drevo-web/shared';
@@ -537,6 +537,15 @@ describe('ArticleApiService', () => {
             const req = httpController.expectOne(
                 request => request.url === '/api/articles/history' && request.params.get('approved') === '0',
             );
+            req.flush(mockHistoryResponse);
+        });
+
+        it('should pass the given context to the request', () => {
+            const context = new HttpContext().set(SKIP_ERROR_NOTIFICATION, true);
+            spectator.service.getArticlesHistory({}, 'news', context).subscribe();
+
+            const req = httpController.expectOne(request => request.url === '/api/news/history');
+            expect(req.request.context.get(SKIP_ERROR_NOTIFICATION)).toBe(true);
             req.flush(mockHistoryResponse);
         });
 

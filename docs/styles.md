@@ -46,7 +46,7 @@ What the export names alone do not tell you:
 | `ui-icon-button` | `avatar` takes a person's name and draws their small avatar in place of `icon`, which stays for an empty name |
 | `ui-badge` | Input: `value: number \| string` |
 | `uiInView` | Emits each time its element scrolls into view; browser only |
-| `ui-banner` | Content projection wrapper (flex column, border, background) |
+| `ui-banner` | Content projection wrapper (flex column, border, background). Input: `tone: 'neutral' \| 'warning'` — a warning takes an orange border |
 | `ui-status-icon` | Input: `ApprovalStatus` (`-1`/`0`/`1`) |
 | `ui-tabs-group` | Ships the `TabGroup` and `TabGroupItem` interfaces |
 | `ui-dropdown-menu` | Ships `uiDropdownMenuTrigger` and `ui-dropdown-menu-item` |

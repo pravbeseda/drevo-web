@@ -14,6 +14,7 @@ import { LoggerService } from '@drevo-web/core';
 import { ApprovalStatus, ArticleVersion, ModerationResult, PageKind, REVIEW_TARGET } from '@drevo-web/shared';
 import { BannerComponent } from '@drevo-web/ui/banner';
 import { FormatDatePipe } from '@drevo-web/ui/format-date';
+import { IconComponent } from '@drevo-web/ui/icon';
 import { SpinnerComponent } from '@drevo-web/ui/spinner';
 import { StatusIconComponent } from '@drevo-web/ui/status-icon';
 import { distinctUntilChanged, map } from 'rxjs/operators';
@@ -32,6 +33,7 @@ const VERSION_LABELS: Readonly<Record<PageKind, { readonly version: string; read
         PageSidebarActionsComponent,
         ReviewBlockComponent,
         BannerComponent,
+        IconComponent,
         RouterLink,
         StatusIconComponent,
         SpinnerComponent,
@@ -70,6 +72,19 @@ export class PageVersionTabComponent implements OnInit {
     readonly versionEditUrl = computed(() => {
         const v = this.version();
         return v ? `${versionUrl(this.kind, v.articleId, v.versionId)}/edit` : undefined;
+    });
+
+    /**
+     * An approved version the page has moved on from. A version in any other
+     * status is told apart by that status, as in the legacy app.
+     */
+    readonly isOutdated = computed(() => {
+        const version = this.version();
+        if (version?.approved !== ApprovalStatus.Approved) {
+            return false;
+        }
+        const current = this.page.article();
+        return current?.approved === ApprovalStatus.Approved && current.versionId > version.versionId;
     });
 
     readonly ApprovalStatus = ApprovalStatus;

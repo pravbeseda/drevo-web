@@ -169,5 +169,23 @@ test.describe('Article view', () => {
             await expect(link).toBeVisible();
             await expect(link).toHaveAttribute('href', `/articles/${ARTICLE_ID}`);
         });
+
+        test('leaves a version waiting for a moderator without the outdated warning', async () => {
+            await expect(article.versionOutdatedWarning).toHaveCount(0);
+        });
+    });
+
+    test('warns in the version banner that a newer version is approved, and leads to it', async ({
+        authenticatedPage: page,
+    }) => {
+        await mockArticleShow(page, ARTICLE_ID, ARTICLE);
+        await mockArticleVersionShow(page, VERSION_ID, { ...VERSION, approved: 1 });
+        article = new ArticlePage(page);
+        await page.goto(`/articles/${ARTICLE_ID}/version/${VERSION_ID}`);
+
+        await expect(article.versionOutdatedWarning).toContainText('Внимание, эта версия текста устарела!');
+        await article.versionBannerCurrentLink.click();
+
+        await expect(page).toHaveURL(`/articles/${ARTICLE_ID}`);
     });
 });

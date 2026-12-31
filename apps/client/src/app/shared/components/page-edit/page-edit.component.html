@@ -27,11 +27,13 @@
         <app-news-topic-sidebar-action
             [topics]="newsTopics()"
             [selected]="newsFields().topic"
+            [busy]="isSaving()"
             (picked)="onNewsTopic($event)"
         />
     }
     @if (showNewsFields()) {
         <app-news-fields
+            [attr.inert]="isSaving() || null"
             [value]="newsFields()"
             (valueChange)="onNewsFields($event)"
         />
@@ -39,6 +41,7 @@
 
     <ui-workspace
         data-testid="article-edit"
+        [attr.inert]="isSaving() || null"
         (activeTabChange)="onTabChange($event)"
     >
         <button

@@ -5,6 +5,7 @@ import {
     mockArticleShow,
     mockArticleVersion,
     mockArticleSave,
+    holdArticleSave,
     mockArticleSaveError,
     mockArticlePreview,
     mockArticlePreviewError,
@@ -14,6 +15,8 @@ import {
     mockLoginSuccess,
     mockAuthApi,
     mockEditCheck,
+    mockNewestVersions,
+    mockArticleVersionShow,
 } from '../../fixtures';
 import {
     createArticleVersionDto,
@@ -27,7 +30,14 @@ import { ArticlePage } from '../../pages/article.page';
 import { LayoutPage } from '../../pages/layout.page';
 import { LoginPage } from '../../pages/login.page';
 import { failChunkContaining } from '../../helpers/chunks';
-import { getConfirmationDialogTitle } from '../../helpers/confirmation-dialog';
+import {
+    getConfirmationDialogBack,
+    getConfirmationDialogCancel,
+    getConfirmationDialogConfirm,
+    getConfirmationDialogContinue,
+    getConfirmationDialogMessage,
+    getConfirmationDialogTitle,
+} from '../../helpers/confirmation-dialog';
 import { getNotification } from '../../helpers/notification';
 import { getReloadPrompt } from '../../helpers/reload-prompt';
 
@@ -74,6 +84,24 @@ test.describe('Article edit', () => {
             await editPage.typeInEditor('Новый текст');
             await editPage.clickSave();
             await expect(getNotification(page, 'error')).toBeVisible();
+        });
+
+        // Regression, #694: a word typed while the save was in flight went nowhere, its draft discarded.
+        test('takes no typing while a save is on its way, and takes it again after a refusal', async ({
+            authenticatedPage: page,
+        }) => {
+            const refuseSave = await holdArticleSave(page);
+            await editPage.typeInEditor('Отправленный текст');
+            await editPage.clickSave();
+            await expect(editPage.saveAction).toBeDisabled();
+
+            await editPage.tryTyping(' потерянный');
+            await expect(editPage.editorContent).toHaveText('Отправленный текст');
+
+            refuseSave(500);
+            await expect(getNotification(page, 'error')).toBeVisible();
+            await editPage.appendToEditor(' и ещё');
+            await expect(editPage.editorContent).toHaveText('Отправленный текст и ещё');
         });
 
         test('shows 403 error notification when save is not authorized', async ({ authenticatedPage: page }) => {
@@ -149,6 +177,61 @@ test.describe('Article edit', () => {
             const dialogTitle = getConfirmationDialogTitle(page);
             await expect(dialogTitle).toBeVisible();
             await expect(dialogTitle).toContainText('Статья редактируется');
+        });
+    });
+
+    test.describe('Outdated version', () => {
+        test.beforeEach(async ({ authenticatedPage: page }) => {
+            await mockArticleShow(page, ARTICLE_ID, ARTICLE);
+            await mockArticleVersion(page, VERSION_ID, VERSION);
+            await mockArticleVersionShow(page, VERSION_ID, VERSION);
+            await mockArticleSave(page);
+            await mockInworkCheck(page);
+            await mockInworkMark(page);
+            await mockInworkClear(page);
+            editPage = new ArticleEditPage(page);
+        });
+
+        test('warns on opening and on saving, and saves when the user insists', async ({ authenticatedPage: page }) => {
+            await mockNewestVersions(page, { approved: VERSION_ID + 1 });
+            await page.goto(`/articles/${ARTICLE_ID}/version/${VERSION_ID}/edit`);
+
+            await expect(getConfirmationDialogMessage(page)).toContainText('устаревшую версию статьи');
+            await getConfirmationDialogContinue(page).click();
+            await expect(getConfirmationDialogTitle(page)).toBeHidden();
+
+            await editPage.typeInEditor('Текст поверх новой редакции');
+            await editPage.clickSave();
+            await expect(getConfirmationDialogMessage(page)).toContainText('есть более новая редакция');
+            await getConfirmationDialogConfirm(page).click();
+
+            await expect(page).toHaveURL(`/articles/${ARTICLE_ID}`);
+        });
+
+        test('goes back to the version when the user decides not to edit it', async ({ authenticatedPage: page }) => {
+            await mockNewestVersions(page, { approved: VERSION_ID, pending: VERSION_ID + 1 });
+            await page.goto(`/articles/${ARTICLE_ID}/version/${VERSION_ID}/edit`);
+
+            await getConfirmationDialogBack(page).click();
+
+            await expect(page).toHaveURL(`/articles/${ARTICLE_ID}/version/${VERSION_ID}`);
+        });
+
+        test('warns on saving when a newer version appeared during the edit, keeping the text on refusal', async ({
+            authenticatedPage: page,
+        }) => {
+            await page.goto(`/articles/${ARTICLE_ID}/version/${VERSION_ID}/edit`);
+            await editPage.waitForReady();
+            await editPage.typeInEditor('Моя правка');
+            await mockNewestVersions(page, { pending: VERSION_ID + 1 });
+
+            await editPage.clickSave();
+            await getConfirmationDialogCancel(page).click();
+
+            await expect(getConfirmationDialogTitle(page)).toBeHidden();
+            await expect(page).toHaveURL(`/articles/${ARTICLE_ID}/version/${VERSION_ID}/edit`);
+            await expect(editPage.editorContent).toContainText('Моя правка');
+            await expect(editPage.saveAction).toBeEnabled();
         });
     });
 

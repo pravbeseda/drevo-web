@@ -16,6 +16,8 @@ export class ArticlePage extends BasePage {
     /** Link wrapping the picture inside `.pic` markup */
     readonly pictureLink = this.content.locator('.pic a');
     readonly versionBanner = this.page.getByTestId('version-banner');
+    /** «Внимание, эта версия текста устарела!» inside the version banner */
+    readonly versionOutdatedWarning = this.versionBanner.getByTestId('version-outdated');
     readonly versionBannerCurrentLink = this.versionBanner.getByRole('link', {
         name: 'Перейти к текущей версии статьи',
     });

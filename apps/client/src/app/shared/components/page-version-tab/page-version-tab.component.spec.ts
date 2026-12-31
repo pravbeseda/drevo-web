@@ -11,7 +11,8 @@ import { LoggerService } from '@drevo-web/core';
 import { mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
 import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
 import { signal } from '@angular/core';
-import { ArticleVersion, Review, ReviewStatus } from '@drevo-web/shared';
+import { ApprovalStatus, ArticleVersion, Review, ReviewStatus } from '@drevo-web/shared';
+import { BannerComponent } from '@drevo-web/ui/banner';
 import { createMockUser } from '@drevo-web/shared/testing';
 import { BehaviorSubject, of, throwError, NEVER } from 'rxjs';
 
@@ -185,6 +186,59 @@ describe('PageVersionTabComponent', () => {
         expect(spectator.component.error()).toBe('Неверный ID версии');
         expect(spectator.component.version()).toBeUndefined();
         expect(articleService.getVersionShow).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('PageVersionTabComponent beside the current version', () => {
+    const reviewBlockStubs = createReviewBlockStubs();
+    const articleService = { getVersionShow: jest.fn() };
+    const current = signal<ArticleVersion | undefined>(undefined);
+    const WARNING = '[data-testid="version-outdated"]';
+
+    const createComponent = createComponentFactory({
+        component: PageVersionTabComponent,
+        providers: [
+            provideRouter([]),
+            mockLoggerProvider(),
+            { provide: ArticleService, useValue: articleService },
+            { provide: PageContext, useValue: { kind: 'articles', articleId: signal(100), article: current } },
+            { provide: ActivatedRoute, useValue: routeStub({ versionId: '789' }) },
+            ...reviewBlockStubs.providers,
+        ],
+    });
+
+    const open = (
+        approved: ApprovalStatus,
+        currentVersion: Pick<ArticleVersion, 'versionId' | 'approved'> | undefined,
+    ): Spectator<PageVersionTabComponent> => {
+        reviewBlockStubs.getReviews.mockReturnValue(of<readonly Review[]>([]));
+        articleService.getVersionShow.mockReturnValue(of({ ...mockVersion, approved }));
+        current.set(currentVersion && { ...mockVersion, ...currentVersion });
+        return createComponent();
+    };
+
+    it('warns, inside the banner, that a newer version is approved', () => {
+        const spectator = open(ApprovalStatus.Approved, { versionId: 800, approved: ApprovalStatus.Approved });
+
+        const banner = spectator.query('[data-testid="version-banner"]');
+        expect(banner?.querySelector(WARNING)?.textContent).toContain('Внимание, эта версия текста устарела!');
+        expect(spectator.query(BannerComponent)?.tone()).toBe('warning');
+    });
+
+    it.each([
+        ['the version is the current one', ApprovalStatus.Approved, { versionId: 789, approved: 1 }],
+        ['the version is newer than the approved one', ApprovalStatus.Approved, { versionId: 700, approved: 1 }],
+        ['the version waits for a moderator', ApprovalStatus.Pending, { versionId: 800, approved: 1 }],
+        ['the version is rejected', ApprovalStatus.Rejected, { versionId: 800, approved: 1 }],
+        ['the version is cancelled', ApprovalStatus.Cancelled, { versionId: 800, approved: 1 }],
+        ['the page has no approved version', ApprovalStatus.Approved, { versionId: 800, approved: 0 }],
+        ['the page has not loaded', ApprovalStatus.Approved, undefined],
+    ] as const)('does not call the version outdated when %s', (_case, approved, currentVersion) => {
+        const spectator = open(approved, currentVersion);
+
+        expect(spectator.query('[data-testid="version-banner"]')).toBeTruthy();
+        expect(spectator.query(WARNING)).toBeNull();
+        expect(spectator.query(BannerComponent)?.tone()).toBe('neutral');
     });
 });
 

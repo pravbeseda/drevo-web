@@ -92,6 +92,12 @@ export class ArticleEditPage extends BasePage {
         await this.page.keyboard.type(text);
     }
 
+    /** Type wherever focusing the editor leaves the caret: a locked editor takes neither the focus nor the text */
+    async tryTyping(text: string): Promise<void> {
+        await this.editorContent.focus();
+        await this.page.keyboard.type(text);
+    }
+
     /** Type text at the end of the current editor line, keeping the existing content */
     async appendToEditor(text: string): Promise<void> {
         await this.editorContent.click();
