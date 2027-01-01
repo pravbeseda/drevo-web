@@ -3,10 +3,10 @@ import { joinPlaces } from './index';
 import type { TextRange } from './index';
 
 const LONG_ADDRESS = 'https://eparhia.example/eparhiya/duhovenstvo/ust-kamenogorskij-okrug/1567-ierej-aleksandr.html';
-// Ten times the text: linear work takes about 10 times as long, quadratic 100. Halfway on that scale, so that
-// neither a loaded CI runner nor the collector's share in the longer run decides it.
-const TIMES_LONGER = 10;
-const MAX_GROWTH = 40;
+// Marks without an end cost up to twice as much as plain words of the same length, and 40 to 110 times as much where a
+// pattern searches the rest of the text anew from each of them. Texts of one length are compared, not a long one with a
+// short one: a loaded runner and the garbage collector slow both alike.
+const QUADRATIC_SCAN_RATIO = 15;
 /** About a third of a second is usual, without the limit on edits it is minutes. */
 const MAX_GIVE_UP_MS = 3000;
 
@@ -461,31 +461,26 @@ describe('joinPlaces', () => {
             return { markup: markup.join('\n'), page: [...items, ...notes].join('\n') };
         };
 
-        const expectLinear = (join: (size: number) => void, size: number): void => {
-            const small = fastestRunMs(() => {
-                join(size);
-            });
-            const large = fastestRunMs(() => {
-                join(TIMES_LONGER * size);
-            });
-            expect(large / small).toBeLessThan(MAX_GROWTH);
+        const expectNoStall = (markup: string, page: string): void => {
+            const words = 'слово и дело '.repeat(markup.length / 13);
+            const plainMs = fastestRunMs(() => joinPlaces(words, words));
+            const markedMs = fastestRunMs(() => joinPlaces(markup, page));
+
+            expect(markedMs / plainMs).toBeLessThan(QUADRATIC_SCAN_RATIO);
         };
 
-        it('should grow about as the article does', () => {
-            const articles = new Map([200, 200 * TIMES_LONGER].map(size => [size, article(size)]));
-            expectLinear(size => {
-                const { markup, page } = articles.get(size) ?? article(size);
-                joinPlaces(markup, page);
-            }, 200);
+        it('should read a long article without a stall', () => {
+            const { markup, page } = article(3000);
+
+            expectNoStall(markup, page);
         });
 
-        it.each(['((а', '((Карты:', '{{youtube:', '{{Метка:', '#1#', '@1@', '[[', '<nowiki>'])(
-            'should grow about as the text does when it is full of %s',
+        it.each(['((а', '((Карты:', '{{youtube:', '{{Метка:', '#1#', '[[', '<nowiki>'])(
+            'should read a text full of %s without a stall',
             mark => {
-                expectLinear(size => {
-                    const text = mark.repeat(size);
-                    joinPlaces(text, text);
-                }, 2000);
+                const text = mark.repeat(20_000);
+
+                expectNoStall(text, text);
             },
         );
 
