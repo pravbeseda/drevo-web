@@ -104,7 +104,8 @@ export class RemarkTextComponent {
 
     private readSelection(): RemarkQuote | undefined {
         const selection = this.document.getSelection();
-        if (!selection || selection.isCollapsed) {
+        // Firefox selects several pieces at once, with Ctrl held.
+        if (selection?.rangeCount !== 1 || selection.isCollapsed) {
             return undefined;
         }
         const range = selection.getRangeAt(0);

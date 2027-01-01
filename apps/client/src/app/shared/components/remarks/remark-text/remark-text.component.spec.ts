@@ -170,6 +170,15 @@ describe('RemarkTextComponent', () => {
             expect(chosen).toHaveBeenLastCalledWith(undefined);
         });
 
+        it('should leave several pieces selected at once alone, as they have no one place', () => {
+            create();
+            jest.spyOn(Selection.prototype, 'rangeCount', 'get').mockReturnValue(2);
+
+            select('весной');
+
+            expect(chosen).toHaveBeenLastCalledWith(undefined);
+        });
+
         it('should not listen where the reader may not write', () => {
             create();
             spectator.setInput('canChoose', false);
