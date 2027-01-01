@@ -8,6 +8,7 @@ import {
     mockUserProfile,
     mockUserProfileNotFound,
 } from '../../fixtures';
+import { getNotification } from '../../helpers/notification';
 import { createArticleHistoryItemDto, createArticleHistoryResponse, createUserProfileDto } from '../../mocks';
 import { HistoryPage } from '../../pages/history.page';
 import { UserProfilePage } from '../../pages/user-profile.page';
@@ -21,7 +22,13 @@ const DESKTOP_WIDTH = 1280;
 
 const EDITS = createArticleHistoryResponse([
     createArticleHistoryItemDto(
-        { versionId: 7, articleId: 42, title: 'Святитель Николай', author: 'Николай А.', date: '2026-12-10T12:00:00' },
+        {
+            versionId: 7,
+            articleId: 42,
+            title: 'Святитель Николай',
+            author: 'Николай А.',
+            createdAt: '2026-12-10T12:00:00',
+        },
         7,
     ),
 ]);
@@ -63,7 +70,8 @@ test.describe('User profile', () => {
             await profile.goto('nikolaya');
             await profile.waitForReady();
             const filtered = page.waitForRequest(
-                request => request.url().includes('/api/articles/history') && request.url().includes('author=nikolaya'),
+                request =>
+                    request.url().includes('/api/v2/article-versions?') && request.url().includes('authorId=501'),
             );
 
             await profile.articleTile.click();
@@ -76,6 +84,19 @@ test.describe('User profile', () => {
 
             await expect(page).toHaveURL(/\/history\/articles$/);
             await expect(history.authorBanner).toBeHidden();
+        });
+
+        test('an address with a login nobody has shows an empty history, not an error', async ({
+            authenticatedPage: page,
+        }) => {
+            const history = new HistoryPage(page);
+            await mockUserProfileNotFound(page);
+
+            await page.goto('/history/articles?author=nobody');
+
+            await expect(history.historyEmpty).toBeVisible();
+            await expect(history.authorBanner).toHaveText(/Правки участника:\s*nobody/);
+            await expect(getNotification(page, 'error')).toHaveCount(0);
         });
 
         test('puts the person beside the activity on a wide screen', async ({ authenticatedPage: page }) => {

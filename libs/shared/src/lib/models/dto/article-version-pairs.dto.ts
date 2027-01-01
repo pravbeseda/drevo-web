@@ -1,4 +1,4 @@
-import { PageVersionDto } from './page.dto';
+import { PageTitleDto, PageVersionDto } from './page.dto';
 
 interface ComparedVersionDto {
     readonly version: PageVersionDto;
@@ -8,7 +8,7 @@ interface ComparedVersionDto {
 
 /** A version beside the one it is compared with (GET /api/v2/article-versions/{id}/comparison, the same for the news). */
 export interface VersionComparisonDto extends ComparedVersionDto {
-    readonly page: { readonly id: number; readonly title: string };
+    readonly page: PageTitleDto;
     /** Null for a version with nothing before it, unless another was asked for. */
     readonly base: ComparedVersionDto | null;
 }

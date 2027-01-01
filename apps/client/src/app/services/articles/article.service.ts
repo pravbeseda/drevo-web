@@ -53,6 +53,12 @@ const APPROVAL_STATUS: Readonly<Record<ModerationDto, ApprovalStatus>> = {
     rejected: ApprovalStatus.Rejected,
     cancelled: ApprovalStatus.Cancelled,
 };
+const MODERATION: Readonly<Record<ApprovalStatus, ModerationDto>> = {
+    [ApprovalStatus.Approved]: 'approved',
+    [ApprovalStatus.Pending]: 'pending',
+    [ApprovalStatus.Rejected]: 'rejected',
+    [ApprovalStatus.Cancelled]: 'cancelled',
+};
 
 /**
  * Main service for article-related operations.
@@ -242,8 +248,17 @@ export class ArticleService {
         params: ArticleHistoryParams = {},
         kind: PageKind = 'articles',
     ): Observable<ArticleHistoryResponse> {
+        const { articleId, approved, ...rest } = params;
+
         return this.articleApiService
-            .getArticlesHistory(params, kind)
+            .getArticlesHistory(
+                {
+                    ...rest,
+                    pageId: articleId,
+                    moderation: approved === undefined ? undefined : MODERATION[approved],
+                },
+                kind,
+            )
             .pipe(map(response => this.mapHistoryResponse(response)));
     }
 
@@ -260,11 +275,11 @@ export class ArticleService {
      */
     hasNewerVersion(versionId: number, articleId: number, kind: PageKind = 'articles'): Observable<boolean> {
         const context = new HttpContext().set(SKIP_ERROR_NOTIFICATION, true);
-        const newestOf = (approved: ApprovalStatus): Observable<ArticleHistoryResponseDto> =>
-            this.articleApiService.getArticlesHistory({ articleId, approved, pageSize: 1 }, kind, context);
+        const newestOf = (moderation: ModerationDto): Observable<ArticleHistoryResponseDto> =>
+            this.articleApiService.getArticlesHistory({ pageId: articleId, moderation, pageSize: 1 }, kind, context);
 
-        return forkJoin([newestOf(ApprovalStatus.Approved), newestOf(ApprovalStatus.Pending)]).pipe(
-            map(responses => responses.some(({ items }) => items.some(item => item.versionId > versionId))),
+        return forkJoin([newestOf('approved'), newestOf('pending')]).pipe(
+            map(responses => responses.some(({ items }) => items.some(item => item.version.id > versionId))),
         );
     }
 
@@ -410,19 +425,11 @@ export class ArticleService {
 
     private mapHistoryItem(item: ArticleHistoryItemDto): ArticleHistoryItem {
         return {
-            versionId: item.versionId,
-            articleId: item.articleId,
-            title: item.title,
-            author: item.author,
-            date: parseDate(item.date),
-            approved: item.approved,
-            isNew: item.new,
-            info: item.info,
-            comment: item.comment,
-            editSize:
-                item.addedChars !== undefined && item.removedChars !== undefined
-                    ? { added: item.addedChars, removed: item.removedChars }
-                    : undefined,
+            articleId: item.page.id,
+            title: item.page.title,
+            ...this.mapVersion(item.version),
+            isNew: item.isFirst,
+            editSize: item.editSize ?? undefined,
         };
     }
 }

@@ -131,22 +131,18 @@ export function createPictureContentHtml(pictureId: number): string {
     );
 }
 
+interface HistoryItemOptions extends PageVersionOptions {
+    readonly articleId?: number;
+    readonly editSize?: ArticleHistoryItemDto['editSize'];
+}
+
 /** Create a single ArticleHistoryItemDto */
-export function createArticleHistoryItemDto(
-    overrides: Partial<ArticleHistoryItemDto> = {},
-    index = 1,
-): ArticleHistoryItemDto {
+export function createArticleHistoryItemDto(options: HistoryItemOptions = {}, index = 1): ArticleHistoryItemDto {
     return {
-        versionId: index,
-        articleId: 1,
-        title: 'Статья 1',
-        author: 'testuser',
-        date: '2025-01-15T12:00:00',
-        approved: 1,
-        new: false,
-        info: '',
-        comment: '',
-        ...overrides,
+        page: { id: options.articleId ?? 1, title: options.title ?? 'Статья 1' },
+        version: createPageVersionDto(options, index),
+        isFirst: false,
+        editSize: options.editSize ?? null,
     };
 }
 

@@ -230,6 +230,7 @@ export class ArticleApiService {
             );
     }
 
+    /** Get a page of the versions of every page of the kind, or of those the request narrows them to, newest first */
     getArticlesHistory(
         request: ArticleHistoryRequestDto = {},
         kind: PageKind = 'articles',
@@ -238,42 +239,35 @@ export class ArticleApiService {
         const {
             page = 1,
             pageSize = DEFAULT_ARTICLE_SEARCH_PAGE_SIZE,
-            approved,
-            author,
-            articleId,
+            moderation,
+            authorId,
+            pageId,
             excludeCancelled,
         } = request;
 
-        let params = new HttpParams().set('page', page.toString()).set('size', pageSize.toString());
+        let params = new HttpParams().set('page', page).set('size', pageSize);
 
-        if (approved !== undefined) {
-            params = params.set('approved', approved.toString());
+        if (moderation !== undefined) {
+            params = params.set('moderation', moderation);
         }
 
-        if (author) {
-            params = params.set('author', author);
+        if (authorId !== undefined) {
+            params = params.set('authorId', authorId);
         }
 
-        if (articleId !== undefined) {
-            params = params.set('articleId', articleId.toString());
+        if (pageId !== undefined) {
+            params = params.set('pageId', pageId);
         }
 
         if (excludeCancelled) {
-            params = params.set('excludeCancelled', '1');
+            params = params.set('excludeCancelled', true);
         }
 
-        return this.http
-            .get<ApiResponse<ArticleHistoryResponseDto>>(`${this.apiUrl}/api/${kind}/history`, {
-                params,
-                withCredentials: true,
-                context,
-            })
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+        return this.http.get<ArticleHistoryResponseDto>(`${this.apiUrl}/api/v2/${VERSIONS_SEGMENT[kind]}`, {
+            params,
+            withCredentials: true,
+            context,
+        });
     }
 
     /**

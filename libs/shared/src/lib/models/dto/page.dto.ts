@@ -23,6 +23,12 @@ export interface PageVersionDto {
     readonly summary: string | null;
 }
 
+/** The page a version is of, where nothing more is said of it. */
+export interface PageTitleDto {
+    readonly id: number;
+    readonly title: string;
+}
+
 /** An article without its text. */
 export interface ArticleSummaryDto {
     readonly id: number;

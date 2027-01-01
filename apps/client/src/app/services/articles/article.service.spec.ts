@@ -6,7 +6,8 @@ import { expectObjectLike } from '@drevo-web/shared/testing';
 import {
     ApprovalStatus,
     ArticleHistoryItemDto,
-    ArticleHistoryResponseDto,
+    ArticleHistoryParams,
+    ArticleHistoryResponse,
     ArticleLinkedHereResponseDto,
     ArticleSearchResponseDto,
     ArticleVersion,
@@ -36,6 +37,12 @@ const articleVersionDto = {
     isCurrent: true,
     html: '<p>Текст</p>',
     markup: "'''Текст'''",
+};
+const historyItemDto: ArticleHistoryItemDto = {
+    page: { id: 100, title: 'Статья' },
+    version: versionDto,
+    isFirst: false,
+    editSize: null,
 };
 const newsVersionDto = {
     newsItem: { id: 7, title: 'Новость', publishedOn: '2026-11-04', section: { id: 3, name: 'Церковь' } },
@@ -598,9 +605,9 @@ describe('ArticleService', () => {
     describe('hasNewerVersion', () => {
         /** The history answers one status at a time: the newest version in it, if there is one. */
         const answerNewest = (newest: { readonly approved?: number; readonly pending?: number }): void => {
-            articleApiService.getArticlesHistory.mockImplementation(({ approved } = {}) => {
-                const versionId = approved === ApprovalStatus.Approved ? newest.approved : newest.pending;
-                const items = versionId === undefined ? [] : [{ versionId } as ArticleHistoryItemDto];
+            articleApiService.getArticlesHistory.mockImplementation(({ moderation } = {}) => {
+                const id = moderation === 'approved' ? newest.approved : newest.pending;
+                const items = id === undefined ? [] : [{ ...historyItemDto, version: { ...versionDto, id } }];
                 return of({ items, total: items.length, page: 1, pageSize: 1, totalPages: items.length });
             });
         };
@@ -627,158 +634,79 @@ describe('ArticleService', () => {
 
             const calls = articleApiService.getArticlesHistory.mock.calls;
             expect(calls.map(([request, kind]) => [request, kind])).toEqual([
-                [{ articleId: 42, approved: ApprovalStatus.Approved, pageSize: 1 }, 'news'],
-                [{ articleId: 42, approved: ApprovalStatus.Pending, pageSize: 1 }, 'news'],
+                [{ pageId: 42, moderation: 'approved', pageSize: 1 }, 'news'],
+                [{ pageId: 42, moderation: 'pending', pageSize: 1 }, 'news'],
             ]);
             expect(calls.every(([, , context]) => context?.get(SKIP_ERROR_NOTIFICATION))).toBe(true);
         });
     });
 
     describe('getArticlesHistory', () => {
-        const mockApiResponse: ArticleHistoryResponseDto = {
-            items: [
-                {
-                    versionId: 1,
-                    articleId: 100,
-                    title: 'Test Article',
-                    author: 'Author',
-                    date: '2025-01-15T14:30:00+00:00',
-                    approved: 1,
-                    new: false,
-                    info: 'some info',
-                    comment: 'some comment',
-                },
-                {
-                    versionId: 2,
-                    articleId: 200,
-                    title: 'New Article',
-                    author: 'Author 2',
-                    date: '2025-01-14T10:00:00+00:00',
-                    approved: 0,
-                    new: true,
-                    info: '',
-                    comment: '',
-                },
-            ],
-            total: 50,
-            page: 1,
-            pageSize: 25,
-            totalPages: 2,
+        const list = (
+            dto: Partial<ArticleHistoryItemDto> = {},
+            params: ArticleHistoryParams = {},
+        ): ArticleHistoryResponse | undefined => {
+            articleApiService.getArticlesHistory.mockReturnValue(
+                of({ items: [{ ...historyItemDto, ...dto }], total: 50, page: 2, pageSize: 25, totalPages: 2 }),
+            );
+            let result: ArticleHistoryResponse | undefined;
+            spectator.service.getArticlesHistory(params, 'news').subscribe(history => (result = history));
+            return result;
         };
 
-        it('should call articleApiService.getArticlesHistory with default params', () => {
-            articleApiService.getArticlesHistory.mockReturnValue(of(mockApiResponse));
-
-            spectator.service.getArticlesHistory({ page: 1 }).subscribe();
-
-            expect(articleApiService.getArticlesHistory).toHaveBeenCalledWith({ page: 1 }, 'articles');
-        });
-
-        it('should pass custom params to API service', () => {
-            articleApiService.getArticlesHistory.mockReturnValue(of(mockApiResponse));
-
-            const params = {
+        it('should map a page of versions', () => {
+            expect(list()).toEqual({
+                items: [
+                    {
+                        versionId: 789,
+                        articleId: 100,
+                        title: 'Статья',
+                        author: 'Автор версии',
+                        date: new Date('2024-02-20T15:30:00Z'),
+                        approved: ApprovalStatus.Approved,
+                        isNew: false,
+                        info: 'Описание правки',
+                        comment: 'Замечание модератора',
+                        editSize: undefined,
+                    },
+                ],
+                total: 50,
                 page: 2,
-                pageSize: 50,
-                approved: 0 as const,
-                author: 'testuser',
-            };
-            spectator.service.getArticlesHistory(params).subscribe();
-
-            expect(articleApiService.getArticlesHistory).toHaveBeenCalledWith(params, 'articles');
-        });
-
-        it('should map API response to frontend model', done => {
-            articleApiService.getArticlesHistory.mockReturnValue(of(mockApiResponse));
-
-            spectator.service.getArticlesHistory({ page: 1 }).subscribe(result => {
-                expect(result.total).toBe(50);
-                expect(result.page).toBe(1);
-                expect(result.pageSize).toBe(25);
-                expect(result.totalPages).toBe(2);
-                expect(result.items).toHaveLength(2);
-                done();
+                pageSize: 25,
+                totalPages: 2,
             });
         });
 
-        it('should convert date strings to Date objects', done => {
-            articleApiService.getArticlesHistory.mockReturnValue(of(mockApiResponse));
-
-            spectator.service.getArticlesHistory({ page: 1 }).subscribe(result => {
-                expect(result.items[0].date).toBeInstanceOf(Date);
-                expect(result.items[0].date.toISOString()).toBe('2025-01-15T14:30:00.000Z');
-                done();
-            });
+        it('should mark the version a page began with', () => {
+            expect(list({ isFirst: true })?.items[0].isNew).toBe(true);
         });
 
-        it('should map "new" field to "isNew"', done => {
-            articleApiService.getArticlesHistory.mockReturnValue(of(mockApiResponse));
-
-            spectator.service.getArticlesHistory({ page: 1 }).subscribe(result => {
-                expect(result.items[0].isNew).toBe(false);
-                expect(result.items[1].isNew).toBe(true);
-                done();
-            });
+        it('should keep the size of an edit, zeros included', () => {
+            expect(list({ editSize: { added: 0, removed: 0 } })?.items[0].editSize).toEqual({ added: 0, removed: 0 });
         });
 
-        it('should preserve approval status values', done => {
-            articleApiService.getArticlesHistory.mockReturnValue(of(mockApiResponse));
+        it.each([
+            [ApprovalStatus.Approved, 'approved'],
+            [ApprovalStatus.Pending, 'pending'],
+            [ApprovalStatus.Rejected, 'rejected'],
+            [ApprovalStatus.Cancelled, 'cancelled'],
+        ] as const)('should ask for the status %s by its name', (approved, moderation) => {
+            list({}, { page: 2, articleId: 7, authorId: 5, excludeCancelled: true, approved });
 
-            spectator.service.getArticlesHistory({ page: 1 }).subscribe(result => {
-                expect(result.items[0].approved).toBe(1);
-                expect(result.items[1].approved).toBe(0);
-                done();
-            });
+            expect(articleApiService.getArticlesHistory).toHaveBeenCalledWith(
+                { page: 2, pageId: 7, authorId: 5, excludeCancelled: true, moderation },
+                'news',
+            );
         });
 
-        describe('edit size', () => {
-            const responseWith = (sizes: Partial<ArticleHistoryItemDto>): ArticleHistoryResponseDto => ({
-                ...mockApiResponse,
-                items: [{ ...mockApiResponse.items[1], ...sizes }],
-            });
+        it('should ask for every status when none is named', () => {
+            list({}, { page: 1 });
 
-            it('maps the characters added and removed into the edit size', done => {
-                articleApiService.getArticlesHistory.mockReturnValue(
-                    of(responseWith({ addedChars: 1840, removedChars: 112 })),
-                );
-
-                spectator.service.getArticlesHistory({ page: 1 }).subscribe(result => {
-                    expect(result.items[0].editSize).toEqual({ added: 1840, removed: 112 });
-                    done();
-                });
-            });
-
-            it('keeps an edit that changed nothing as zeros', done => {
-                articleApiService.getArticlesHistory.mockReturnValue(
-                    of(responseWith({ addedChars: 0, removedChars: 0 })),
-                );
-
-                spectator.service.getArticlesHistory({ page: 1 }).subscribe(result => {
-                    expect(result.items[0].editSize).toEqual({ added: 0, removed: 0 });
-                    done();
-                });
-            });
-
-            it('leaves the edit size out when the API sends neither number', done => {
-                articleApiService.getArticlesHistory.mockReturnValue(of(mockApiResponse));
-
-                spectator.service.getArticlesHistory({ page: 1 }).subscribe(result => {
-                    expect(result.items[0].editSize).toBeUndefined();
-                    expect(result.items[1].editSize).toBeUndefined();
-                    done();
-                });
-            });
-
-            it('leaves the edit size out when the API sends only one number', done => {
-                articleApiService.getArticlesHistory.mockReturnValue(of(responseWith({ addedChars: 5 })));
-
-                spectator.service.getArticlesHistory({ page: 1 }).subscribe(result => {
-                    expect(result.items[0].editSize).toBeUndefined();
-                    done();
-                });
-            });
+            const [request] = articleApiService.getArticlesHistory.mock.calls[0];
+            expect(request?.moderation).toBeUndefined();
         });
     });
+
     describe('findArticleByTitle', () => {
         it('should map a found response', done => {
             articleApiService.findArticleByTitle.mockReturnValue(of({ found: true, articleId: 42 }));
@@ -894,16 +822,6 @@ describe('ArticleService', () => {
     });
 
     describe('news pages', () => {
-        it('reads the news history through the news endpoints', () => {
-            articleApiService.getArticlesHistory.mockReturnValue(
-                of({ items: [], total: 0, page: 1, pageSize: 25, totalPages: 0 }),
-            );
-
-            spectator.service.getArticlesHistory({ articleId: 7 }, 'news').subscribe();
-
-            expect(articleApiService.getArticlesHistory).toHaveBeenCalledWith({ articleId: 7 }, 'news');
-        });
-
         it('saves a news version through the news endpoints', () => {
             articleApiService.saveArticleVersion.mockReturnValue(
                 of({

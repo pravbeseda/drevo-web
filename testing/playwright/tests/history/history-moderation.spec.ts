@@ -13,6 +13,7 @@ import { createArticleHistoryItemDto, createArticleHistoryResponse, mockUsers } 
 import { createModerationResponseDto, createVersionComparisonDto } from '../../mocks/articles';
 import { HistoryPage } from '../../pages/history.page';
 import { ModerationSheetPage } from '../../pages/moderation-sheet.page';
+import { ModerationDto } from '@drevo-web/shared';
 
 const VERSION = 420;
 const EARLIER_VERSION = 419;
@@ -21,9 +22,14 @@ const CANCELLED_TITLE = 'Отменённая статья';
 const PAGE_SIZE = 25;
 
 const historyItems = [
-    createArticleHistoryItemDto({ versionId: 421, articleId: 43, title: CANCELLED_TITLE, approved: -2 }),
-    createArticleHistoryItemDto({ versionId: VERSION, articleId: 42, title: PENDING_TITLE, approved: 0 }),
-    createArticleHistoryItemDto({ versionId: EARLIER_VERSION, articleId: 42, title: PENDING_TITLE, approved: 0 }),
+    createArticleHistoryItemDto({ versionId: 421, articleId: 43, title: CANCELLED_TITLE, moderation: 'cancelled' }),
+    createArticleHistoryItemDto({ versionId: VERSION, articleId: 42, title: PENDING_TITLE, moderation: 'pending' }),
+    createArticleHistoryItemDto({
+        versionId: EARLIER_VERSION,
+        articleId: 42,
+        title: PENDING_TITLE,
+        moderation: 'pending',
+    }),
 ];
 
 test.describe('History moderation', () => {
@@ -65,12 +71,17 @@ test.describe('History moderation', () => {
             page,
             42,
             createArticleHistoryResponse([
-                createArticleHistoryItemDto({ versionId: VERSION, articleId: 42, title: PENDING_TITLE, approved: 1 }),
+                createArticleHistoryItemDto({
+                    versionId: VERSION,
+                    articleId: 42,
+                    title: PENDING_TITLE,
+                    moderation: 'approved',
+                }),
                 createArticleHistoryItemDto({
                     versionId: EARLIER_VERSION,
                     articleId: 42,
                     title: PENDING_TITLE,
-                    approved: 1,
+                    moderation: 'approved',
                 }),
             ]),
         );
@@ -97,16 +108,16 @@ test.describe('History moderation', () => {
         const pendingIds = Array.from({ length: 2 * PAGE_SIZE + 2 }, (_, index) => 2 * PAGE_SIZE + 2 - index);
         const approvedId = pendingIds[0];
         const title = (id: number): string => `Статья ${id}.`;
-        const item = (id: number, approved: 0 | 1) =>
-            createArticleHistoryItemDto({ versionId: id, articleId: id, title: title(id), approved });
+        const item = (id: number, moderation: ModerationDto) =>
+            createArticleHistoryItemDto({ versionId: id, articleId: id, title: title(id), moderation });
         await mockAuthApi(page, mockUsers.moderator);
         await mockGlobalHistoryPaged(page, requested =>
             createArticleHistoryResponse(
-                pendingIds.slice((requested - 1) * PAGE_SIZE, requested * PAGE_SIZE).map(id => item(id, 0)),
+                pendingIds.slice((requested - 1) * PAGE_SIZE, requested * PAGE_SIZE).map(id => item(id, 'pending')),
                 { total: pendingIds.length, page: requested },
             ),
         );
-        await mockArticleHistory(page, approvedId, createArticleHistoryResponse([item(approvedId, 1)]));
+        await mockArticleHistory(page, approvedId, createArticleHistoryResponse([item(approvedId, 'approved')]));
         await mockVersionPairs(
             page,
             approvedId,

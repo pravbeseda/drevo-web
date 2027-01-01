@@ -45,7 +45,8 @@ export interface ArticleHistoryParams {
     readonly page?: number;
     readonly pageSize?: number;
     readonly approved?: ApprovalStatus;
-    readonly author?: string;
+    /** The id of the account whose versions to list. */
+    readonly authorId?: number;
     readonly articleId?: number;
     readonly excludeCancelled?: boolean;
 }

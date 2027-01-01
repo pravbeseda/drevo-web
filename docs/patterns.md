@@ -27,16 +27,8 @@ export class ArticleApiService {
     private readonly apiUrl = environment.apiUrl;
     private readonly http = inject(HttpClient);
 
-    getArticle(id: number): Observable<ArticleVersionDto> {
-        return this.http
-            .get<ApiResponse<ArticleVersionDto>>(
-                `${this.apiUrl}/api/articles/show/${id}`,
-                { withCredentials: true }
-            )
-            .pipe(map(response => {
-                assertIsDefined(response.data, 'Response data is undefined');
-                return response.data;
-            }));
+    getArticle(id: number): Observable<OpenedPageDto> {
+        return this.http.get<OpenedPageDto>(`${this.apiUrl}/api/v2/articles/${id}`, { withCredentials: true });
     }
 }
 
@@ -47,13 +39,15 @@ export class ArticleService {
 
     getArticle(id: number): Observable<ArticleVersion> {
         return this.articleApiService.getArticle(id).pipe(
-            map(dto => this.mapArticleVersion(dto))
+            map(page => this.mapPageVersion(page, page.html))
         );
     }
 }
 ```
 
-A `/api/v2/` endpoint is Symfony's and follows `legacy-drevo-yii/symfony/openapi.json`: the body of a 2xx is the DTO itself, so the API service returns `http.get<Dto>(…)` with no `ApiResponse` and no unwrapping `map`, as `ForumApiService.getUnreadCount()` does. A failure is an RFC 9457 `application/problem+json`, told apart by its `type` URI. A 503 with `Retry-After` means Symfony could not ask Yii who the reader is — the reader is still signed in; only a 401 means a guest. That 503, of `type` `LOGIN_UNAVAILABLE_PROBLEM`, comes from the firewall before anything of the request ran, so `LoginUnavailableRetryInterceptor` (`@drevo-web/core`) repeats any v2 request once after `Retry-After`, at most 5 s, before the caller or the error toast sees it; an API service adds nothing for it. A write takes no CSRF token: Symfony checks its `Origin` and wants an `X-Requested-With` header, which `AuthInterceptor` adds; without either the answer is a 403 of type `about:blank`. A write its rules refuse (a 422, or a 403 the reader can do something about) is an outcome for the form, not a failure: the service reads it with `readApiRefusal()` (`@drevo-web/core`), as `ForumService` and `PictureService` do, and the request keeps those statuses away from the error toast.
+A `/api/v2/` endpoint is Symfony's and follows `legacy-drevo-yii/symfony/openapi.json`: the body of a 2xx is the DTO itself, so the API service returns `http.get<Dto>(…)` with no `ApiResponse` and no unwrapping `map`. A failure is an RFC 9457 `application/problem+json`, told apart by its `type` URI. A 503 with `Retry-After` means Symfony could not ask Yii who the reader is — the reader is still signed in; only a 401 means a guest. That 503, of `type` `LOGIN_UNAVAILABLE_PROBLEM`, comes from the firewall before anything of the request ran, so `LoginUnavailableRetryInterceptor` (`@drevo-web/core`) repeats any v2 request once after `Retry-After`, at most 5 s, before the caller or the error toast sees it; an API service adds nothing for it. A write takes no CSRF token: Symfony checks its `Origin` and wants an `X-Requested-With` header, which `AuthInterceptor` adds; without either the answer is a 403 of type `about:blank`. A write its rules refuse (a 422, or a 403 the reader can do something about) is an outcome for the form, not a failure: the service reads it with `readApiRefusal()` (`@drevo-web/core`), as `ForumService` and `PictureService` do, and the request keeps those statuses away from the error toast.
+
+Any other `/api/` endpoint is v1's and answers in an envelope: type the request `ApiResponse<Dto>` and unwrap `data`, as `ArticleApiService.saveArticleVersion()` does. Articles and news are read from v2 and written through v1, so the app's models keep the values v1 takes — `ApprovalStatus` is a number, v2's `moderation` a name — and the domain service translates.
 
 ## Authentication & HTTP
 

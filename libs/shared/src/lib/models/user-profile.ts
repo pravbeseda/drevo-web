@@ -34,6 +34,7 @@ export interface UserMonthActivity {
 }
 
 export interface UserProfile {
+    readonly id: number;
     readonly login: string;
     readonly name: string;
     readonly rank?: UserRank;

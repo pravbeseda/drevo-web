@@ -54,8 +54,7 @@ export class UserRecentEditsComponent {
     private readonly articleService = inject(ArticleService);
     private readonly logger = inject(LoggerService).withContext('UserRecentEditsComponent');
 
-    /** The history API filters by login, not by display name. */
-    readonly login = input.required<string>();
+    readonly userId = input.required<number>();
 
     private readonly _edits = signal<readonly RecentEdit[]>([]);
     private readonly _state = signal<EditsState>('loading');
@@ -67,18 +66,18 @@ export class UserRecentEditsComponent {
     protected readonly spinnerDiameter = SPINNER_DIAMETER;
 
     constructor() {
-        toObservable(this.login)
+        toObservable(this.userId)
             .pipe(
                 tap(() => this._state.set('loading')),
-                switchMap(login =>
-                    forkJoin([this.latest('articles', login), this.latest('news', login)]).pipe(
+                switchMap(userId =>
+                    forkJoin([this.latest('articles', userId), this.latest('news', userId)]).pipe(
                         map(([articles, news]) =>
                             [...articles, ...news]
                                 .sort((a, b) => b.date.getTime() - a.date.getTime())
                                 .slice(0, RECENT_EDITS_COUNT),
                         ),
                         catchError((error: unknown) => {
-                            this.logger.error('Failed to load the recent edits', { login, error });
+                            this.logger.error('Failed to load the recent edits', { userId, error });
                             this._state.set('error');
                             return EMPTY;
                         }),
@@ -92,9 +91,9 @@ export class UserRecentEditsComponent {
             });
     }
 
-    private latest(kind: PageKind, login: string): Observable<readonly RecentEdit[]> {
+    private latest(kind: PageKind, userId: number): Observable<readonly RecentEdit[]> {
         return this.articleService
-            .getArticlesHistory({ author: login, pageSize: RECENT_EDITS_COUNT }, kind)
+            .getArticlesHistory({ authorId: userId, pageSize: RECENT_EDITS_COUNT }, kind)
             .pipe(map(response => response.items.map(item => recentEdit(kind, item))));
     }
 }

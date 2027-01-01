@@ -9,6 +9,7 @@ import { createComponentFactory, mockProvider, Spectator } from '@ngneat/spectat
 import { EMPTY, of } from 'rxjs';
 
 const profile: UserProfile = {
+    id: 501,
     login: 'nikolaya',
     name: 'Николай А.',
     totals: { articleEdits: 0, articleEditsPending: 0, newsEdits: 0, newsEditsPending: 0, forumMessages: 0 },

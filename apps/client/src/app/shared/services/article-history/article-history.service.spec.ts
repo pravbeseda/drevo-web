@@ -4,7 +4,8 @@ import { AuthService } from '../../../services/auth/auth.service';
 import { InworkService } from '../../../services/inwork/inwork.service';
 import { ReviewService, ReviewsChange } from '../../../services/reviews/review.service';
 import { mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
-import { LoggerService, NotificationService, StorageService } from '@drevo-web/core';
+import { UserProfileService } from '../../../services/users/user-profile.service';
+import { LoggerService, NotificationService, SKIP_ERROR_FOR_STATUSES, StorageService } from '@drevo-web/core';
 import {
     ApprovalStatus,
     ArticleHistoryItem,
@@ -15,9 +16,11 @@ import {
     ReviewStatus,
     ReviewSummary,
     User,
+    UserProfile,
 } from '@drevo-web/shared';
 import { createMockUser, expectObjectLike } from '@drevo-web/shared/testing';
 import { createServiceFactory, mockProvider, SpectatorService } from '@ngneat/spectator/jest';
+import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { BehaviorSubject, NEVER, Observable, of, Subject, throwError } from 'rxjs';
 
@@ -125,12 +128,13 @@ describe('ArticleHistoryService', () => {
     let inworkService: jest.Mocked<InworkService>;
     let storageService: jest.Mocked<StorageService>;
     let reviewService: jest.Mocked<ReviewService>;
+    let userProfileService: jest.Mocked<UserProfileService>;
     let userSubject: BehaviorSubject<User | undefined>;
     const reviewsChangedSubject = new Subject<ReviewsChange>();
 
     const createService = createServiceFactory({
         service: ArticleHistoryService,
-        mocks: [ArticleService, InworkService, NotificationService, StorageService],
+        mocks: [ArticleService, InworkService, NotificationService, StorageService, UserProfileService],
         providers: [
             mockLoggerProvider(),
             mockProvider(ReviewService, { reviewsChanged$: reviewsChangedSubject }),
@@ -157,6 +161,7 @@ describe('ArticleHistoryService', () => {
         inworkService = spectator.inject(InworkService);
         storageService = spectator.inject(StorageService);
         reviewService = spectator.inject(ReviewService);
+        userProfileService = spectator.inject(UserProfileService);
         inworkService.getInworkList.mockReturnValue(of([]));
         inworkService.clearEditing.mockReturnValue(of(undefined));
         reviewService.getSummary.mockReturnValue(of([]));
@@ -434,7 +439,7 @@ describe('ArticleHistoryService', () => {
             );
         });
 
-        it('should reload with author when "my" filter selected', () => {
+        it('should reload with the id of the reader when "my" filter selected', () => {
             articleService.getArticlesHistory.mockClear();
             articleService.getArticlesHistory.mockReturnValue(of(createMockResponse()));
 
@@ -443,7 +448,7 @@ describe('ArticleHistoryService', () => {
             expect(articleService.getArticlesHistory).toHaveBeenCalledWith(
                 {
                     page: 1,
-                    author: 'testuser',
+                    authorId: 1,
                 },
                 'articles',
             );
@@ -571,27 +576,76 @@ describe('ArticleHistoryService', () => {
     });
 
     describe('one author', () => {
+        const author: UserProfile = {
+            id: 501,
+            login: 'nikolaya',
+            name: 'Николай А.',
+            totals: { articleEdits: 0, articleEditsPending: 0, newsEdits: 0, newsEditsPending: 0, forumMessages: 0 },
+            activity: [],
+        };
+
         beforeEach(() => {
-            articleService.getArticlesHistory.mockReturnValue(of(createMockResponse()));
+            articleService.getArticlesHistory.mockReturnValue(of(createMockResponse([createMockHistoryItem()], 1)));
+            userProfileService.getByLogin.mockReturnValue(of(author));
         });
 
-        it('should list the versions of the author it starts with', () => {
+        it('should list the versions of the author it starts with, by the id of their profile', () => {
             spectator.service.init({ author: 'nikolaya' });
 
             expect(spectator.service.author()).toBe('nikolaya');
-            expect(articleService.getArticlesHistory).toHaveBeenCalledWith({ page: 1, author: 'nikolaya' }, 'articles');
+            expect(userProfileService.getByLogin).toHaveBeenCalledWith('nikolaya', expect.anything());
+            expect(articleService.getArticlesHistory).toHaveBeenCalledWith({ page: 1, authorId: 501 }, 'articles');
         });
 
-        it('should keep to the author under the unchecked filter', () => {
+        it('should name the login until the name arrives', () => {
+            const profile = new Subject<UserProfile>();
+            userProfileService.getByLogin.mockReturnValue(profile);
+
+            spectator.service.init({ author: 'nikolaya' });
+            expect(spectator.service.authorName()).toBe('nikolaya');
+            expect(spectator.service.isLoading()).toBe(true);
+
+            profile.next(author);
+            expect(spectator.service.authorName()).toBe('Николай А.');
+            expect(spectator.service.isLoading()).toBe(false);
+        });
+
+        it('should keep to the author under the unchecked filter, without asking who they are again', () => {
             spectator.service.init({ author: 'nikolaya' });
             articleService.getArticlesHistory.mockClear();
 
             spectator.service.onFilterChange('unchecked');
 
             expect(articleService.getArticlesHistory).toHaveBeenCalledWith(
-                { page: 1, author: 'nikolaya', approved: 0 },
+                { page: 1, authorId: 501, approved: 0 },
                 'articles',
             );
+            expect(userProfileService.getByLogin).toHaveBeenCalledTimes(1);
+        });
+
+        it('should show an empty list for a login nobody has, and no error toast', () => {
+            userProfileService.getByLogin.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+
+            spectator.service.init({ author: 'nobody' });
+
+            expect(articleService.getArticlesHistory).not.toHaveBeenCalled();
+            expect(spectator.service.hasItems()).toBe(false);
+            expect(spectator.service.hasError()).toBe(false);
+            expect(spectator.service.isLoading()).toBe(false);
+            expect(spectator.service.authorName()).toBe('nobody');
+            const context = userProfileService.getByLogin.mock.calls[0][1];
+            expect(context?.get(SKIP_ERROR_FOR_STATUSES)).toEqual([404]);
+        });
+
+        it('should fail the list when the author cannot be looked up', () => {
+            userProfileService.getByLogin.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+
+            spectator.service.init({ author: 'nikolaya' });
+
+            expect(articleService.getArticlesHistory).not.toHaveBeenCalled();
+            expect(spectator.service.hasError()).toBe(true);
+            expect(spectator.service.isLoading()).toBe(false);
+            expect(spectator.service.authorName()).toBe('nikolaya');
         });
 
         it('should not list the articles in work, which are not the author’s', () => {
@@ -607,8 +661,20 @@ describe('ArticleHistoryService', () => {
             spectator.service.onAuthorChange(undefined);
 
             expect(spectator.service.author()).toBeUndefined();
+            expect(spectator.service.authorName()).toBeUndefined();
             expect(articleService.getArticlesHistory).toHaveBeenCalledWith({ page: 1 }, 'articles');
             expect(inworkService.getInworkList).toHaveBeenCalled();
+        });
+
+        it('should look up another author rather than list the previous one', () => {
+            spectator.service.init({ author: 'nikolaya' });
+            articleService.getArticlesHistory.mockClear();
+            userProfileService.getByLogin.mockReturnValue(of({ ...author, id: 502, login: 'ivan', name: 'Иван' }));
+
+            spectator.service.onAuthorChange('ivan');
+
+            expect(spectator.service.authorName()).toBe('Иван');
+            expect(articleService.getArticlesHistory).toHaveBeenCalledWith({ page: 1, authorId: 502 }, 'articles');
         });
 
         it('should not reload for the author it already lists', () => {
@@ -628,7 +694,7 @@ describe('ArticleHistoryService', () => {
             spectator.service.onAuthorChange('nikolaya');
 
             expect(spectator.service.activeFilter()).toBe('all');
-            expect(articleService.getArticlesHistory).toHaveBeenCalledWith({ page: 1, author: 'nikolaya' }, 'articles');
+            expect(articleService.getArticlesHistory).toHaveBeenCalledWith({ page: 1, authorId: 501 }, 'articles');
         });
     });
 

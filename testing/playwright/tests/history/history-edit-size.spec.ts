@@ -8,10 +8,10 @@ async function openHistory(page: Page): Promise<HistoryPage> {
         page,
         createArticleHistoryResponse([
             createArticleHistoryItemDto(
-                { title: 'Правка на модерации', approved: 0, addedChars: 1840, removedChars: 112 },
+                { title: 'Правка на модерации', moderation: 'pending', editSize: { added: 1840, removed: 112 } },
                 1,
             ),
-            createArticleHistoryItemDto({ title: 'Подтверждённая правка', approved: 1 }, 2),
+            createArticleHistoryItemDto({ title: 'Подтверждённая правка', moderation: 'approved' }, 2),
         ]),
     );
     await page.goto('/history/articles');

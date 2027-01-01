@@ -42,6 +42,7 @@ function monthActivity(dto: UserMonthActivityDto): UserMonthActivity | undefined
 function mapProfile(dto: UserProfileDto): UserProfile {
     const { reviews, ...totals } = dto.totals;
     return {
+        id: dto.id,
         login: dto.login,
         name: text(dto.name) ?? dto.login,
         rank: isUserRank(dto.role) ? dto.role : undefined,

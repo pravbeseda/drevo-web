@@ -104,8 +104,12 @@ export async function mockEditCheck(page: Page, verdict: EditCheckResponseDto = 
     await page.route('**/api/*/edit-check**', route => route.fulfill({ json: apiSuccess(verdict) }));
 }
 
+/** Matches GET /api/v2/article-versions (with or without query params), but NOT /api/v2/article-versions/:id */
+const ARTICLE_VERSIONS_LIST_RE = /\/api\/v2\/article-versions(\?.*)?$/;
+const NEWS_VERSIONS_LIST_RE = /\/api\/v2\/news-versions(\?.*)?$/;
+
 /**
- * Mock GET /api/{kind}/history for the newest version of a page in one status — how the
+ * Mock GET /api/v2/{article,news}-versions for the newest version of a page in one status — how the
  * editor learns that the version it edits is outdated. A later call overrides the default
  * a signed-in page starts with: no version newer than the edited one.
  */
@@ -113,14 +117,14 @@ export async function mockNewestVersions(
     page: Page,
     newest: { readonly approved?: number; readonly pending?: number } = {},
 ): Promise<void> {
-    await page.route('**/api/*/history?**', route => {
+    await page.route(/\/api\/v2\/(article|news)-versions\?/, route => {
         const params = new URL(route.request().url()).searchParams;
-        if (params.get('size') !== '1' || !params.has('articleId')) {
+        if (params.get('size') !== '1' || !params.has('pageId')) {
             return route.fallback();
         }
-        const versionId = params.get('approved') === '1' ? newest.approved : newest.pending;
+        const versionId = params.get('moderation') === 'approved' ? newest.approved : newest.pending;
         const items = versionId === undefined ? [] : [createArticleHistoryItemDto({ versionId })];
-        return route.fulfill({ json: apiSuccess(createArticleHistoryResponse(items)) });
+        return route.fulfill({ json: createArticleHistoryResponse(items) });
     });
 }
 
@@ -474,27 +478,27 @@ export async function mockArticleShowError(page: Page, id: number, status = 500)
     await page.route(`**/api/v2/articles/${id}`, route => fulfillProblem(route, status, 'Internal Server Error'));
 }
 
-/** Mock GET /api/articles/history for a specific article */
+/** Mock GET /api/v2/article-versions for a specific article */
 export async function mockArticleHistory(
     page: Page,
     articleId: number,
     response: ArticleHistoryResponseDto = createArticleHistoryResponse(mockArticleViewData.historyItems),
 ): Promise<void> {
-    await page.route('**/api/articles/history**', route => {
+    await page.route(ARTICLE_VERSIONS_LIST_RE, route => {
         const url = new URL(route.request().url());
-        if (url.searchParams.get('articleId') === String(articleId)) {
-            return route.fulfill({ json: apiSuccess(response) });
+        if (url.searchParams.get('pageId') === String(articleId)) {
+            return route.fulfill({ json: response });
         }
         return route.fallback();
     });
 }
 
-/** Mock GET /api/articles/history for a specific article — server error */
+/** Mock GET /api/v2/article-versions for a specific article — server error */
 export async function mockArticleHistoryError(page: Page, articleId: number, status = 500): Promise<void> {
-    await page.route('**/api/articles/history**', route => {
+    await page.route(ARTICLE_VERSIONS_LIST_RE, route => {
         const url = new URL(route.request().url());
-        if (url.searchParams.get('articleId') === String(articleId)) {
-            return route.fulfill({ status, json: apiError('Internal server error') });
+        if (url.searchParams.get('pageId') === String(articleId)) {
+            return fulfillProblem(route, status, 'Internal Server Error');
         }
         return route.fallback();
     });
@@ -934,33 +938,31 @@ export async function mockInworkList(
 // History (global)
 // ---------------------------------------------------------------------------
 
-/** Mock GET /api/articles/history — returns all items (no articleId filter) */
+/** Mock GET /api/v2/article-versions — returns all items (no pageId filter) */
 export async function mockGlobalHistory(
     page: Page,
     response: ArticleHistoryResponseDto = createArticleHistoryResponse([...mockArticleViewData.historyItems]),
 ): Promise<void> {
     await mockInworkList(page, []);
-    await page.route('**/api/articles/history**', route => route.fulfill({ json: apiSuccess(response) }));
+    await page.route(ARTICLE_VERSIONS_LIST_RE, route => route.fulfill({ json: response }));
 }
 
-/** Mock GET /api/articles/history — answers each request with the page it asks for */
+/** Mock GET /api/v2/article-versions — answers each request with the page it asks for */
 export async function mockGlobalHistoryPaged(
     page: Page,
     respond: (requestedPage: number) => ArticleHistoryResponseDto,
 ): Promise<void> {
     await mockInworkList(page, []);
-    await page.route('**/api/articles/history**', route => {
+    await page.route(ARTICLE_VERSIONS_LIST_RE, route => {
         const requestedPage = Number(new URL(route.request().url()).searchParams.get('page') ?? 1);
-        return route.fulfill({ json: apiSuccess(respond(requestedPage)) });
+        return route.fulfill({ json: respond(requestedPage) });
     });
 }
 
-/** Mock GET /api/articles/history — server error */
+/** Mock GET /api/v2/article-versions — server error */
 export async function mockGlobalHistoryError(page: Page, status = 500): Promise<void> {
     await mockInworkList(page, []);
-    await page.route('**/api/articles/history**', route =>
-        route.fulfill({ status, json: apiError('Internal server error') }),
-    );
+    await page.route(ARTICLE_VERSIONS_LIST_RE, route => fulfillProblem(route, status, 'Internal Server Error'));
 }
 
 // ---------------------------------------------------------------------------
@@ -1099,16 +1101,16 @@ export async function mockNewsShow(page: Page, id: number, data: OpenedPageDto):
     await page.route(`**/api/v2/news/${id}`, route => route.fulfill({ json: data }));
 }
 
-/** Mock GET /api/news/history — the versions of one news item, or of every one when no id is given */
+/** Mock GET /api/v2/news-versions — the versions of one news item, or of every one when no id is given */
 export async function mockNewsHistory(
     page: Page,
     response: ArticleHistoryResponseDto,
     articleId?: number,
 ): Promise<void> {
-    await page.route('**/api/news/history**', route => {
+    await page.route(NEWS_VERSIONS_LIST_RE, route => {
         const url = new URL(route.request().url());
-        if (articleId === undefined || url.searchParams.get('articleId') === String(articleId)) {
-            return route.fulfill({ json: apiSuccess(response) });
+        if (articleId === undefined || url.searchParams.get('pageId') === String(articleId)) {
+            return route.fulfill({ json: response });
         }
         return route.fallback();
     });
