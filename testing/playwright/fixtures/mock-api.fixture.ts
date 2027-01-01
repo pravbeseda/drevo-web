@@ -390,11 +390,18 @@ export async function mockPictureImages(page: Page): Promise<void> {
     await page.route(/\/images\/.+\.jpg(\?.*)?$/, route => route.fulfill({ body: pixel, contentType: 'image/png' }));
 }
 
+interface HeldRequests {
+    readonly heldCount: () => number;
+    readonly release: () => Promise<void>;
+}
+
 /** Hold back the images matching the pattern until `release`; needs `mockPictureImages` to answer them then */
-export async function holdPictureImages(
-    page: Page,
-    url: RegExp,
-): Promise<{ readonly heldCount: () => number; readonly release: () => Promise<void> }> {
+export function holdPictureImages(page: Page, url: RegExp): Promise<HeldRequests> {
+    return holdRequests(page, url);
+}
+
+/** Hold back the requests matching the pattern until `release`, then leave them to the mocks registered before */
+async function holdRequests(page: Page, url: RegExp): Promise<HeldRequests> {
     const held = new Set<Route>();
     let released = false;
     await page.route(url, route => {
@@ -1057,6 +1064,11 @@ export async function mockVersionPairs(
 /** Mock GET /api/v2/article-versions/:id/comparison — a version with nothing before it */
 export async function mockVersionPairsNoHistory(page: Page, versionId: number): Promise<void> {
     await mockVersionPairs(page, versionId, { ...mockDiffData.default, base: null });
+}
+
+/** Hold back the comparison of a version until `release`; register after the mock that answers it then */
+export function holdVersionPairs(page: Page, versionId: number): Promise<HeldRequests> {
+    return holdRequests(page, comparisonRe(versionId));
 }
 
 /** Mock GET /api/v2/article-versions/:id/comparison — generic server error */
