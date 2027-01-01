@@ -1,6 +1,6 @@
 import {
     PictureDto,
-    PictureMemberDto,
+    MemberDto,
     PictureRequestDto,
     PictureShowingPageDto,
     PicturesListResponseDto,
@@ -8,7 +8,7 @@ import {
 } from '@drevo-web/shared';
 
 /** Nobody of `mockUsers`, so a picture or a request is the reader's own only where a test says so. */
-const mockPictureMember: PictureMemberDto = { id: 501, name: 'Пётр Петров' };
+const mockPictureMember: MemberDto = { id: 501, name: 'Пётр Петров' };
 
 /** Create a single PictureDto with overrides */
 export function createPictureDto(overrides: Partial<PictureDto> = {}, index = 1): PictureDto {

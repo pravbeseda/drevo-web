@@ -43,7 +43,7 @@ describe('UserRecentEditsComponent', () => {
 
     function render(): void {
         spectator = createComponent();
-        spectator.setInput('login', 'nikolaya');
+        spectator.setInput('userId', 501);
         spectator.detectChanges();
     }
 
@@ -54,12 +54,12 @@ describe('UserRecentEditsComponent', () => {
         history = { articles: of(page([])), news: of(page([])) };
     });
 
-    it('should ask for the latest edits of both kinds by the login', () => {
+    it('should ask for the latest edits of both kinds by the id of the account', () => {
         render();
 
         const articleService = spectator.inject(ArticleService);
-        expect(articleService.getArticlesHistory).toHaveBeenCalledWith({ author: 'nikolaya', pageSize: 5 }, 'articles');
-        expect(articleService.getArticlesHistory).toHaveBeenCalledWith({ author: 'nikolaya', pageSize: 5 }, 'news');
+        expect(articleService.getArticlesHistory).toHaveBeenCalledWith({ authorId: 501, pageSize: 5 }, 'articles');
+        expect(articleService.getArticlesHistory).toHaveBeenCalledWith({ authorId: 501, pageSize: 5 }, 'news');
     });
 
     it('should list the five newest edits of both kinds, newest first', () => {

@@ -35,7 +35,7 @@ async function contrastBetween(first: Locator, second: Locator): Promise<number>
 test.describe('Sidebar badges', () => {
     test('moderator sees the pending total and the unread messages', async ({ page, isMobile }) => {
         await mockAuthApi(page, mockUsers.moderator);
-        await mockHistoryCounts(page, { pendingArticles: 5, pendingNews: 2, pendingPictures: 3 });
+        await mockHistoryCounts(page, { articles: 5, news: 2, pictures: 3 });
         await mockForumUnreadCount(page, 7);
 
         await page.goto('/');
@@ -52,7 +52,7 @@ test.describe('Sidebar badges', () => {
         authenticatedPage: page,
         isMobile,
     }) => {
-        await mockHistoryCounts(page, { pendingArticles: 5, pendingNews: 2, pendingPictures: 3 });
+        await mockHistoryCounts(page, { articles: 5, news: 2, pictures: 3 });
         await mockForumUnreadCount(page, 7);
 
         await page.goto('/');
@@ -96,7 +96,7 @@ test.describe('Sidebar badges', () => {
     test('the badge stands out from the active item', async ({ page, isMobile }) => {
         await mockAuthApi(page, mockUsers.moderator);
         await mockGlobalHistory(page);
-        await mockHistoryCounts(page, { pendingArticles: 34, pendingNews: 0, pendingPictures: 0 });
+        await mockHistoryCounts(page, { articles: 34, news: 0, pictures: 0 });
 
         await page.goto('/history/articles');
         const layout = new LayoutPage(page);
@@ -126,7 +126,7 @@ test.describe('Sidebar badges', () => {
     test('the collapsed badge keeps clear of the item above and of the sidebar edge', async ({ page, isMobile }) => {
         test.skip(isMobile, 'On mobile the sidebar is a drawer that starts closed');
         await mockAuthApi(page, mockUsers.moderator);
-        await mockHistoryCounts(page, { pendingArticles: 34, pendingNews: 0, pendingPictures: 0 });
+        await mockHistoryCounts(page, { articles: 34, news: 0, pictures: 0 });
 
         await page.goto('/');
         const layout = new LayoutPage(page);

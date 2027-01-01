@@ -11,7 +11,6 @@ export interface ArticleVersion extends Article {
     readonly author: string;
     readonly date: Date;
     readonly redirect: boolean;
-    readonly new: boolean;
     readonly approved: ApprovalStatus;
     readonly info: string;
     readonly comment: string;

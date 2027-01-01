@@ -8,7 +8,7 @@ import { CALENDAR_MAX_YEAR, CALENDAR_MIN_YEAR, CalendarYear } from '@drevo-web/s
 import { Observable, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 
-const OUT_OF_RANGE_STATUS = 400;
+const OUT_OF_RANGE_STATUS = 404;
 
 export type CalendarYearResolveResult = CalendarYear | 'not-found' | 'load-error';
 
@@ -17,7 +17,7 @@ export type CalendarYearResolveResult = CalendarYear | 'not-found' | 'load-error
  * Extracted for testability without injection context.
  *
  * The range is checked here as well as on the server: `/calendar/1800` is a
- * mistyped link, not a request worth a round trip. The 400 branch stays because
+ * mistyped link, not a request worth a round trip. The 404 branch stays because
  * the two ranges are declared in two places and can drift apart.
  */
 export function resolveCalendarYear(

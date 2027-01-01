@@ -23,7 +23,9 @@ export class NewsService {
     private readonly newsApiService = inject(NewsApiService);
 
     getTopics(): Observable<readonly NewsTopic[]> {
-        return this.newsApiService.getTopics();
+        return this.newsApiService
+            .getTopics()
+            .pipe(map(sections => sections.map(({ id, name }) => ({ id, title: name }))));
     }
 
     getNewsList(source: NewsListSource, page = 1): Observable<NewsListPage> {
@@ -32,7 +34,7 @@ export class NewsService {
                 items: response.items.map(item => ({
                     id: item.id,
                     title: item.title,
-                    newsDate: item.newsDate ? parseCalendarDate(item.newsDate) : undefined,
+                    newsDate: item.publishedOn ? parseCalendarDate(item.publishedOn) : undefined,
                 })),
                 total: response.total,
                 totalPages: response.totalPages,

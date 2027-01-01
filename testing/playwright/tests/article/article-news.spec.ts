@@ -6,11 +6,11 @@ import {
     mockArticleShow,
     mockAuthApi,
     mockEditCheck,
-    mockNewsTopicsApi,
+    mockNewsSectionsApi,
 } from '../../fixtures';
 import { mockUsers } from '../../mocks';
 import { mockArticleViewData } from '../../mocks/articles';
-import { createNewsListItemDto, createNewsListResponse } from '../../mocks/news';
+import { createNewsSummaryDto, createNewsListResponse } from '../../mocks/news';
 import { ArticleEditPage } from '../../pages/article-edit.page';
 import { ArticleNewsTabPage } from '../../pages/article-news-tab.page';
 import { ArticlePage } from '../../pages/article.page';
@@ -34,8 +34,8 @@ test.describe('Article news tab', () => {
     test('lists the news about the article, each opening its news item', async ({ authenticatedPage: page }) => {
         await mockArticleNewsApi(page, { articleId: ARTICLE_ID }, () =>
             createNewsListResponse([
-                createNewsListItemDto({ title: 'Престольный праздник', newsDate: '2025-01-15' }, 7),
-                createNewsListItemDto({ title: 'Освящение храма', newsDate: null }, 5),
+                createNewsSummaryDto({ title: 'Престольный праздник', publishedOn: '2025-01-15' }, 7),
+                createNewsSummaryDto({ title: 'Освящение храма', publishedOn: null }, 5),
             ]),
         );
         await page.goto(`/articles/${ARTICLE_ID}/news`);
@@ -53,7 +53,7 @@ test.describe('Article news tab', () => {
         await mockArticleNewsApi(page, { articleId: ARTICLE_ID }, pageNumber => {
             const first = (pageNumber - 1) * PAGE_SIZE + 1;
             const count = Math.min(PAGE_SIZE, total - first + 1);
-            const items = Array.from({ length: count }, (_, i) => createNewsListItemDto({}, first + i));
+            const items = Array.from({ length: count }, (_, i) => createNewsSummaryDto({}, first + i));
             return createNewsListResponse(items, { total, page: pageNumber });
         });
         await page.goto(`/articles/${ARTICLE_ID}/news`);
@@ -76,7 +76,7 @@ test.describe('Article news tab', () => {
     test('badges the news and discussion tabs with what they list, leaving an empty one bare', async ({
         authenticatedPage: page,
     }) => {
-        await mockArticleCounts(page, ARTICLE_ID, { news: 3, forum: 0 });
+        await mockArticleCounts(page, ARTICLE_ID, { news: 3, topics: 0 });
         await page.goto(`/articles/${ARTICLE_ID}`);
         await article.waitForReady();
 
@@ -86,7 +86,7 @@ test.describe('Article news tab', () => {
 
     test('adds a news item from the tab and returns to the tab on cancel', async ({ authenticatedPage: page }) => {
         await mockArticleNewsApi(page, { articleId: ARTICLE_ID }, () => createNewsListResponse([]));
-        await mockNewsTopicsApi(page);
+        await mockNewsSectionsApi(page);
         await page.goto(`/articles/${ARTICLE_ID}/news`);
         await newsTab.waitForReady();
 
@@ -110,7 +110,7 @@ test.describe('Adding a news item without the right to edit', () => {
     test.beforeEach(async ({ page }) => {
         await mockAuthApi(page, reader);
         await mockEditCheck(page, { allowed: false, reason: 'Недостаточно прав для создания новостей' });
-        await mockNewsTopicsApi(page);
+        await mockNewsSectionsApi(page);
     });
 
     test("is not offered on the article's news tab, and its address lands back on the tab", async ({ page }) => {

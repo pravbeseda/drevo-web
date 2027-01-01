@@ -18,8 +18,8 @@ describe('NewsService', () => {
     });
 
     describe('getTopics', () => {
-        it('passes the sections through', done => {
-            api.getTopics.mockReturnValue(of([{ id: 3, title: 'Церковь' }]));
+        it('maps the sections', done => {
+            api.getTopics.mockReturnValue(of([{ id: 3, name: 'Церковь' }]));
 
             spectator.service.getTopics().subscribe(result => {
                 expect(result).toEqual([{ id: 3, title: 'Церковь' }]);
@@ -33,8 +33,8 @@ describe('NewsService', () => {
             api.getNewsList.mockReturnValue(
                 of({
                     items: [
-                        { id: 5, title: 'Новость', newsDate: '2026-11-05', topics: [3], rank: 0 },
-                        { id: 4, title: 'Без даты', newsDate: null, topics: [], rank: 0 },
+                        { id: 5, title: 'Новость', publishedOn: '2026-11-05', section: { id: 3, name: 'Церковь' } },
+                        { id: 4, title: 'Без даты', publishedOn: null, section: null },
                     ],
                     total: 2,
                     page: 1,
@@ -58,7 +58,7 @@ describe('NewsService', () => {
         });
 
         it('reads the page it is asked for, of the source it is given', () => {
-            api.getNewsList.mockReturnValue(of({ items: [], total: 0, page: 3, pageSize: 25, totalPages: 0 }));
+            api.getNewsList.mockReturnValue(of({ items: [], total: 0, page: 1, pageSize: 25, totalPages: 1 }));
 
             spectator.service.getNewsList({ title: 'НОВАЯ СТАТЬЯ' }, 3).subscribe();
 

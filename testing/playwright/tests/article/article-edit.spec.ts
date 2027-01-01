@@ -16,7 +16,6 @@ import {
     mockAuthApi,
     mockEditCheck,
     mockNewestVersions,
-    mockArticleVersionShow,
 } from '../../fixtures';
 import {
     createArticleVersionDto,
@@ -24,7 +23,7 @@ import {
     mockArticleViewData,
     mockArticleEditData,
 } from '../../mocks/articles';
-import { apiSuccess, mockUsers } from '../../mocks';
+import { mockUsers } from '../../mocks';
 import { ArticleEditPage } from '../../pages/article-edit.page';
 import { ArticlePage } from '../../pages/article.page';
 import { LayoutPage } from '../../pages/layout.page';
@@ -184,7 +183,6 @@ test.describe('Article edit', () => {
         test.beforeEach(async ({ authenticatedPage: page }) => {
             await mockArticleShow(page, ARTICLE_ID, ARTICLE);
             await mockArticleVersion(page, VERSION_ID, VERSION);
-            await mockArticleVersionShow(page, VERSION_ID, VERSION);
             await mockArticleSave(page);
             await mockInworkCheck(page);
             await mockInworkMark(page);
@@ -260,8 +258,8 @@ test.describe('Article edit', () => {
 
             // Dynamic mock: returns old article initially, new article after save completes
             let serveNewContent = false;
-            await page.route(`**/api/articles/show/${ARTICLE_ID}`, route =>
-                route.fulfill({ json: apiSuccess(serveNewContent ? newArticle : oldArticle) }),
+            await page.route(`**/api/v2/articles/${ARTICLE_ID}`, route =>
+                route.fulfill({ json: serveNewContent ? newArticle : oldArticle }),
             );
 
             await mockArticleVersion(page, VERSION_ID, mockArticleEditData.version);

@@ -24,7 +24,6 @@ const mockVersion: ArticleVersion = {
     author: 'Version Author',
     date: new Date('2024-03-20T12:00:00Z'),
     redirect: false,
-    new: false,
     approved: 0,
     info: 'Updated intro',
     comment: '',

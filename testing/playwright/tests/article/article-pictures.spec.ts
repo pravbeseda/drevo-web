@@ -33,7 +33,7 @@ test.describe('Article pictures', () => {
         // `.pic` markup) wins over real data transferred from SSR.
         await bypassSsr(page, `**/articles/${ARTICLE_ID}`);
         await mockArticleShow(page, ARTICLE_ID, ARTICLE);
-        await mockArticleCounts(page, ARTICLE_ID, { news: 0, forum: 0 });
+        await mockArticleCounts(page, ARTICLE_ID, { news: 0, topics: 0 });
 
         article = new ArticlePage(page);
         lightbox = new LightboxPage(page);

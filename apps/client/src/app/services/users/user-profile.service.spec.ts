@@ -15,6 +15,7 @@ describe('UserProfileService', () => {
     });
 
     const dto: UserProfileDto = {
+        id: 501,
         login: 'nikolaya',
         name: 'Николай А.',
         role: 'moder',
@@ -51,6 +52,7 @@ describe('UserProfileService', () => {
     describe('getByLogin', () => {
         it('should map the profile', () => {
             expect(load(dto)).toEqual({
+                id: 501,
                 login: 'nikolaya',
                 name: 'Николай А.',
                 rank: 'moder',

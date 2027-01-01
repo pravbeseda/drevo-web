@@ -27,24 +27,24 @@ describe('CountsApiService', () => {
         expect(spectator.service).toBeTruthy();
     });
 
-    it('should call GET /api/counts and return data', () => {
-        const mockCounts: HistoryCountsDto = { pendingArticles: 3, pendingNews: 1, pendingPictures: 0 };
+    it('should call GET /api/v2/moderation-counts and return the counts', () => {
+        const mockCounts: HistoryCountsDto = { articles: 3, news: 1, pictures: 0 };
 
         spectator.service.getHistoryCounts().subscribe(result => {
             expect(result).toEqual(mockCounts);
         });
 
-        const req = httpController.expectOne('/api/counts');
+        const req = httpController.expectOne('/api/v2/moderation-counts');
         expect(req.request.method).toBe('GET');
         expect(req.request.withCredentials).toBe(true);
-        req.flush({ success: true, data: mockCounts });
+        req.flush(mockCounts);
     });
 
     it('should keep a failure of the background request away from the error toast', () => {
         spectator.service.getHistoryCounts().subscribe({ error: () => undefined });
 
-        const req = httpController.expectOne('/api/counts');
+        const req = httpController.expectOne('/api/v2/moderation-counts');
         expect(req.request.context.get(SKIP_ERROR_NOTIFICATION)).toBe(true);
-        req.flush({ success: false }, { status: 500, statusText: 'Server Error' });
+        req.flush({ type: 'about:blank', status: 500 }, { status: 500, statusText: 'Server Error' });
     });
 });

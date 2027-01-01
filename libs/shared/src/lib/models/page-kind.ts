@@ -1,13 +1,14 @@
 import { ReviewTarget } from './review';
 
 /**
- * Which kind of wiki page a version belongs to. The value is the backend's
- * route segment (`/api/articles/...`, `/api/news/...`) and the frontend's one
- * (`/articles/:id`, `/news/:id`); the two kinds share the version endpoints.
+ * Which kind of wiki page a version belongs to. The value is the route segment
+ * of the pages, here (`/articles/:id`, `/news/:id`) and in the backend
+ * (`/api/v2/articles/...`, and `/api/articles/...` of the v1 writes); the
+ * versions have segments of their own in `/api/v2/`.
  */
 export type PageKind = 'articles' | 'news';
 
-/** The people's-review target of each page kind. */
+/** How the backend names one page of each kind: the target of a people's review, the `kind` of a preview. */
 export const REVIEW_TARGET: Readonly<Record<PageKind, ReviewTarget>> = {
     articles: 'article',
     news: 'news',

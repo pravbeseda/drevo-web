@@ -23,6 +23,8 @@ export interface UserMonthActivityDto {
 
 /** `GET /api/v2/users/{login}` and `/api/v2/users/by-name/{name}`. */
 export interface UserProfileDto {
+    /** `users.id`, by which every other answer names the member. */
+    readonly id: number;
     readonly login: string;
     readonly name: string | null;
     /** v1's rank: guest, non_act, readonly, user, moder or admin. */

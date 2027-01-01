@@ -84,7 +84,13 @@ export class CountsService {
             ),
             user.permissions.canModerate
                 ? this.countsApiService.getHistoryCounts().pipe(
-                      tap(counts => this._historyCounts.set(counts)),
+                      tap(({ articles, news, pictures }) =>
+                          this._historyCounts.set({
+                              pendingArticles: articles,
+                              pendingNews: news,
+                              pendingPictures: pictures,
+                          }),
+                      ),
                       catchError((error: unknown) => this.logFailure('Failed to load history counts', error)),
                   )
                 : EMPTY,

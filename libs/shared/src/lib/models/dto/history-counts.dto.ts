@@ -1,5 +1,6 @@
+/** What waits for a moderator (GET /api/v2/moderation-counts). */
 export interface HistoryCountsDto {
-    readonly pendingArticles: number;
-    readonly pendingNews: number;
-    readonly pendingPictures: number;
+    readonly articles: number;
+    readonly news: number;
+    readonly pictures: number;
 }

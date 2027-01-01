@@ -1,4 +1,4 @@
-import { test, expect, mockNewsHistory, mockNewsShow, mockNewsTopicsApi } from '../../fixtures';
+import { test, expect, mockNewsHistory, mockNewsShow, mockNewsSectionsApi } from '../../fixtures';
 import { createArticleHistoryItemDto, createArticleHistoryResponse } from '../../mocks';
 import { createNewsVersionDto } from '../../mocks/news';
 import { LayoutPage } from '../../pages/layout.page';
@@ -10,14 +10,11 @@ test.describe('News', () => {
     let news: NewsPage;
 
     test.beforeEach(async ({ authenticatedPage: page }) => {
-        await mockNewsTopicsApi(page);
+        await mockNewsSectionsApi(page);
         await mockNewsShow(
             page,
             NEWS_ID,
-            createNewsVersionDto(
-                { title: 'Престольный праздник', content: '<p>Текст о празднике</p>', newsDate: '2025-01-15' },
-                NEWS_ID,
-            ),
+            createNewsVersionDto({ title: 'Престольный праздник', content: '<p>Текст о празднике</p>' }, NEWS_ID),
         );
         news = new NewsPage(page);
     });

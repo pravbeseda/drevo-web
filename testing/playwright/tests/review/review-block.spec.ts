@@ -7,8 +7,8 @@ import {
     mockAuthApi,
     bypassSsr,
 } from '../../fixtures';
-import { createVersionPairsResponse, mockUsers } from '../../mocks';
-import { ApprovalStatus, ReviewStatus } from '@drevo-web/shared';
+import { createVersionComparisonDto, mockUsers } from '../../mocks';
+import { ReviewStatus } from '@drevo-web/shared';
 import { Page } from '@playwright/test';
 import { ReviewBlockPage } from '../../pages/review-block.page';
 
@@ -26,7 +26,7 @@ async function openReviewForm(page: Page): Promise<ReviewBlockPage> {
     await bypassSsr(page, DIFF_URL_PATTERN);
     await mockAuthApi(page, mockUsers.reviewer);
     await mockReviewsList(page, []);
-    await mockVersionPairs(page, VERSION, createVersionPairsResponse({ approved: ApprovalStatus.Pending }));
+    await mockVersionPairs(page, VERSION, createVersionComparisonDto({ moderation: 'pending' }));
 
     const review = new ReviewBlockPage(page);
     await page.goto(DIFF_URL);
@@ -39,7 +39,7 @@ test.describe('Review block — load failure', () => {
         await bypassSsr(page, DIFF_URL_PATTERN);
         await mockAuthApi(page, mockUsers.reviewer);
         await mockReviewsListError(page);
-        await mockVersionPairs(page, VERSION, createVersionPairsResponse({ approved: ApprovalStatus.Pending }));
+        await mockVersionPairs(page, VERSION, createVersionComparisonDto({ moderation: 'pending' }));
         const review = new ReviewBlockPage(page);
 
         await page.goto(DIFF_URL);

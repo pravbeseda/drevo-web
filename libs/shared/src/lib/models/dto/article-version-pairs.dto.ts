@@ -1,24 +1,14 @@
-import { ApprovalStatusDto } from './article.dto';
+import { PageTitleDto, PageVersionDto } from './page.dto';
 
-/**
- * Single version data for diff comparison from API
- */
-export interface VersionForDiffDto {
-    readonly articleId: number;
-    readonly versionId: number;
-    readonly content: string;
-    readonly author: string;
-    readonly date: string;
-    readonly title: string;
-    readonly info: string;
-    readonly approved: ApprovalStatusDto;
-    readonly comment?: string;
+interface ComparedVersionDto {
+    readonly version: PageVersionDto;
+    /** The text as wiki markup, its lines ended by `\n` alone. */
+    readonly markup: string;
 }
 
-/**
- * API response for version-pairs endpoint
- */
-export interface VersionPairsResponseDto {
-    readonly current: VersionForDiffDto;
-    readonly previous: VersionForDiffDto;
+/** A version beside the one it is compared with (GET /api/v2/article-versions/{id}/comparison, the same for the news). */
+export interface VersionComparisonDto extends ComparedVersionDto {
+    readonly page: PageTitleDto;
+    /** Null for a version with nothing before it, unless another was asked for. */
+    readonly base: ComparedVersionDto | null;
 }

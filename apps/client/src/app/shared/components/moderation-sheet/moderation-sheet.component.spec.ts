@@ -12,7 +12,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { createComponentFactory, mockProvider, Spectator, SpyObject } from '@ngneat/spectator/jest';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { NotificationService, StorageService, WINDOW } from '@drevo-web/core';
-import { ApprovalStatus, ArticleVersion, ModerationResult, VersionForDiff, PageKind } from '@drevo-web/shared';
+import { ApprovalStatus, ModerationResult, VersionForDiff, PageKind } from '@drevo-web/shared';
 import { DiffMatchPatchEngine, JsDiffEngine } from '@drevo-web/shared/diff';
 import { MODAL_DATA } from '@drevo-web/ui/modal';
 import { provideRouter } from '@angular/router';
@@ -31,10 +31,6 @@ const version: VersionForModeration = {
 
 function diffVersion(versionId: number, content: string): VersionForDiff {
     return { ...version, versionId, content, info: '' };
-}
-
-function articleVersion(content: string): ArticleVersion {
-    return { ...diffVersion(200, content), redirect: false, new: true, topics: [] };
 }
 
 function item(from: number, isChanged: boolean): CheckReportItem {
@@ -94,13 +90,11 @@ describe('ModerationSheetComponent', () => {
     const editor = (): CmDiffEditorComponent | null => spectator.query(CmDiffEditorComponent);
     const head = (): VersionPairComponent | null => spectator.query(VersionPairComponent);
     const reviews = (): ReviewBlockComponent | null => spectator.query(ReviewBlockComponent);
-    const firstVersion = (): Observable<unknown> =>
-        throwError(() => new HttpErrorResponse({ error: { errorCode: 'NO_PREVIOUS_VERSION' }, status: 404 }));
+    const firstVersion = (): Observable<unknown> => of({ current: diffVersion(200, 'первый текст') });
 
     function create(
         options: {
             pairs?: Observable<unknown>;
-            version?: Observable<unknown>;
             narrow?: boolean;
             storedEngine?: string;
             kind?: PageKind;
@@ -112,7 +106,6 @@ describe('ModerationSheetComponent', () => {
                 { provide: MODAL_DATA, useValue: { data: { version, kind: options.kind ?? 'articles' }, close } },
                 mockProvider(ArticleService, {
                     getVersionPairs: jest.fn(() => options.pairs ?? twoVersions()),
-                    getArticleVersion: jest.fn(() => options.version ?? of(articleVersion(''))),
                 }),
                 {
                     provide: WINDOW,
@@ -170,7 +163,7 @@ describe('ModerationSheetComponent', () => {
         });
 
         it('should show a first version alone', () => {
-            create({ pairs: firstVersion(), version: of(articleVersion('первый текст')) });
+            create({ pairs: firstVersion() });
             spectator.detectChanges();
 
             expect(head()?.current()).toBe(version);
@@ -227,26 +220,12 @@ describe('ModerationSheetComponent', () => {
     });
 
     it('should show a first version as source, with no diff modes', () => {
-        create({
-            pairs: firstVersion(),
-            version: of(articleVersion('первый текст')),
-        });
+        create({ pairs: firstVersion() });
         spectator.detectChanges();
 
-        expect(articleService.getArticleVersion).toHaveBeenCalledWith(200, 'articles');
         expect(panel()?.texts()).toEqual({ current: 'первый текст', previous: undefined });
         expect(editor()?.mode()).toBe('source');
         expect(spectator.query('[data-testid="toggle-unified"]')).toBeNull();
-    });
-
-    it('should normalise CRLF line endings of a first version, as the diff endpoint does', () => {
-        create({
-            pairs: firstVersion(),
-            version: of(articleVersion('первая строка\r\nвторая строка')),
-        });
-        spectator.detectChanges();
-
-        expect(panel()?.texts()?.current).toBe('первая строка\nвторая строка');
     });
 
     it('should report a failed load and still let the moderator decide', () => {

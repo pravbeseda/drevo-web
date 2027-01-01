@@ -2,7 +2,10 @@ import { ArticleService } from '../../../services/articles/article.service';
 import { AuthService } from '../../../services/auth/auth.service';
 import { InworkService } from '../../../services/inwork/inwork.service';
 import { ReviewService } from '../../../services/reviews/review.service';
+import { UserProfileService } from '../../../services/users/user-profile.service';
 import { mergePage } from '../../helpers/merge-page';
+import { skipNotFoundToast } from '../../helpers/resolve-failure';
+import { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, inject, Injectable, Signal, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { LoggerService, NotificationService, StorageService } from '@drevo-web/core';
@@ -17,8 +20,22 @@ import {
     PageKind,
     REVIEW_TARGET,
     ReviewSummary,
+    UserProfile,
 } from '@drevo-web/shared';
-import { catchError, concatMap, EMPTY, filter, map, Observable, of, startWith, Subject, switchMap } from 'rxjs';
+import {
+    catchError,
+    concatMap,
+    EMPTY,
+    filter,
+    map,
+    Observable,
+    of,
+    startWith,
+    Subject,
+    switchMap,
+    tap,
+    throwError,
+} from 'rxjs';
 
 export type HistoryFilter =
     'all' | 'unchecked' | 'unfinished' | 'unmarked' | 'outside_dictionaries' | 'required' | 'my';
@@ -75,6 +92,8 @@ interface HistoryPage {
 const HIDE_CANCELLED_STORAGE_KEY = 'history.hideCancelled';
 // shortcut: re-reads only the article's latest 100 versions (the backend's max page); page further if a pending version can sit deeper.
 const ARTICLE_REFRESH_PAGE_SIZE = 100;
+const NOT_FOUND_STATUS = 404;
+const NO_VERSIONS: ArticleHistoryResponse = { items: [], total: 0, page: 1, pageSize: 0, totalPages: 1 };
 
 export interface ArticleHistoryConfig {
     readonly articleId?: Signal<number | undefined>;
@@ -93,6 +112,7 @@ export class ArticleHistoryService {
     private readonly notificationService = inject(NotificationService);
     private readonly storageService = inject(StorageService);
     private readonly reviewService = inject(ReviewService);
+    private readonly userProfileService = inject(UserProfileService);
     private readonly logger = inject(LoggerService).withContext('ArticleHistoryService');
 
     private readonly _historyItems = signal<readonly ArticleHistoryItem[]>([]);
@@ -114,6 +134,7 @@ export class ArticleHistoryService {
     private readonly _inworkLoadSubject = new Subject<void>();
     private readonly _kind = signal<PageKind>('articles');
     private readonly _author = signal<string | undefined>(undefined);
+    private readonly _authorProfile = signal<UserProfile | undefined>(undefined);
 
     private articleId?: Signal<number | undefined>;
     /** The pending versions on screen when the last page came: fewer now means some were decided since. */
@@ -127,6 +148,8 @@ export class ArticleHistoryService {
     readonly reviewSummaries = this._reviewSummaries.asReadonly();
     readonly kind = this._kind.asReadonly();
     readonly author = this._author.asReadonly();
+    /** The login stands in for the name until it arrives, and when nobody has the login. */
+    readonly authorName = computed(() => this._authorProfile()?.name ?? this._author());
 
     private readonly currentUser = toSignal(this.authService.user$);
 
@@ -237,6 +260,7 @@ export class ArticleHistoryService {
     onAuthorChange(author: string | undefined): void {
         if (this._author() === author) return;
         this._author.set(author);
+        this._authorProfile.set(undefined);
         if (author !== undefined && this._activeFilter() === 'my') {
             this._activeFilter.set('all');
         }
@@ -369,7 +393,7 @@ export class ArticleHistoryService {
             return EMPTY;
         }
 
-        return this.articleService.getArticlesHistory(params, this._kind()).pipe(
+        return this.fetchVersions(params).pipe(
             map(response => ({ load, response })),
             catchError((error: unknown) => {
                 this.logger.error('Failed to load article history', error);
@@ -381,6 +405,38 @@ export class ArticleHistoryService {
                 }
                 return EMPTY;
             }),
+        );
+    }
+
+    private fetchVersions(params: ArticleHistoryParams): Observable<ArticleHistoryResponse> {
+        const login = this._author();
+        if (login === undefined) {
+            return this.articleService.getArticlesHistory(params, this._kind());
+        }
+
+        return this.findAuthor(login).pipe(
+            switchMap(author =>
+                author
+                    ? this.articleService.getArticlesHistory({ ...params, authorId: author.id }, this._kind())
+                    : of(NO_VERSIONS),
+            ),
+        );
+    }
+
+    /** The address names a login, and the history is filtered by the id of the account; undefined when nobody has it. */
+    private findAuthor(login: string): Observable<UserProfile | undefined> {
+        const known = this._authorProfile();
+        if (known) {
+            return of(known);
+        }
+
+        return this.userProfileService.getByLogin(login, skipNotFoundToast()).pipe(
+            tap(profile => this._authorProfile.set(profile)),
+            catchError((error: unknown) =>
+                error instanceof HttpErrorResponse && error.status === NOT_FOUND_STATUS
+                    ? of(undefined)
+                    : throwError(() => error),
+            ),
         );
     }
 
@@ -404,7 +460,7 @@ export class ArticleHistoryService {
     /** Under «Непроверенные» the server drops the decided versions, so the rows after them move up onto loaded pages. */
     private nextPage(): number {
         const dropped = this._activeFilter() === 'unchecked' ? this.pendingAtLastPage - this.countPending() : 0;
-        return this._currentPage() + 1 - Math.ceil(dropped / this._pageSize());
+        return Math.max(1, this._currentPage() + 1 - Math.ceil(dropped / this._pageSize()));
     }
 
     private countPending(): number {
@@ -415,7 +471,6 @@ export class ArticleHistoryService {
         let base: ArticleHistoryParams = {
             page,
             excludeCancelled: this._hideCancelled() || undefined,
-            author: this._author(),
         };
 
         if (this.articleId) {
@@ -448,7 +503,7 @@ export class ArticleHistoryService {
                 this.logger.error('Cannot filter by author: user not loaded');
                 return undefined;
             }
-            return { ...base, author: user.login };
+            return { ...base, authorId: user.id };
         }
 
         return base;

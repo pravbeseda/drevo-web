@@ -4,12 +4,13 @@ import {
     ArticleHistoryResponseDto,
     ArticleSearchResponseDto,
     ArticleSearchResultDto,
-    ArticleVersionDto,
     CreateArticleResponseDto,
+    ModerationDto,
     ModerationResponseDto,
+    OpenedVersionDto,
+    PageVersionDto,
     SaveArticleVersionResponseDto,
-    VersionForDiffDto,
-    VersionPairsResponseDto,
+    VersionComparisonDto,
 } from '@drevo-web/shared';
 
 /** Create a single ArticleSearchResultDto with overrides */
@@ -17,6 +18,7 @@ function createArticleDto(overrides: Partial<ArticleSearchResultDto> = {}, index
     return {
         id: index,
         title: `Статья ${index}`,
+        highlightedTitle: null,
         ...overrides,
     };
 }
@@ -48,7 +50,7 @@ function createPaginatedResponse<TItem>(
         total,
         page: overrides.page ?? 1,
         pageSize,
-        totalPages: overrides.totalPages ?? Math.ceil(total / pageSize),
+        totalPages: overrides.totalPages ?? Math.max(1, Math.ceil(total / pageSize)),
     };
 }
 
@@ -69,22 +71,49 @@ export const mockArticleData = {
     fullPage: createArticleDtoList(25),
 };
 
-/** Create a single ArticleVersionDto (for show/version-show endpoints) */
-export function createArticleVersionDto(overrides: Partial<ArticleVersionDto> = {}, index = 1): ArticleVersionDto {
+/** What a test says of a version of a page; the rest is made up. */
+export interface PageVersionOptions {
+    readonly versionId?: number;
+    readonly title?: string;
+    /** The text, answered both as HTML and as markup. */
+    readonly content?: string;
+    readonly author?: string;
+    readonly createdAt?: string;
+    readonly moderation?: ModerationDto;
+    readonly summary?: string;
+}
+
+interface ArticleVersionOptions extends PageVersionOptions {
+    readonly articleId?: number;
+    /** The ids of the sections. */
+    readonly sections?: readonly number[];
+}
+
+export function createPageVersionDto(options: PageVersionOptions, index = 1): PageVersionDto {
     return {
-        articleId: index,
-        title: `Статья ${index}`,
-        redirect: 0,
-        versionId: index * 10,
-        content: `<p>Содержимое статьи ${index}</p>`,
-        author: 'testuser',
-        date: '2025-01-15T12:00:00',
-        approved: 1,
-        new: false,
-        info: '',
-        comment: '',
-        topics: [],
-        ...overrides,
+        id: options.versionId ?? index,
+        author: { id: mockUsers.authenticated.id, name: options.author ?? mockUsers.authenticated.login },
+        createdAt: options.createdAt ?? '2025-01-15T12:00:00',
+        moderation: options.moderation ?? 'approved',
+        moderatorNote: null,
+        summary: options.summary ?? null,
+    };
+}
+
+/** A version of an article, as both `/api/v2/articles/{id}` and `/api/v2/article-versions/{id}` can answer with it */
+export function createArticleVersionDto(options: ArticleVersionOptions = {}, index = 1): OpenedVersionDto {
+    const content = options.content ?? `<p>Содержимое статьи ${index}</p>`;
+    return {
+        article: {
+            id: options.articleId ?? index,
+            title: options.title ?? `Статья ${index}`,
+            isRedirect: false,
+            sections: (options.sections ?? []).map(id => ({ id, name: `Раздел ${id}` })),
+        },
+        version: createPageVersionDto(options, index * 10),
+        isCurrent: true,
+        html: content,
+        markup: content,
     };
 }
 
@@ -102,22 +131,18 @@ export function createPictureContentHtml(pictureId: number): string {
     );
 }
 
+interface HistoryItemOptions extends PageVersionOptions {
+    readonly articleId?: number;
+    readonly editSize?: ArticleHistoryItemDto['editSize'];
+}
+
 /** Create a single ArticleHistoryItemDto */
-export function createArticleHistoryItemDto(
-    overrides: Partial<ArticleHistoryItemDto> = {},
-    index = 1,
-): ArticleHistoryItemDto {
+export function createArticleHistoryItemDto(options: HistoryItemOptions = {}, index = 1): ArticleHistoryItemDto {
     return {
-        versionId: index,
-        articleId: 1,
-        title: 'Статья 1',
-        author: 'testuser',
-        date: '2025-01-15T12:00:00',
-        approved: 1,
-        new: false,
-        info: '',
-        comment: '',
-        ...overrides,
+        page: { id: options.articleId ?? 1, title: options.title ?? 'Статья 1' },
+        version: createPageVersionDto(options, index),
+        isFirst: false,
+        editSize: options.editSize ?? null,
     };
 }
 
@@ -144,10 +169,10 @@ export const mockArticleViewData = {
         articleId: 42,
         versionId: 99,
         title: 'Тестовая статья',
-        approved: 0,
+        moderation: 'pending',
         author: 'Иван Петров',
-        info: 'Исправлена опечатка',
-        date: '2025-03-20T14:30:00',
+        summary: 'Исправлена опечатка',
+        createdAt: '2025-03-20T14:30:00',
     }),
 
     /** History items for the history tab */
@@ -206,38 +231,28 @@ export const mockArticleEditData = {
         versionId: 420,
         title: 'Тестовая статья',
         content: 'Исходный текст статьи',
-        approved: 0,
+        moderation: 'pending',
     }),
 };
 
-/** Create a single VersionForDiffDto with overrides */
-function createVersionForDiffDto(overrides: Partial<VersionForDiffDto> = {}, index = 1): VersionForDiffDto {
+/** Create a VersionComparisonDto (response from GET /api/v2/article-versions/{id}/comparison) */
+export function createVersionComparisonDto(
+    current: PageVersionOptions = {},
+    base: PageVersionOptions = {},
+): VersionComparisonDto {
     return {
-        articleId: 42,
-        versionId: index * 100,
-        content: `Содержимое версии ${index}`,
-        author: mockUsers.authenticated.login,
-        date: `2025-01-${String(index).padStart(2, '0')}T12:00:00`,
-        title: 'Тестовая статья',
-        info: `Правка ${index}`,
-        approved: 1,
-        ...overrides,
-    };
-}
-
-/** Create a VersionPairsResponseDto (response from GET /api/articles/versionpairs) */
-export function createVersionPairsResponse(
-    current: Partial<VersionForDiffDto> = {},
-    previous: Partial<VersionForDiffDto> = {},
-): VersionPairsResponseDto {
-    return {
-        current: createVersionForDiffDto({ versionId: 200, ...current }, 2),
-        previous: createVersionForDiffDto({ versionId: 199, ...previous }, 1),
+        page: { id: 42, title: current.title ?? 'Тестовая статья' },
+        version: createPageVersionDto({ createdAt: '2025-01-02T12:00:00', summary: 'Правка 2', ...current }, 200),
+        markup: current.content ?? 'Содержимое версии 2',
+        base: {
+            version: createPageVersionDto({ createdAt: '2025-01-01T12:00:00', summary: 'Правка 1', ...base }, 199),
+            markup: base.content ?? 'Содержимое версии 1',
+        },
     };
 }
 
 /** Pre-built mock data for diff scenarios */
 export const mockDiffData = {
     /** Default version pair for diff page tests (current=200, previous=199) */
-    default: createVersionPairsResponse(),
+    default: createVersionComparisonDto(),
 };

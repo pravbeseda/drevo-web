@@ -14,7 +14,6 @@ describe('resolveCalendarYear', () => {
         year: 2026,
         months: [],
         legend: '<legend>',
-        disclaimer: '<disclaimer>',
     };
 
     let calendarService: jest.Mocked<Pick<CalendarService, 'getYear'>>;
@@ -79,7 +78,7 @@ describe('resolveCalendarYear', () => {
 
     it('answers not-found when the API rejects the year as out of range', () => {
         calendarService.getYear.mockReturnValue(
-            throwError(() => new HttpErrorResponse({ status: 400, statusText: 'Bad Request' })),
+            throwError(() => new HttpErrorResponse({ status: 404, statusText: 'Not Found' })),
         );
 
         expect(resolve('2030')).toBe('not-found');
@@ -106,12 +105,12 @@ describe('resolveCalendarYear', () => {
 
     /**
      * A year the calendar does not cover is a stale link, not a fault: the
-     * backend answers 400 by design, and logging it would fill the log with
+     * backend answers 404 by design, and logging it would fill the log with
      * mistyped URLs.
      */
     it('reports nothing when the year is simply out of range', () => {
         calendarService.getYear.mockReturnValue(
-            throwError(() => new HttpErrorResponse({ status: 400, statusText: 'Bad Request' })),
+            throwError(() => new HttpErrorResponse({ status: 404, statusText: 'Not Found' })),
         );
 
         resolve('2030');

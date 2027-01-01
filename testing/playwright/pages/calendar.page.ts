@@ -15,7 +15,7 @@ export class CalendarPage extends BasePage {
     readonly legendHeading: Locator = this.page.getByRole('heading', {
         name: 'Церковные праздники в 2026 году',
     });
-    readonly disclaimer: Locator = this.page.getByText('может содержать неточности');
+    readonly disclaimer: Locator = this.page.getByTestId('calendar-disclaimer');
     readonly legend: Locator = this.page.getByTestId('calendar-legend');
     /** Markers inside the server-formatted legend, which carries no test ids of ours. */
     readonly legendFastMarker: Locator = this.legend.locator('.post').first();

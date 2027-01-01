@@ -6,7 +6,7 @@ test.describe('History tab badges', () => {
     test('moderator sees badges with pending counts', async ({ page }) => {
         await mockAuthApi(page, mockUsers.moderator);
         await mockGlobalHistory(page);
-        await mockHistoryCounts(page, { pendingArticles: 5, pendingNews: 2, pendingPictures: 0 });
+        await mockHistoryCounts(page, { articles: 5, news: 2, pictures: 0 });
 
         await page.goto('/history/articles');
         const history = new HistoryPage(page);
@@ -19,7 +19,7 @@ test.describe('History tab badges', () => {
 
     test('regular user does not see badges', async ({ authenticatedPage: page }) => {
         await mockGlobalHistory(page);
-        await mockHistoryCounts(page, { pendingArticles: 5, pendingNews: 2, pendingPictures: 3 });
+        await mockHistoryCounts(page, { articles: 5, news: 2, pictures: 3 });
 
         await page.goto('/history/articles');
         const history = new HistoryPage(page);
@@ -33,7 +33,7 @@ test.describe('History tab badges', () => {
     test('moderator sees no badges when all counts are zero', async ({ page }) => {
         await mockAuthApi(page, mockUsers.moderator);
         await mockGlobalHistory(page);
-        await mockHistoryCounts(page, { pendingArticles: 0, pendingNews: 0, pendingPictures: 0 });
+        await mockHistoryCounts(page, { articles: 0, news: 0, pictures: 0 });
 
         await page.goto('/history/articles');
         const history = new HistoryPage(page);

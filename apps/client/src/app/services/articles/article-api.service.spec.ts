@@ -1,7 +1,18 @@
 import { HttpContext, HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { readApiErrorBody, SKIP_ERROR_FOR_STATUSES, SKIP_ERROR_NOTIFICATION } from '@drevo-web/core';
-import { ApprovalStatusDto, ModerationRequestDto } from '@drevo-web/shared';
+import {
+    ApprovalStatusDto,
+    ArticleCountsDto,
+    ArticleHistoryResponseDto,
+    ArticleLinkedHereResponseDto,
+    ArticleSearchResponseDto,
+    ModerationRequestDto,
+    OpenedPageDto,
+    OpenedVersionDto,
+    VersionComparisonDto,
+    WikiPreviewResponseDto,
+} from '@drevo-web/shared';
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
 import { ArticleApiService } from './article-api.service';
 
@@ -23,364 +34,134 @@ describe('ArticleApiService', () => {
         httpController.verify();
     });
 
-    const createMockSearchResponse = (items: unknown[] = [], page = 1, pageSize = 25, total = 0) => ({
-        success: true,
-        data: {
-            items,
-            total,
-            page,
-            pageSize,
-            totalPages: Math.ceil(total / pageSize) || 0,
-        },
-    });
-
-    const expectSearchRequest = (
-        params: { q?: string; page?: string; size?: string },
-        response = createMockSearchResponse(),
-    ) => {
-        const req = httpController.expectOne(
-            request =>
-                request.url === '/api/articles/search' &&
-                (!params.q || request.params.get('q') === params.q) &&
-                (!params.page || request.params.get('page') === params.page) &&
-                (!params.size || request.params.get('size') === params.size),
-        );
-        req.flush(response);
-        return req;
+    const listResponse: ArticleSearchResponseDto = {
+        items: [{ id: 1, title: 'Test', highlightedTitle: null }],
+        total: 1,
+        page: 1,
+        pageSize: 25,
+        totalPages: 1,
     };
 
     describe('getArticle', () => {
-        const mockArticleResponse = {
-            success: true,
-            data: {
-                articleId: 123,
-                versionId: 456,
-                title: 'Test Article',
-                content: '<p>Content</p>',
-                author: 'Author',
-                date: '2024-01-15T10:00:00+00:00',
-                redirect: 0,
-            },
-        };
+        it.each([
+            ['articles', '/api/v2/articles/7'],
+            ['news', '/api/v2/news/7'],
+        ] as const)('should read a page of the %s with the version it shows', (kind, url) => {
+            let result: OpenedPageDto | undefined;
+            spectator.service.getArticle(7, kind).subscribe(page => (result = page));
 
-        it('should call HTTP GET with correct URL', () => {
-            spectator.service.getArticle(123).subscribe(result => {
-                expect(result).toEqual(mockArticleResponse.data);
-            });
-
-            const req = httpController.expectOne('/api/articles/show/123');
+            const req = httpController.expectOne(url);
             expect(req.request.method).toBe('GET');
             expect(req.request.withCredentials).toBe(true);
-            req.flush(mockArticleResponse);
+            req.flush({ html: '<p>Текст</p>' });
+
+            expect(result).toEqual({ html: '<p>Текст</p>' });
         });
 
         it('should keep a 404 away from the error toast', () => {
-            spectator.service.getArticle(123).subscribe();
+            spectator.service.getArticle(7).subscribe();
 
-            const req = httpController.expectOne('/api/articles/show/123');
+            const req = httpController.expectOne('/api/v2/articles/7');
             expect(req.request.context.get(SKIP_ERROR_FOR_STATUSES)).toEqual([404]);
-            req.flush(mockArticleResponse);
-        });
-
-        it('should extract data from response wrapper', done => {
-            spectator.service.getArticle(456).subscribe(result => {
-                expect(result.articleId).toBe(123);
-                expect(result.title).toBe('Test Article');
-                done();
-            });
-
-            const req = httpController.expectOne('/api/articles/show/456');
-            req.flush(mockArticleResponse);
-        });
-
-        it('should throw when response.data is undefined', done => {
-            spectator.service.getArticle(123).subscribe({
-                error: (err: Error) => {
-                    expect(err.message).toContain('Response data is undefined');
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne('/api/articles/show/123');
-            req.flush({ success: true, data: undefined });
-        });
-
-        it('should propagate HTTP 404 errors', done => {
-            spectator.service.getArticle(999).subscribe({
-                error: (err: HttpErrorResponse) => {
-                    expect(err.status).toBe(404);
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne('/api/articles/show/999');
-            req.flush({ success: false, error: 'Article not found' }, { status: 404, statusText: 'Not Found' });
+            req.flush({});
         });
     });
 
-    describe('getVersionShow', () => {
-        const mockVersionShowResponse = {
-            success: true,
-            data: {
-                articleId: 123,
-                versionId: 789,
-                title: 'Test Article Version',
-                content: '<p>Formatted content</p>',
-                author: 'Version Author',
-                date: '2024-02-20T15:30:00+00:00',
-                redirect: 0,
-                new: true,
-                approved: 1,
-                info: 'Version info',
-                comment: 'Editor comment',
-            },
-        };
+    describe('getVersion', () => {
+        it.each([
+            ['articles', '/api/v2/article-versions/70'],
+            ['news', '/api/v2/news-versions/70'],
+        ] as const)('should read a version of the %s', (kind, url) => {
+            let result: OpenedVersionDto | undefined;
+            spectator.service.getVersion(70, kind).subscribe(version => (result = version));
 
-        it('should call HTTP GET with correct URL', () => {
-            spectator.service.getVersionShow(789).subscribe(result => {
-                expect(result).toEqual(mockVersionShowResponse.data);
-            });
-
-            const req = httpController.expectOne('/api/articles/version-show/789');
+            const req = httpController.expectOne(url);
             expect(req.request.method).toBe('GET');
             expect(req.request.withCredentials).toBe(true);
-            req.flush(mockVersionShowResponse);
+            req.flush({ html: '<p>Текст</p>', markup: 'Текст' });
+
+            expect(result).toEqual({ html: '<p>Текст</p>', markup: 'Текст' });
         });
-
-        it('should extract data from response wrapper', done => {
-            spectator.service.getVersionShow(789).subscribe(result => {
-                expect(result.articleId).toBe(123);
-                expect(result.versionId).toBe(789);
-                expect(result.title).toBe('Test Article Version');
-                done();
-            });
-
-            const req = httpController.expectOne('/api/articles/version-show/789');
-            req.flush(mockVersionShowResponse);
-        });
-
-        it('should throw when response.data is undefined', done => {
-            spectator.service.getVersionShow(789).subscribe({
-                error: (err: Error) => {
-                    expect(err.message).toContain('Response data is undefined');
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne('/api/articles/version-show/789');
-            req.flush({ success: true, data: undefined });
-        });
-
-        it('should propagate HTTP 404 errors', done => {
-            spectator.service.getVersionShow(999).subscribe({
-                error: (err: HttpErrorResponse) => {
-                    expect(err.status).toBe(404);
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne('/api/articles/version-show/999');
-            req.flush({ success: false, error: 'Version not found' }, { status: 404, statusText: 'Not Found' });
-        });
-    });
-
-    describe('getArticleVersion', () => {
-        const mockVersionResponse = {
-            success: true,
-            data: {
-                articleId: 123,
-                versionId: 789,
-                title: 'Test Article Version',
-                content: '<p>Raw content</p>',
-                author: 'Version Author',
-                date: '2024-02-20T15:30:00+00:00',
-                redirect: 0,
-                new: true,
-                approved: 1,
-                info: 'Version info',
-                comment: 'Editor comment',
-            },
-        };
 
         it('should keep a 404 away from the error toast', () => {
-            spectator.service.getArticleVersion(789).subscribe();
+            spectator.service.getVersion(70).subscribe();
 
-            const req = httpController.expectOne('/api/articles/version/789');
+            const req = httpController.expectOne('/api/v2/article-versions/70');
             expect(req.request.context.get(SKIP_ERROR_FOR_STATUSES)).toEqual([404]);
-            req.flush(mockVersionResponse);
+            req.flush({});
         });
+    });
 
-        it('should call HTTP GET with correct URL', () => {
-            spectator.service.getArticleVersion(789).subscribe(result => {
-                expect(result).toEqual(mockVersionResponse.data);
-            });
+    describe('getVersionPairs', () => {
+        it.each([
+            ['articles', '/api/v2/article-versions/70/comparison?baseId=69'],
+            ['news', '/api/v2/news-versions/70/comparison?baseId=69'],
+        ] as const)('should compare two versions of the %s, leaving a failure to the caller', (kind, url) => {
+            let result: VersionComparisonDto | undefined;
+            spectator.service.getVersionPairs(70, 69, kind).subscribe(comparison => (result = comparison));
 
-            const req = httpController.expectOne('/api/articles/version/789');
+            const req = httpController.expectOne(url);
             expect(req.request.method).toBe('GET');
             expect(req.request.withCredentials).toBe(true);
-            req.flush(mockVersionResponse);
+            expect(req.request.context.get(SKIP_ERROR_NOTIFICATION)).toBe(true);
+            req.flush({ markup: 'Текст', base: null });
+
+            expect(result).toEqual({ markup: 'Текст', base: null });
         });
 
-        it('should extract data from response wrapper', done => {
-            spectator.service.getArticleVersion(789).subscribe(result => {
-                expect(result.articleId).toBe(123);
-                expect(result.versionId).toBe(789);
-                expect(result.title).toBe('Test Article Version');
-                expect(result.new).toBe(true);
-                expect(result.approved).toBe(1);
-                expect(result.info).toBe('Version info');
-                expect(result.comment).toBe('Editor comment');
-                done();
-            });
+        it('should let the backend pick the base when none is named', () => {
+            spectator.service.getVersionPairs(70).subscribe();
 
-            const req = httpController.expectOne('/api/articles/version/789');
-            req.flush(mockVersionResponse);
-        });
-
-        it('should throw when response.data is undefined', done => {
-            spectator.service.getArticleVersion(789).subscribe({
-                error: (err: Error) => {
-                    expect(err.message).toContain('Response data is undefined');
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne('/api/articles/version/789');
-            req.flush({ success: true, data: undefined });
-        });
-
-        it('should propagate HTTP 404 errors', done => {
-            spectator.service.getArticleVersion(999).subscribe({
-                error: (err: HttpErrorResponse) => {
-                    expect(err.status).toBe(404);
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne('/api/articles/version/999');
-            req.flush({ success: false, error: 'Version not found' }, { status: 404, statusText: 'Not Found' });
+            httpController.expectOne('/api/v2/article-versions/70/comparison').flush({});
         });
     });
 
     describe('searchArticles', () => {
-        it('should call HTTP GET with correct URL and params and extract data from wrapper', () => {
-            const mockData = {
-                items: [{ id: 1, title: 'Test' }],
-                total: 1,
-                page: 1,
-                pageSize: 25,
-                totalPages: 1,
-            };
+        it('should read a page of the articles a search finds', () => {
+            let result: ArticleSearchResponseDto | undefined;
+            spectator.service.searchArticles('  test ', 3, 50).subscribe(response => (result = response));
 
-            spectator.service.searchArticles('test', 1, 25).subscribe(result => {
-                expect(result).toEqual(mockData);
-            });
-
-            const req = expectSearchRequest(
-                { q: 'test', page: '1', size: '25' },
-                createMockSearchResponse(mockData.items, 1, 25, 1),
-            );
-
+            const req = httpController.expectOne('/api/v2/articles?page=3&size=50&q=test');
             expect(req.request.method).toBe('GET');
             expect(req.request.withCredentials).toBe(true);
+            req.flush(listResponse);
+
+            expect(result).toEqual(listResponse);
         });
 
-        it('should use default page and pageSize when not provided', () => {
-            spectator.service.searchArticles('query').subscribe();
-
-            expectSearchRequest({ q: 'query', page: '1', size: '25' });
-        });
-
-        it('should use custom page and pageSize when provided', () => {
-            spectator.service.searchArticles('query', 3, 50).subscribe();
-
-            expectSearchRequest({ page: '3', size: '50' });
-        });
-
-        it('should not include q param when query is empty', () => {
-            spectator.service.searchArticles('').subscribe();
-
-            const req = httpController.expectOne(request => {
-                return (
-                    request.url === '/api/articles/search' &&
-                    !request.params.has('q') &&
-                    request.params.get('page') === '1' &&
-                    request.params.get('size') === '25'
-                );
-            });
-            req.flush(createMockSearchResponse());
-        });
-
-        it('should not include q param when query is not provided', () => {
+        it('should ask for the first page of all articles without a query', () => {
             spectator.service.searchArticles().subscribe();
 
-            const req = httpController.expectOne(request => {
-                return (
-                    request.url === '/api/articles/search' &&
-                    !request.params.has('q') &&
-                    request.params.get('page') === '1' &&
-                    request.params.get('size') === '25'
-                );
-            });
-            req.flush(createMockSearchResponse());
+            httpController.expectOne('/api/v2/articles?page=1&size=25').flush(listResponse);
         });
     });
 
     describe('getCounts', () => {
-        it('reads the counts of the article tabs, leaving a failure to the caller', done => {
-            spectator.service.getCounts(42).subscribe(result => {
-                expect(result).toEqual({ news: 3, forum: 1 });
-                done();
-            });
+        it('reads the counts of the article tabs, leaving a failure to the caller', () => {
+            let result: ArticleCountsDto | undefined;
+            spectator.service.getCounts(42).subscribe(counts => (result = counts));
 
-            const req = httpController.expectOne('/api/articles/42/counts');
+            const req = httpController.expectOne('/api/v2/articles/42/counts');
             expect(req.request.method).toBe('GET');
             expect(req.request.withCredentials).toBe(true);
             expect(req.request.context.get(SKIP_ERROR_NOTIFICATION)).toBe(true);
-            req.flush({ success: true, data: { news: 3, forum: 1 } });
+            req.flush({ news: 3, topics: 1 });
+
+            expect(result).toEqual({ news: 3, topics: 1 });
         });
     });
 
     describe('getLinkedHere', () => {
-        const mockResponse = {
-            success: true,
-            data: {
-                items: [{ id: 1, title: 'Linker' }],
-                total: 1,
-                page: 1,
-                pageSize: 50,
-                totalPages: 1,
-            },
-        };
+        it('should read a page of the articles that link to a title', () => {
+            let result: ArticleLinkedHereResponseDto | undefined;
+            spectator.service.getLinkedHere('Target', 'lin', 2, 25).subscribe(response => (result = response));
 
-        it('should call HTTP GET with title, q, page, size params and withCredentials', () => {
-            spectator.service.getLinkedHere('Target', 'lin', 2, 25).subscribe(result => {
-                expect(result).toEqual(mockResponse.data);
-            });
-
-            const req = httpController.expectOne(
-                request =>
-                    request.url === '/api/articles/linkedhere' &&
-                    request.params.get('title') === 'Target' &&
-                    request.params.get('q') === 'lin' &&
-                    request.params.get('page') === '2' &&
-                    request.params.get('size') === '25',
-            );
+            const req = httpController.expectOne('/api/v2/article-backlinks?title=Target&q=lin&page=2&size=25');
             expect(req.request.method).toBe('GET');
             expect(req.request.withCredentials).toBe(true);
-            req.flush(mockResponse);
-        });
+            req.flush(listResponse);
 
-        it('should throw when response.data is undefined', done => {
-            spectator.service.getLinkedHere('Target', '', 1, 50).subscribe({
-                error: (err: Error) => {
-                    expect(err.message).toContain('Response data is undefined');
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne(request => request.url === '/api/articles/linkedhere');
-            req.flush({ success: true, data: undefined });
+            expect(result).toEqual(listResponse);
         });
     });
 
@@ -492,138 +273,62 @@ describe('ArticleApiService', () => {
     });
 
     describe('getArticlesHistory', () => {
-        const mockHistoryResponse = {
-            success: true,
-            data: {
-                items: [
-                    {
-                        versionId: 1,
-                        articleId: 100,
-                        title: 'Test',
-                        author: 'Author',
-                        date: '2025-01-15T14:30:00+00:00',
-                        approved: 1,
-                        new: false,
-                        info: '',
-                        comment: '',
-                    },
-                ],
-                total: 1,
-                page: 1,
-                pageSize: 25,
-                totalPages: 1,
-            },
-        };
+        const historyResponse = { items: [], total: 0, page: 1, pageSize: 25, totalPages: 1 };
 
-        it('should call HTTP GET with correct URL and params', () => {
-            spectator.service.getArticlesHistory({ page: 1, pageSize: 25 }).subscribe(result => {
-                expect(result).toEqual(mockHistoryResponse.data);
-            });
+        it.each([
+            ['articles', '/api/v2/article-versions?page=1&size=25'],
+            ['news', '/api/v2/news-versions?page=1&size=25'],
+        ] as const)('should read the first page of the versions of the %s by default', (kind, url) => {
+            let result: ArticleHistoryResponseDto | undefined;
+            spectator.service.getArticlesHistory({}, kind).subscribe(response => (result = response));
 
-            const req = httpController.expectOne(
-                request =>
-                    request.url === '/api/articles/history' &&
-                    request.params.get('page') === '1' &&
-                    request.params.get('size') === '25',
-            );
+            const req = httpController.expectOne(url);
             expect(req.request.method).toBe('GET');
             expect(req.request.withCredentials).toBe(true);
-            req.flush(mockHistoryResponse);
+            req.flush(historyResponse);
+
+            expect(result).toEqual(historyResponse);
         });
 
-        it('should include approved param when provided', () => {
-            spectator.service.getArticlesHistory({ approved: 0 }).subscribe();
+        it('should narrow the list by every filter given', () => {
+            spectator.service
+                .getArticlesHistory({
+                    page: 2,
+                    pageSize: 50,
+                    moderation: 'pending',
+                    authorId: 5,
+                    pageId: 42,
+                    excludeCancelled: true,
+                })
+                .subscribe();
 
-            const req = httpController.expectOne(
-                request => request.url === '/api/articles/history' && request.params.get('approved') === '0',
-            );
-            req.flush(mockHistoryResponse);
+            httpController
+                .expectOne(
+                    '/api/v2/article-versions?page=2&size=50&moderation=pending&authorId=5&pageId=42&excludeCancelled=true',
+                )
+                .flush(historyResponse);
+        });
+
+        it('should leave out the filters that are not set', () => {
+            spectator.service
+                .getArticlesHistory({
+                    moderation: undefined,
+                    authorId: undefined,
+                    pageId: undefined,
+                    excludeCancelled: false,
+                })
+                .subscribe();
+
+            httpController.expectOne('/api/v2/article-versions?page=1&size=25').flush(historyResponse);
         });
 
         it('should pass the given context to the request', () => {
             const context = new HttpContext().set(SKIP_ERROR_NOTIFICATION, true);
             spectator.service.getArticlesHistory({}, 'news', context).subscribe();
 
-            const req = httpController.expectOne(request => request.url === '/api/news/history');
+            const req = httpController.expectOne('/api/v2/news-versions?page=1&size=25');
             expect(req.request.context.get(SKIP_ERROR_NOTIFICATION)).toBe(true);
-            req.flush(mockHistoryResponse);
-        });
-
-        it('should include author param when provided', () => {
-            spectator.service.getArticlesHistory({ author: 'testuser' }).subscribe();
-
-            const req = httpController.expectOne(
-                request => request.url === '/api/articles/history' && request.params.get('author') === 'testuser',
-            );
-            req.flush(mockHistoryResponse);
-        });
-
-        it('should not include approved param when undefined', () => {
-            spectator.service.getArticlesHistory({}).subscribe();
-
-            const req = httpController.expectOne(
-                request => request.url === '/api/articles/history' && !request.params.has('approved'),
-            );
-            req.flush(mockHistoryResponse);
-        });
-
-        it('should include articleId param when provided', () => {
-            spectator.service.getArticlesHistory({ articleId: 42 }).subscribe();
-
-            const req = httpController.expectOne(
-                request => request.url === '/api/articles/history' && request.params.get('articleId') === '42',
-            );
-            req.flush(mockHistoryResponse);
-        });
-
-        it('should not include articleId param when undefined', () => {
-            spectator.service.getArticlesHistory({}).subscribe();
-
-            const req = httpController.expectOne(
-                request => request.url === '/api/articles/history' && !request.params.has('articleId'),
-            );
-            req.flush(mockHistoryResponse);
-        });
-
-        it('should include excludeCancelled param when true', () => {
-            spectator.service.getArticlesHistory({ excludeCancelled: true }).subscribe();
-
-            const req = httpController.expectOne(
-                request => request.url === '/api/articles/history' && request.params.get('excludeCancelled') === '1',
-            );
-            req.flush(mockHistoryResponse);
-        });
-
-        it('should not include excludeCancelled param when false', () => {
-            spectator.service.getArticlesHistory({ excludeCancelled: false }).subscribe();
-
-            const req = httpController.expectOne(
-                request => request.url === '/api/articles/history' && !request.params.has('excludeCancelled'),
-            );
-            req.flush(mockHistoryResponse);
-        });
-
-        it('should extract data from response wrapper', done => {
-            spectator.service.getArticlesHistory({}).subscribe(result => {
-                expect(result.items).toHaveLength(1);
-                expect(result.total).toBe(1);
-                done();
-            });
-
-            const req = httpController.expectOne(request => request.url === '/api/articles/history');
-            req.flush(mockHistoryResponse);
-        });
-
-        it('should throw when response.data is undefined', done => {
-            spectator.service.getArticlesHistory({}).subscribe({
-                error: (err: Error) => {
-                    expect(err.message).toContain('Response data is undefined');
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne(request => request.url === '/api/articles/history');
-            req.flush({ success: true, data: undefined });
+            req.flush(historyResponse);
         });
     });
 
@@ -701,59 +406,19 @@ describe('ArticleApiService', () => {
     });
 
     describe('previewArticle', () => {
-        const mockPreviewResponse = {
-            success: true,
-            data: {
-                content: '<h2>Formatted</h2><p>Preview content</p>',
-            },
-        };
+        it('should post the text to /api/v2/wiki/preview and return the answer', () => {
+            const request = { kind: 'article', markup: '== Test ==\nContent' } as const;
+            let result: WikiPreviewResponseDto | undefined;
+            spectator.service.previewArticle(request).subscribe(response => (result = response));
 
-        it('should call HTTP POST with correct URL and body', () => {
-            const request = { content: '== Test ==\nContent', articleId: 42 };
-
-            spectator.service.previewArticle(request).subscribe(result => {
-                expect(result).toEqual(mockPreviewResponse.data);
-            });
-
-            const req = httpController.expectOne('/api/articles/preview');
+            const req = httpController.expectOne('/api/v2/wiki/preview');
             expect(req.request.method).toBe('POST');
             expect(req.request.withCredentials).toBe(true);
             expect(req.request.body).toEqual(request);
-            req.flush(mockPreviewResponse);
-        });
+            expect(req.request.context.get(SKIP_ERROR_NOTIFICATION)).toBe(true);
+            req.flush({ html: '<h2>Test</h2><p>Content</p>' });
 
-        it('should extract data from response wrapper', done => {
-            spectator.service.previewArticle({ content: 'test', articleId: 1 }).subscribe(result => {
-                expect(result.content).toBe('<h2>Formatted</h2><p>Preview content</p>');
-                done();
-            });
-
-            const req = httpController.expectOne('/api/articles/preview');
-            req.flush(mockPreviewResponse);
-        });
-
-        it('should throw when response.data is undefined', done => {
-            spectator.service.previewArticle({ content: 'test', articleId: 1 }).subscribe({
-                error: (err: Error) => {
-                    expect(err.message).toContain('Response data is undefined');
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne('/api/articles/preview');
-            req.flush({ success: true, data: undefined });
-        });
-
-        it('should propagate HTTP 401 errors', done => {
-            spectator.service.previewArticle({ content: 'test', articleId: 1 }).subscribe({
-                error: (err: HttpErrorResponse) => {
-                    expect(err.status).toBe(401);
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne('/api/articles/preview');
-            req.flush({ success: false, error: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+            expect(result).toEqual({ html: '<h2>Test</h2><p>Content</p>' });
         });
     });
 
@@ -820,61 +485,6 @@ describe('ArticleApiService', () => {
         });
     });
 
-    describe('error handling', () => {
-        it('should throw when response.data is undefined', done => {
-            spectator.service.searchArticles('test').subscribe({
-                error: (err: Error) => {
-                    expect(err.message).toContain('Response data is undefined');
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne(request => request.url === '/api/articles/search');
-            req.flush({ success: true, data: undefined });
-        });
-
-        it('should throw when response.data is missing', done => {
-            spectator.service.searchArticles('test').subscribe({
-                error: (err: Error) => {
-                    expect(err.message).toContain('Response data is undefined');
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne(request => request.url === '/api/articles/search');
-            req.flush({ success: false, error: 'Not found' });
-        });
-
-        it('should propagate HTTP 500 errors', done => {
-            spectator.service.searchArticles('test').subscribe({
-                error: (err: HttpErrorResponse) => {
-                    expect(err.status).toBe(500);
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne(request => request.url === '/api/articles/search');
-            req.flush('Server error', {
-                status: 500,
-                statusText: 'Internal Server Error',
-            });
-        });
-
-        it('should propagate HTTP 404 errors', done => {
-            spectator.service.searchArticles('test').subscribe({
-                error: (err: HttpErrorResponse) => {
-                    expect(err.status).toBe(404);
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne(request => request.url === '/api/articles/search');
-            req.flush('Not found', {
-                status: 404,
-                statusText: 'Not Found',
-            });
-        });
-    });
     describe('findArticleByTitle', () => {
         it('should call HTTP GET with the title param', done => {
             spectator.service.findArticleByTitle('ВИФСАИДА ГАЛИЛЕЙСКАЯ').subscribe(result => {
@@ -998,32 +608,6 @@ describe('ArticleApiService', () => {
     describe('news pages', () => {
         const ok = (data: unknown) => ({ success: true, data });
 
-        it('reads a news item from /api/news/show', () => {
-            spectator.service.getArticle(7, 'news').subscribe();
-
-            httpController.expectOne('/api/news/show/7').flush(ok({ articleId: 7 }));
-        });
-
-        it('reads a news version from /api/news/version-show', () => {
-            spectator.service.getVersionShow(70, 'news').subscribe();
-
-            httpController.expectOne('/api/news/version-show/70').flush(ok({ versionId: 70 }));
-        });
-
-        it('reads the news history from /api/news/history', () => {
-            spectator.service.getArticlesHistory({ articleId: 7 }, 'news').subscribe();
-
-            const req = httpController.expectOne(request => request.url === '/api/news/history');
-            expect(req.request.params.get('articleId')).toBe('7');
-            req.flush(ok({ items: [], total: 0, page: 1, pageSize: 25, totalPages: 0 }));
-        });
-
-        it('reads a news version for editing from /api/news/version', () => {
-            spectator.service.getArticleVersion(70, 'news').subscribe();
-
-            httpController.expectOne('/api/news/version/70').flush(ok({ versionId: 70 }));
-        });
-
         it('saves a news version through /api/news/save', () => {
             spectator.service.saveArticleVersion({ versionId: 70, content: 'Текст' }, 'news').subscribe();
 
@@ -1032,25 +616,10 @@ describe('ArticleApiService', () => {
             req.flush(ok({ versionId: 71 }));
         });
 
-        it('previews a news text through /api/news/preview', () => {
-            spectator.service.previewArticle({ content: 'Текст', articleId: 0 }, 'news').subscribe();
-
-            httpController.expectOne('/api/news/preview').flush(ok({ content: '<p>Текст</p>' }));
-        });
-
         it('moderates a news version through /api/news/moderate', () => {
             spectator.service.moderateVersion({ versionId: 70, approved: 1, comment: '' }, 'news').subscribe();
 
             httpController.expectOne('/api/news/moderate').flush(ok({ versionId: 70, articleId: 7, approved: 1 }));
-        });
-
-        it('reads two news versions from /api/news/versionpairs', () => {
-            spectator.service.getVersionPairs(70, 69, 'news').subscribe();
-
-            const req = httpController.expectOne(request => request.url === '/api/news/versionpairs');
-            expect(req.request.params.get('version1')).toBe('70');
-            expect(req.request.params.get('version2')).toBe('69');
-            req.flush(ok({ current: {}, previous: {} }));
         });
     });
 });

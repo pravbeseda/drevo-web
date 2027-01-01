@@ -11,7 +11,7 @@ import {
     createLinkedHereItemDtoList,
     createLinkedHereResponse,
 } from '../../mocks/linked-here';
-import { mockArticleViewData } from '../../mocks/articles';
+import { createArticleVersionDto, mockArticleViewData } from '../../mocks/articles';
 import { ArticlePage } from '../../pages/article.page';
 import { LinkedHereTabPage } from '../../pages/linkedhere-tab.page';
 
@@ -120,7 +120,7 @@ test.describe('LinkedHere tab', () => {
     test('clicking an item navigates to the corresponding article', async ({ authenticatedPage: page }) => {
         const items = createLinkedHereItemDtoList(1, 99);
         await mockLinkedHereApi(page, createLinkedHereResponse(items, { total: 1 }));
-        await mockArticleShow(page, 99, { ...ARTICLE, articleId: 99, title: 'Linker' });
+        await mockArticleShow(page, 99, createArticleVersionDto({ articleId: 99, title: 'Linker' }));
 
         await page.goto(`/articles/${ARTICLE_ID}/linkedhere`);
         await article.waitForReady();

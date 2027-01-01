@@ -1,11 +1,13 @@
 import { ArticleService } from '../../../services/articles/article.service';
 import { parsePositiveIntParam, readRouteParam } from '../../../shared/helpers/route-params';
-import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { ActivatedRouteSnapshot } from '@angular/router';
-import { Logger, LoggerService, readApiErrorBody } from '@drevo-web/core';
+import { Logger, LoggerService } from '@drevo-web/core';
 import { ApprovalStatus, PageKind, VersionPairs } from '@drevo-web/shared';
-import { Observable, catchError, of, shareReplay, tap } from 'rxjs';
+import { Observable, catchError, map, of, shareReplay, tap } from 'rxjs';
+
+/** Two versions to compare: a version with nothing before it has no comparison to show. */
+export type ComparedVersions = Required<VersionPairs>;
 
 @Injectable()
 export class DiffPageDataService {
@@ -14,7 +16,7 @@ export class DiffPageDataService {
 
     private readonly _isLoading = signal(true);
     private readonly _error = signal<string | undefined>(undefined);
-    private readonly _versionPairs = signal<VersionPairs | undefined>(undefined);
+    private readonly _versionPairs = signal<ComparedVersions | undefined>(undefined);
     private readonly _kind = signal<PageKind>('articles');
 
     readonly isLoading = this._isLoading.asReadonly();
@@ -23,7 +25,7 @@ export class DiffPageDataService {
     /** Whose versions are compared, from the route's data. */
     readonly kind = this._kind.asReadonly();
 
-    private _load$: Observable<VersionPairs | undefined> | undefined;
+    private _load$: Observable<ComparedVersions | undefined> | undefined;
     private _loadedParams: string | undefined;
 
     updateCurrentApproval(approved: ApprovalStatus, comment = ''): void {
@@ -35,7 +37,7 @@ export class DiffPageDataService {
         });
     }
 
-    load(snapshot: ActivatedRouteSnapshot): Observable<VersionPairs | undefined> {
+    load(snapshot: ActivatedRouteSnapshot): Observable<ComparedVersions | undefined> {
         const id1Param = readRouteParam(snapshot, 'id1') ?? readRouteParam(snapshot, 'id');
         const id2Param = readRouteParam(snapshot, 'id2');
         // The key is built from the values the load below uses, so that a
@@ -84,21 +86,22 @@ export class DiffPageDataService {
         }
 
         this._load$ = this.articleService.getVersionPairs(newer, older, kind).pipe(
+            map(({ current, previous }) => (previous ? { current, previous } : undefined)),
             tap(pairs => {
                 this._versionPairs.set(pairs);
                 this._isLoading.set(false);
+                if (!pairs) {
+                    this._error.set('Предыдущая версия не найдена');
+                    this.logger.info('No version to compare with', { currentId: newer });
+                    return;
+                }
                 this.logger.info('Version pairs loaded', {
                     currentId: pairs.current.versionId,
                     previousId: pairs.previous.versionId,
                 });
             }),
             catchError((err: unknown) => {
-                const errorCode = err instanceof HttpErrorResponse ? readApiErrorBody(err)?.errorCode : undefined;
-                if (errorCode === 'NO_PREVIOUS_VERSION') {
-                    this._error.set('Предыдущая версия не найдена');
-                } else {
-                    this._error.set('Ошибка загрузки данных');
-                }
+                this._error.set('Ошибка загрузки данных');
                 this._isLoading.set(false);
                 this.logger.error('Failed to load version pairs', err);
                 return of(undefined);

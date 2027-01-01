@@ -10,7 +10,7 @@ import {
     mockVersionPairs,
     bypassSsr,
 } from '../../fixtures';
-import { createArticleVersionDto, createVersionPairsResponse } from '../../mocks/articles';
+import { createArticleVersionDto, createVersionComparisonDto } from '../../mocks/articles';
 import { createArticleHistoryResponse, mockUsers } from '../../mocks';
 import { ArticlePage } from '../../pages/article.page';
 import { ModerationSheetPage } from '../../pages/moderation-sheet.page';
@@ -24,8 +24,8 @@ const PENDING_ARTICLE = createArticleVersionDto({
     versionId: 420,
     title: 'Тестовая статья',
     content: '<p>Содержимое тестовой статьи</p>',
-    approved: 0,
-    topics: [1],
+    moderation: 'pending',
+    sections: [1],
 });
 
 const APPROVED_ARTICLE = createArticleVersionDto({
@@ -33,8 +33,8 @@ const APPROVED_ARTICLE = createArticleVersionDto({
     versionId: 420,
     title: 'Тестовая статья',
     content: '<p>Содержимое тестовой статьи</p>',
-    approved: 1,
-    topics: [1],
+    moderation: 'approved',
+    sections: [1],
 });
 
 const PENDING_ARTICLE_NO_TOPICS = createArticleVersionDto({
@@ -42,8 +42,8 @@ const PENDING_ARTICLE_NO_TOPICS = createArticleVersionDto({
     versionId: 420,
     title: 'Тестовая статья',
     content: '<p>Содержимое тестовой статьи</p>',
-    approved: 0,
-    topics: [],
+    moderation: 'pending',
+    sections: [],
 });
 
 test.describe('Article moderation', () => {
@@ -104,7 +104,7 @@ test.describe('Article moderation', () => {
             await mockVersionPairs(
                 page,
                 420,
-                createVersionPairsResponse({ versionId: 420, content: 'Новый ихний дом.' }, { content: 'Старый дом.' }),
+                createVersionComparisonDto({ versionId: 420, content: 'Новый ихний дом.' }, { content: 'Старый дом.' }),
             );
             const sheet = new ModerationSheetPage(page);
             await article.openMobileMenu();
@@ -120,7 +120,7 @@ test.describe('Article moderation', () => {
         test('the profile of the author, opened from the sheet, takes the sheet along to the user page', async ({
             authenticatedPage: page,
         }) => {
-            await mockVersionPairs(page, 420, createVersionPairsResponse({ versionId: 420 }));
+            await mockVersionPairs(page, 420, createVersionComparisonDto({ versionId: 420 }));
             await mockUserProfile(page);
             await mockGlobalHistory(page, createArticleHistoryResponse([]));
             await mockNewsHistory(page, createArticleHistoryResponse([]));

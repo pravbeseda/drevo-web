@@ -32,9 +32,8 @@ describe('LinksService', () => {
             expect(linksApiService.checkLinks).not.toHaveBeenCalled();
         });
 
-        it('should delegate to LinksApiService for non-empty links', () => {
-            const mockResult = { link1: true, link2: false };
-            linksApiService.checkLinks.mockReturnValue(of(mockResult));
+        it('should give every link a status: the API names only those that lead nowhere', () => {
+            linksApiService.checkLinks.mockReturnValue(of(['link2']));
 
             let result: Record<string, boolean> | undefined;
             spectator.service.getLinkStatuses(['link1', 'link2']).subscribe(r => {
@@ -42,12 +41,12 @@ describe('LinksService', () => {
             });
 
             expect(linksApiService.checkLinks).toHaveBeenCalledWith(['link1', 'link2']);
-            expect(result).toEqual(mockResult);
+            expect(result).toEqual({ link1: true, link2: false });
         });
 
         it('should call checkLinks once when links count does not exceed MAX_LINKS', () => {
             const links = Array.from({ length: MAX_LINKS }, (_, i) => `link${i}`);
-            linksApiService.checkLinks.mockReturnValue(of({}));
+            linksApiService.checkLinks.mockReturnValue(of([]));
 
             spectator.service.getLinkStatuses(links).subscribe();
 
@@ -57,7 +56,7 @@ describe('LinksService', () => {
 
         it('should split links into batches of MAX_LINKS when array exceeds limit', () => {
             const links = Array.from({ length: MAX_LINKS + 1 }, (_, i) => `link${i}`);
-            linksApiService.checkLinks.mockReturnValue(of({}));
+            linksApiService.checkLinks.mockReturnValue(of([]));
 
             spectator.service.getLinkStatuses(links).subscribe();
 
@@ -68,17 +67,18 @@ describe('LinksService', () => {
 
         it('should merge results from all batches', () => {
             const links = Array.from({ length: MAX_LINKS + 1 }, (_, i) => `link${i}`);
-            const batch1Result = Object.fromEntries(links.slice(0, MAX_LINKS).map(l => [l, true]));
-            const batch2Result = { 'extra-link': false };
+            const [first] = links;
+            const last = links[MAX_LINKS];
 
-            linksApiService.checkLinks.mockReturnValueOnce(of(batch1Result)).mockReturnValueOnce(of(batch2Result));
+            linksApiService.checkLinks.mockReturnValueOnce(of([first])).mockReturnValueOnce(of([last]));
 
             let result: Record<string, boolean> | undefined;
             spectator.service.getLinkStatuses(links).subscribe(r => {
                 result = r;
             });
 
-            expect(result).toEqual({ ...batch1Result, ...batch2Result });
+            expect(Object.keys(result ?? {})).toHaveLength(links.length);
+            expect(links.filter(link => !result?.[link])).toEqual([first, last]);
         });
     });
 });

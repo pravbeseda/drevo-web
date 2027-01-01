@@ -11,9 +11,8 @@ import {
     mockNewsMeta,
     mockNewsSave,
     mockNewsShow,
-    mockNewsTopicsApi,
+    mockNewsSectionsApi,
     mockNewsVersion,
-    mockNewsVersionShow,
 } from '../../fixtures';
 import { getConfirmationDialogMessage } from '../../helpers/confirmation-dialog';
 import { getNotification } from '../../helpers/notification';
@@ -34,7 +33,7 @@ test.describe('News editing', () => {
     let editor: ArticleEditPage;
 
     test.beforeEach(async ({ authenticatedPage: page }) => {
-        await mockNewsTopicsApi(page);
+        await mockNewsSectionsApi(page);
         await mockNewsShow(page, NEWS_ID, NEWS);
         await mockArticlePreview(page);
         news = new NewsPage(page);
@@ -142,7 +141,7 @@ test.describe('News editing', () => {
     }) => {
         await bypassSsr(page, `**/news/${NEWS_ID}/version/${VERSION_ID}`);
         await mockAuthApi(page, mockUsers.moderator);
-        await mockNewsVersionShow(page, VERSION_ID, NEWS);
+        await mockNewsVersion(page, VERSION_ID, NEWS);
         await page.goto(`/news/${NEWS_ID}/version/${VERSION_ID}`);
         await news.waitForReady();
         await news.openMobileMenu();
@@ -161,7 +160,7 @@ test.describe('News creation without the right to edit', () => {
         const reason = 'Недостаточно прав для создания новостей';
         await mockAuthApi(page, reader);
         await mockEditCheck(page, { allowed: false, reason });
-        await mockNewsTopicsApi(page);
+        await mockNewsSectionsApi(page);
         await mockNewsHistory(page, createArticleHistoryResponse([]));
 
         await page.goto('/news/new');

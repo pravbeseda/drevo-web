@@ -31,7 +31,6 @@ describe('CalendarPageComponent', () => {
         next: 2027,
         months: [month(1, 'Январь'), month(2, 'Февраль')],
         legend: '<p class="legend-body">Пасха</p>',
-        disclaimer: '<p class="disclaimer-body">Внимание!</p>',
     };
 
     const render = (calendar: CalendarYearResolveResult, yearParam?: string): void => {
@@ -101,11 +100,22 @@ describe('CalendarPageComponent', () => {
         expect(spectator.component.tabs().map(tab => tab.testId)).toEqual(['year-current', 'year-next']);
     });
 
-    it('renders the legend and the disclaimer as server-formatted content', () => {
+    it('renders the legend as server-formatted content', () => {
         render(year);
 
-        const contents = spectator.queryAll('app-wiki-content');
-        expect(contents).toHaveLength(2);
+        expect(spectator.query('[data-testid="calendar-legend"] .legend-body')).toHaveText('Пасха');
+    });
+
+    it('warns that the calendar may be wrong and links to the official one', () => {
+        render(year);
+
+        expect(spectator.query('[data-testid="calendar-disclaimer"]')).toHaveText(
+            'Этот церковный календарь может содержать неточности.',
+        );
+        expect(spectator.query('[data-testid="calendar-disclaimer-link"]')).toHaveAttribute(
+            'href',
+            'http://www.mospat.ru/calendar/',
+        );
     });
 
     it('marks today when the page shows the current year', () => {

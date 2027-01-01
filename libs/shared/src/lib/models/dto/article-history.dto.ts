@@ -1,39 +1,29 @@
 /**
- * API request/response interfaces for article version history
- * These interfaces represent the raw API structure
+ * API request/response interfaces for the versions of articles and news
+ * (GET /api/v2/article-versions, /api/v2/news-versions)
  */
 
-import { ApprovalStatusDto } from './article.dto';
+import { ModerationDto, PageTitleDto, PageVersionDto } from './page.dto';
 
-/**
- * Query parameters for GET /api/articles/history
- */
+/** The filters narrow the list together. */
 export interface ArticleHistoryRequestDto {
     readonly page?: number;
     readonly pageSize?: number;
-    readonly approved?: ApprovalStatusDto;
-    readonly author?: string;
-    readonly articleId?: number;
+    readonly moderation?: ModerationDto;
+    /** `users.id`. */
+    readonly authorId?: number;
+    readonly pageId?: number;
     readonly excludeCancelled?: boolean;
 }
 
-/**
- * Single article history item from API
- */
+/** A version of a page, as a list shows it */
 export interface ArticleHistoryItemDto {
-    readonly versionId: number;
-    readonly articleId: number;
-    readonly title: string;
-    readonly author: string;
-    readonly date: string; // ISO 8601
-    readonly approved: ApprovalStatusDto;
-    readonly new: boolean;
-    readonly info: string;
-    readonly comment: string;
-    /** Characters added against the diff base; sent for pending versions only. */
-    readonly addedChars?: number;
-    /** Characters removed against the diff base; sent for pending versions only. */
-    readonly removedChars?: number;
+    readonly page: PageTitleDto;
+    readonly version: PageVersionDto;
+    /** Whether the page began with it: there is no earlier version to compare it with. */
+    readonly isFirst: boolean;
+    /** In characters; null for all but a moderator, and for a version that does not wait for one. */
+    readonly editSize: { readonly added: number; readonly removed: number } | null;
 }
 
 /**

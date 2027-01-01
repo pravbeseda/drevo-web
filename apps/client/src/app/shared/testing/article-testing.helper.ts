@@ -9,7 +9,6 @@ export function createMockArticle(overrides: Partial<ArticleVersion> = {}): Arti
         author: 'Author',
         date: new Date('2024-01-15'),
         redirect: false,
-        new: false,
         approved: 1,
         info: '',
         comment: '',

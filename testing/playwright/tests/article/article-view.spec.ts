@@ -4,7 +4,7 @@ import {
     mockArticleShow,
     mockArticleShowNotFound,
     mockArticleShowError,
-    mockArticleVersionShow,
+    mockArticleVersion,
     bypassSsr,
 } from '../../fixtures';
 import { getNotification } from '../../helpers/notification';
@@ -85,7 +85,7 @@ test.describe('Article view', () => {
             // how the address is reachable at all.
             const requestedIds: string[] = [];
             page.on('request', request => {
-                const match = /\/api\/articles\/show\/(\d+)$/.exec(new URL(request.url()).pathname);
+                const match = /\/api\/v2\/articles\/(\d+)$/.exec(new URL(request.url()).pathname);
                 if (match) requestedIds.push(match[1]);
             });
             await mockArticleShow(
@@ -148,7 +148,7 @@ test.describe('Article view', () => {
     test.describe('Version tab', () => {
         test.beforeEach(async ({ authenticatedPage: page }) => {
             await mockArticleShow(page, ARTICLE_ID, ARTICLE);
-            await mockArticleVersionShow(page, VERSION_ID, VERSION);
+            await mockArticleVersion(page, VERSION_ID, VERSION);
             article = new ArticlePage(page);
             await page.goto(`/articles/${ARTICLE_ID}/version/${VERSION_ID}`);
             await article.versionBanner.waitFor({ state: 'visible' });
@@ -179,7 +179,10 @@ test.describe('Article view', () => {
         authenticatedPage: page,
     }) => {
         await mockArticleShow(page, ARTICLE_ID, ARTICLE);
-        await mockArticleVersionShow(page, VERSION_ID, { ...VERSION, approved: 1 });
+        await mockArticleVersion(page, VERSION_ID, {
+            ...VERSION,
+            version: { ...VERSION.version, moderation: 'approved' },
+        });
         article = new ArticlePage(page);
         await page.goto(`/articles/${ARTICLE_ID}/version/${VERSION_ID}`);
 

@@ -78,6 +78,7 @@ function createActivity(): UserMonthActivityDto[] {
 /** Create a UserProfileDto, as `/api/v2/users/{login}` and `/api/v2/users/by-name/{name}` answer */
 export function createUserProfileDto(overrides: Partial<UserProfileDto> = {}): UserProfileDto {
     return {
+        id: 501,
         login: 'nikolaya',
         name: 'Николай А.',
         role: 'moder',

@@ -22,7 +22,7 @@ describe('CalendarService', () => {
         dayOfMonth,
         articleTitle: `${dayOfMonth} ДЕКАБРЯ`,
         articleId: 100 + dayOfMonth,
-        fast: false,
+        isFast: false,
         feast: null,
         ...overrides,
     });
@@ -32,11 +32,10 @@ describe('CalendarService', () => {
 
     const yearDto = (weeks: readonly CalendarWeekDto[] = [firstWeek]): CalendarYearDto => ({
         year: 2026,
-        prev: 2025,
-        next: 2027,
+        previousYear: 2025,
+        nextYear: 2027,
         months: [{ number: 1, name: 'Январь', weeks }],
         legend: '<legend>',
-        disclaimer: '<disclaimer>',
     });
 
     const resolveYear = (dto: CalendarYearDto): CalendarYear => {
@@ -79,7 +78,7 @@ describe('CalendarService', () => {
     });
 
     it('turns a missing article and a missing feast into absence', () => {
-        const week: CalendarWeekDto = [day(5, { articleId: null, feast: null, fast: true })];
+        const week: CalendarWeekDto = [day(5, { articleId: null, feast: null, isFast: true })];
 
         const mapped = resolveYear(yearDto([week])).months[0].weeks[0][0];
 
@@ -96,17 +95,16 @@ describe('CalendarService', () => {
     });
 
     it('turns the neighbouring years into absence at the ends of the range', () => {
-        const result = resolveYear({ ...yearDto(), prev: null, next: null });
+        const result = resolveYear({ ...yearDto(), previousYear: null, nextYear: null });
 
         expect(result.prev).toBeUndefined();
         expect(result.next).toBeUndefined();
     });
 
-    it('passes the legend and the disclaimer through untouched', () => {
+    it('passes the legend through untouched', () => {
         const result = resolveYear(yearDto());
 
         expect(result.legend).toBe('<legend>');
-        expect(result.disclaimer).toBe('<disclaimer>');
         expect(result.months[0].name).toBe('Январь');
     });
 });

@@ -7,7 +7,7 @@ import {
     bypassSsr,
 } from '../../fixtures';
 import { contrastRatio } from '../../helpers/contrast';
-import { createVersionPairsResponse } from '../../mocks/articles';
+import { createVersionComparisonDto } from '../../mocks/articles';
 import { DiffPage } from '../../pages/diff.page';
 import { LayoutPage } from '../../pages/layout.page';
 
@@ -78,7 +78,7 @@ test.describe('Diff page', () => {
         await mockVersionPairs(
             page,
             VERSION1,
-            createVersionPairsResponse({ content: 'Первая строка\nТретья строка' }, { content: OLD_THREE_LINES }),
+            createVersionComparisonDto({ content: 'Первая строка\nТретья строка' }, { content: OLD_THREE_LINES }),
         );
         const diff = new DiffPage(page);
         const layout = new LayoutPage(page);
@@ -97,7 +97,7 @@ test.describe('Diff page', () => {
         await mockVersionPairs(
             page,
             VERSION1,
-            createVersionPairsResponse({ content: `${unchanged}\nНовая` }, { content: `${unchanged}\nСтарая` }),
+            createVersionComparisonDto({ content: `${unchanged}\nНовая` }, { content: `${unchanged}\nСтарая` }),
         );
         await page.addInitScript(() => {
             localStorage.setItem('drevo-theme', 'dark');

@@ -17,10 +17,10 @@
     (hideCancelledChange)="onHideCancelledChange($event)"
 />
 
-@if (author(); as login) {
+@if (authorName(); as name) {
     <app-history-author-banner
         class="page-history__author"
-        [login]="login"
+        [name]="name"
         (cleared)="clearAuthor()"
     />
 }

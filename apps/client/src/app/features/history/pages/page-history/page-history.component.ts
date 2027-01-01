@@ -16,7 +16,7 @@ import { map } from 'rxjs';
 
 /** The login whose versions the address asks for: `?author=` is how a profile links to the history. */
 function authorOf(params: ParamMap): string | undefined {
-    return params.get('author') ?? undefined;
+    return params.get('author') || undefined;
 }
 
 const BASE_FILTERS: readonly FilterEntry<HistoryFilter>[] = [
@@ -50,6 +50,7 @@ export class PageHistoryComponent implements OnInit {
     readonly activeFilter = this.service.activeFilter;
     readonly hideCancelled = this.service.hideCancelled;
     readonly author = this.service.author;
+    readonly authorName = this.service.authorName;
 
     /** A reader who may edit adds a news item, as /api/news/create requires; the editor lives at /news/new. */
     readonly canAddNews = computed(() => this.kind() === 'news' && (this.user()?.permissions.canEdit ?? false));

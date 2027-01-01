@@ -1,6 +1,7 @@
 export { test } from './auth.fixture';
 export { expect } from '@playwright/test';
 export {
+    ARTICLES_LIST_RE,
     mockAuthApi,
     mockEditCheck,
     mockLoginSuccess,
@@ -42,12 +43,10 @@ export {
     mockNewsMeta,
     mockNewsSave,
     mockNewsShow,
-    mockNewsTopicsApi,
+    mockNewsSectionsApi,
     mockNewsVersion,
-    mockNewsVersionShow,
     mockArticleShowNotFound,
     mockArticleShowError,
-    mockArticleVersionShow,
     mockArticleHistory,
     mockArticleHistoryError,
     mockLinkedHereApi,

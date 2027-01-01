@@ -2,9 +2,10 @@ import { environment } from '../../../environments/environment';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { SKIP_ERROR_FOR_STATUSES } from '@drevo-web/core';
-import { ApiResponse, CalendarYearDto, assertIsDefined } from '@drevo-web/shared';
+import { CalendarYearDto } from '@drevo-web/shared';
 import { Observable } from 'rxjs';
-import { map } from 'rxjs/operators';
+
+const NOT_FOUND_STATUS = 404;
 
 /**
  * Low-level API service for the Orthodox calendar.
@@ -17,23 +18,16 @@ export class CalendarApiService {
     private readonly http = inject(HttpClient);
 
     /**
-     * The year's months, plus the legend and the disclaimer as HTML.
+     * The year's months, plus the legend as HTML.
      *
-     * A year outside the supported range answers 400, which is a routing
+     * A year outside the supported range answers 404, which is a routing
      * outcome rather than a failure worth a toast — the page turns it into the
      * error component.
      */
     getYear(year: number): Observable<CalendarYearDto> {
-        return this.http
-            .get<ApiResponse<CalendarYearDto>>(`${this.apiUrl}/api/calendar/year/${year}`, {
-                withCredentials: true,
-                context: new HttpContext().set(SKIP_ERROR_FOR_STATUSES, [400]),
-            })
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+        return this.http.get<CalendarYearDto>(`${this.apiUrl}/api/v2/calendar/${year}`, {
+            withCredentials: true,
+            context: new HttpContext().set(SKIP_ERROR_FOR_STATUSES, [NOT_FOUND_STATUS]),
+        });
     }
 }

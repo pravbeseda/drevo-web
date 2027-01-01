@@ -33,5 +33,4 @@ export interface CalendarYear {
     readonly next?: number;
     readonly months: readonly CalendarMonth[];
     readonly legend: string;
-    readonly disclaimer: string;
 }

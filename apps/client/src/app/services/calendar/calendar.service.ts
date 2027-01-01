@@ -26,11 +26,10 @@ export class CalendarService {
     private mapYear(dto: CalendarYearDto): CalendarYear {
         return {
             year: dto.year,
-            prev: dto.prev ?? undefined,
-            next: dto.next ?? undefined,
+            prev: dto.previousYear ?? undefined,
+            next: dto.nextYear ?? undefined,
             months: dto.months.map(month => this.mapMonth(month, dto.year)),
             legend: dto.legend,
-            disclaimer: dto.disclaimer,
         };
     }
 
@@ -52,7 +51,7 @@ export class CalendarService {
             isoDate: `${year}-${pad(month)}-${pad(dto.dayOfMonth)}`,
             articleTitle: dto.articleTitle,
             articleId: dto.articleId ?? undefined,
-            fast: dto.fast,
+            fast: dto.isFast,
             feast: dto.feast ?? undefined,
             weekend: slot >= FIRST_WEEKEND_SLOT,
         };

@@ -19,21 +19,21 @@ import {
     ArticleLinkedHereResponseDto,
     ArticleSearchParams,
     ArticleSearchResponse,
-    ArticleSearchResult,
     ArticleSearchResponseDto,
-    ArticleSearchResultDto,
     ArticleVersion,
-    ArticleVersionDto,
     CreateArticleRequest,
     EditCheck,
+    ModerationDto,
     ModerationResult,
+    OpenedPageDto,
     PageKind,
+    PageVersionDto,
+    REVIEW_TARGET,
     RenameArticleResponse,
     SaveArticleVersionRequest,
     SaveArticleVersionResponseDto,
     SaveArticleVersionResult,
     VersionForDiff,
-    VersionForDiffDto,
     VersionPairs,
     assertIsDefined,
     parseCalendarDate,
@@ -43,6 +43,20 @@ import { Observable, Subject, forkJoin } from 'rxjs';
 import { map, tap } from 'rxjs/operators';
 
 const EDIT_REFUSED_REASON = 'Редактирование недоступно';
+
+/** `/api/v2/` names the statuses; the app and the v1 writes have numbers for them. */
+const APPROVAL_STATUS: Readonly<Record<ModerationDto, ApprovalStatus>> = {
+    approved: ApprovalStatus.Approved,
+    pending: ApprovalStatus.Pending,
+    rejected: ApprovalStatus.Rejected,
+    cancelled: ApprovalStatus.Cancelled,
+};
+const MODERATION: Readonly<Record<ApprovalStatus, ModerationDto>> = {
+    [ApprovalStatus.Approved]: 'approved',
+    [ApprovalStatus.Pending]: 'pending',
+    [ApprovalStatus.Rejected]: 'rejected',
+    [ApprovalStatus.Cancelled]: 'cancelled',
+};
 
 /**
  * Main service for article-related operations.
@@ -66,24 +80,24 @@ export class ArticleService {
      * Get article by ID.
      *
      * @param id - Article ID
-     * @param kind - Page kind: articles and news share the version endpoints
+     * @param kind - Page kind: an article or a news item
      * @returns Observable with mapped article
      */
     getArticle(id: number, kind: PageKind = 'articles'): Observable<ArticleVersion> {
-        return this.articleApiService.getArticle(id, kind).pipe(map(response => this.mapArticleVersion(response)));
+        return this.articleApiService.getArticle(id, kind).pipe(map(page => this.mapPageVersion(page, page.html)));
     }
 
     /**
      * Get article version for viewing
      *
      * @param versionId - Version ID
-     * @param kind - Page kind: articles and news share the version endpoints
+     * @param kind - Page kind: an article or a news item
      * @returns Observable with mapped article version
      */
     getVersionShow(versionId: number, kind: PageKind = 'articles'): Observable<ArticleVersion> {
         return this.articleApiService
-            .getVersionShow(versionId, kind)
-            .pipe(map(response => this.mapArticleVersion(response)));
+            .getVersion(versionId, kind)
+            .pipe(map(version => this.mapPageVersion(version, version.html)));
     }
 
     /**
@@ -94,8 +108,8 @@ export class ArticleService {
      */
     getArticleVersion(versionId: number, kind: PageKind = 'articles'): Observable<ArticleVersion> {
         return this.articleApiService
-            .getArticleVersion(versionId, kind)
-            .pipe(map(response => this.mapArticleVersion(response)));
+            .getVersion(versionId, kind)
+            .pipe(map(version => this.mapPageVersion(version, version.markup)));
     }
 
     /**
@@ -109,7 +123,7 @@ export class ArticleService {
 
         return this.articleApiService
             .searchArticles(query, page, pageSize)
-            .pipe(map(response => this.mapSearchResponse(response)));
+            .pipe(map(response => this.mapArticleList(response)));
     }
 
     /**
@@ -123,13 +137,13 @@ export class ArticleService {
 
         return this.articleApiService
             .getLinkedHere(title, query, page, pageSize)
-            .pipe(map(response => this.mapLinkedHereResponse(response)));
+            .pipe(map(response => this.mapArticleList(response)));
     }
 
     getCounts(articleId: number): Observable<ArticleCounts> {
         return this.articleApiService
             .getCounts(articleId)
-            .pipe(map(response => ({ news: response.news, forum: response.forum })));
+            .pipe(map(response => ({ news: response.news, forum: response.topics })));
     }
 
     /**
@@ -215,21 +229,34 @@ export class ArticleService {
      * Preview formatted article content without saving
      *
      * @param content - Raw wiki content to format
-     * @param articleId - Article ID for internal links resolution
+     * @param articleId - ID of the page, 0 for one that does not exist yet
      * @returns Observable with formatted HTML string
      */
     previewArticle(content: string, articleId: number, kind: PageKind = 'articles'): Observable<string> {
         return this.articleApiService
-            .previewArticle({ content, articleId }, kind)
-            .pipe(map(response => response.content));
+            .previewArticle({
+                kind: REVIEW_TARGET[kind],
+                markup: content,
+                ...(kind === 'news' && articleId > 0 ? { newsId: articleId } : {}),
+            })
+            .pipe(map(response => response.html));
     }
 
     getArticlesHistory(
         params: ArticleHistoryParams = {},
         kind: PageKind = 'articles',
     ): Observable<ArticleHistoryResponse> {
+        const { articleId, approved, ...rest } = params;
+
         return this.articleApiService
-            .getArticlesHistory(params, kind)
+            .getArticlesHistory(
+                {
+                    ...rest,
+                    pageId: articleId,
+                    moderation: approved === undefined ? undefined : MODERATION[approved],
+                },
+                kind,
+            )
             .pipe(map(response => this.mapHistoryResponse(response)));
     }
 
@@ -241,16 +268,16 @@ export class ArticleService {
      *
      * @param versionId - The version in question
      * @param articleId - The page it belongs to
-     * @param kind - Page kind: articles and news share the version endpoints
+     * @param kind - Page kind: an article or a news item
      * @returns Observable with the answer; a failure is the caller's to handle, no toast is shown
      */
     hasNewerVersion(versionId: number, articleId: number, kind: PageKind = 'articles'): Observable<boolean> {
         const context = new HttpContext().set(SKIP_ERROR_NOTIFICATION, true);
-        const newestOf = (approved: ApprovalStatus): Observable<ArticleHistoryResponseDto> =>
-            this.articleApiService.getArticlesHistory({ articleId, approved, pageSize: 1 }, kind, context);
+        const newestOf = (moderation: ModerationDto): Observable<ArticleHistoryResponseDto> =>
+            this.articleApiService.getArticlesHistory({ pageId: articleId, moderation, pageSize: 1 }, kind, context);
 
-        return forkJoin([newestOf(ApprovalStatus.Approved), newestOf(ApprovalStatus.Pending)]).pipe(
-            map(responses => responses.some(({ items }) => items.some(item => item.versionId > versionId))),
+        return forkJoin([newestOf('approved'), newestOf('pending')]).pipe(
+            map(responses => responses.some(({ items }) => items.some(item => item.version.id > versionId))),
         );
     }
 
@@ -272,39 +299,53 @@ export class ArticleService {
         return this.articleApiService.updateTopics(articleId, topics);
     }
 
-    private mapArticleVersion(response: ArticleVersionDto): ArticleVersion {
+    private mapPageVersion(page: OpenedPageDto, content: string): ArticleVersion {
+        return { ...this.mapPage(page), ...this.mapVersion(page.version), content };
+    }
+
+    private mapPage(
+        page: OpenedPageDto,
+    ): Pick<ArticleVersion, 'articleId' | 'title' | 'redirect' | 'topics' | 'newsDate'> {
+        if ('article' in page) {
+            const { id, title, isRedirect, sections } = page.article;
+            return { articleId: id, title, redirect: isRedirect, topics: sections.map(section => section.id) };
+        }
+
+        const { id, title, publishedOn, section } = page.newsItem;
         return {
-            articleId: response.articleId,
-            versionId: response.versionId,
-            title: response.title,
-            content: response.content,
-            author: response.author,
-            date: parseDate(response.date),
-            redirect: response.redirect === 1,
-            new: response.new,
-            approved: response.approved,
-            info: response.info,
-            comment: response.comment,
-            topics: response.topics ?? [],
-            ...(response.newsDate ? { newsDate: parseCalendarDate(response.newsDate) } : {}),
+            articleId: id,
+            title,
+            redirect: false,
+            topics: section ? [section.id] : [],
+            ...(publishedOn ? { newsDate: parseCalendarDate(publishedOn) } : {}),
         };
     }
 
-    private mapSearchResponse(response: ArticleSearchResponseDto): ArticleSearchResponse {
+    private mapVersion(
+        version: PageVersionDto,
+    ): Pick<ArticleVersion, 'versionId' | 'author' | 'date' | 'approved' | 'info' | 'comment'> {
         return {
-            items: response.items.map(item => this.mapSearchResult(item)),
+            versionId: version.id,
+            author: version.author?.name ?? '',
+            date: parseDate(version.createdAt),
+            approved: APPROVAL_STATUS[version.moderation],
+            info: version.summary ?? '',
+            comment: version.moderatorNote ?? '',
+        };
+    }
+
+    /** The search and the backlinks answer a list of the same articles. */
+    private mapArticleList(response: ArticleSearchResponseDto | ArticleLinkedHereResponseDto): ArticleSearchResponse {
+        return {
+            items: response.items.map(item => ({
+                id: item.id,
+                title: item.title,
+                highlightedTitle: item.highlightedTitle ?? undefined,
+            })),
             total: response.total,
             page: response.page,
             pageSize: response.pageSize,
             totalPages: response.totalPages,
-        };
-    }
-
-    private mapSearchResult(item: ArticleSearchResultDto): ArticleSearchResult {
-        return {
-            id: item.id,
-            title: item.title,
-            highlightedTitle: item.highlightedTitle,
         };
     }
 
@@ -331,20 +372,6 @@ export class ArticleService {
         };
     }
 
-    private mapLinkedHereResponse(response: ArticleLinkedHereResponseDto): ArticleLinkedHereResponse {
-        return {
-            items: response.items.map(item => ({
-                id: item.id,
-                title: item.title,
-                highlightedTitle: item.highlightedTitle,
-            })),
-            total: response.total,
-            page: response.page,
-            pageSize: response.pageSize,
-            totalPages: response.totalPages,
-        };
-    }
-
     private mapHistoryResponse(response: ArticleHistoryResponseDto): ArticleHistoryResponse {
         return {
             items: response.items.map(item => this.mapHistoryItem(item)),
@@ -356,51 +383,34 @@ export class ArticleService {
     }
 
     /**
-     * Get two versions for diff comparison
+     * Get a version beside the one it is compared with
      *
      * @param version1 - Primary version ID
-     * @param version2 - Optional secondary version ID (auto-detected if omitted)
-     * @param kind - Page kind: articles and news share the version endpoints
-     * @returns Observable with mapped version pairs
+     * @param version2 - Optional secondary version ID (picked by the backend if omitted)
+     * @param kind - Page kind: an article or a news item
+     * @returns Observable with mapped version pairs, without the previous one when there is none
      */
     getVersionPairs(version1: number, version2?: number, kind: PageKind = 'articles'): Observable<VersionPairs> {
         return this.articleApiService.getVersionPairs(version1, version2, kind).pipe(
-            map(response => ({
-                current: this.mapVersionForDiff(response.current),
-                previous: this.mapVersionForDiff(response.previous),
-            })),
+            map(({ page, base, ...current }) => {
+                const mapCompared = ({ version, markup }: typeof current): VersionForDiff => ({
+                    articleId: page.id,
+                    title: page.title,
+                    ...this.mapVersion(version),
+                    content: markup,
+                });
+                return { current: mapCompared(current), previous: base ? mapCompared(base) : undefined };
+            }),
         );
     }
 
     private mapHistoryItem(item: ArticleHistoryItemDto): ArticleHistoryItem {
         return {
-            versionId: item.versionId,
-            articleId: item.articleId,
-            title: item.title,
-            author: item.author,
-            date: parseDate(item.date),
-            approved: item.approved,
-            isNew: item.new,
-            info: item.info,
-            comment: item.comment,
-            editSize:
-                item.addedChars !== undefined && item.removedChars !== undefined
-                    ? { added: item.addedChars, removed: item.removedChars }
-                    : undefined,
-        };
-    }
-
-    private mapVersionForDiff(dto: VersionForDiffDto): VersionForDiff {
-        return {
-            articleId: dto.articleId,
-            versionId: dto.versionId,
-            content: dto.content,
-            author: dto.author,
-            date: parseDate(dto.date),
-            title: dto.title,
-            info: dto.info,
-            approved: dto.approved,
-            comment: dto.comment ?? '',
+            articleId: item.page.id,
+            title: item.page.title,
+            ...this.mapVersion(item.version),
+            isNew: item.isFirst,
+            editSize: item.editSize ?? undefined,
         };
     }
 }

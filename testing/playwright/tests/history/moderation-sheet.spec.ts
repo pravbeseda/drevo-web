@@ -10,11 +10,11 @@ import {
     bypassSsr,
 } from '../../fixtures';
 import { mockUsers } from '../../mocks';
-import { createVersionPairsResponse } from '../../mocks/articles';
+import { createVersionComparisonDto, PageVersionOptions } from '../../mocks/articles';
 import { DiffPage } from '../../pages/diff.page';
 import { ModerationSheetPage } from '../../pages/moderation-sheet.page';
 import { ReviewBlockPage } from '../../pages/review-block.page';
-import { ApprovalStatus, ReviewDto, ReviewStatus, User, VersionForDiffDto } from '@drevo-web/shared';
+import { ReviewDto, ReviewStatus, User } from '@drevo-web/shared';
 
 const VERSION = 200;
 const FILLER = Array.from({ length: 8 }, (_, i) => `Неизменная строка ${i + 1}.`).join('\n');
@@ -93,14 +93,14 @@ async function top(locator: Locator): Promise<number> {
 async function openSheet(
     page: Page,
     user: User = mockUsers.moderator,
-    current: Partial<VersionForDiffDto> = {},
+    current: PageVersionOptions = {},
 ): Promise<{ diff: DiffPage; sheet: ModerationSheetPage }> {
     await bypassSsr(page, '**/history/articles/diff/**');
     await mockAuthApi(page, user);
     await mockVersionPairs(
         page,
         VERSION,
-        createVersionPairsResponse({ content: CURRENT, ...current }, { content: PREVIOUS }),
+        createVersionComparisonDto({ content: CURRENT, ...current }, { content: PREVIOUS }),
     );
     const diff = new DiffPage(page);
     const sheet = new ModerationSheetPage(page);
@@ -318,7 +318,7 @@ test.describe('Moderation sheet reviews', () => {
 
     test('keeps the reviews to one line above the text until they are opened', async ({ authenticatedPage: page }) => {
         await mockReviewsList(page, [saved]);
-        const { sheet } = await openSheet(page, reviewingModerator, { approved: ApprovalStatus.Pending });
+        const { sheet } = await openSheet(page, reviewingModerator, { moderation: 'pending' });
 
         await expect(sheet.reviews.toggle).toHaveAttribute('aria-expanded', 'false');
         await expect(sheet.reviews.commentCount).toHaveText('1');
@@ -356,7 +356,7 @@ test.describe('Moderation sheet reviews', () => {
     test('shares a vote left in the sheet with the page under it', async ({ authenticatedPage: page }) => {
         await mockReviewsList(page, [saved]);
         await mockReviewSet(page, [saved, mine]);
-        const { sheet } = await openSheet(page, reviewingModerator, { approved: ApprovalStatus.Pending });
+        const { sheet } = await openSheet(page, reviewingModerator, { moderation: 'pending' });
 
         await sheet.reviews.toggle.click();
         await sheet.reviews.selectStatus(ReviewStatus.Approve);

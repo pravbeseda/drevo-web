@@ -15,6 +15,7 @@ describe('UserProfileApiService', () => {
     });
 
     const dto: UserProfileDto = {
+        id: 501,
         login: 'nikolaya',
         name: 'Николай А.',
         role: 'moder',
