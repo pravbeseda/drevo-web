@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
 import { LinksApiService } from './links-api.service';
 
-const CHECK_URL = '/api/wiki-links/check';
+const CHECK_URL = '/api/v2/wiki/link-check';
 
 describe('LinksApiService', () => {
     let spectator: SpectatorService<LinksApiService>;
@@ -28,76 +28,23 @@ describe('LinksApiService', () => {
     });
 
     describe('checkLinks', () => {
-        it('should send POST request to /api/wiki-links/check', () => {
-            spectator.service.checkLinks(['link1']).subscribe();
-
-            const req = httpController.expectOne(CHECK_URL);
-            expect(req.request.method).toBe('POST');
-            req.flush({ success: true, data: { link1: { isExist: true } } });
-        });
-
-        it('should send links as JSON body', () => {
+        it('should send the links as the targets to check', () => {
             spectator.service.checkLinks(['link1', 'link2']).subscribe();
 
             const req = httpController.expectOne(CHECK_URL);
-            expect(req.request.body).toEqual({ links: ['link1', 'link2'] });
-            req.flush({
-                success: true,
-                data: {
-                    link1: { isExist: true },
-                    link2: { isExist: false },
-                },
-            });
-        });
-
-        it('should send request with credentials', () => {
-            spectator.service.checkLinks(['link1']).subscribe();
-
-            const req = httpController.expectOne(CHECK_URL);
+            expect(req.request.method).toBe('POST');
             expect(req.request.withCredentials).toBe(true);
-            req.flush({ success: true, data: { link1: { isExist: true } } });
+            expect(req.request.body).toEqual({ targets: ['link1', 'link2'] });
+            req.flush({ missing: [] });
         });
 
-        it('should map response to Record<string, boolean>', () => {
-            let result: Record<string, boolean> | undefined;
-            spectator.service.checkLinks(['link1', 'link2']).subscribe(r => {
-                result = r;
-            });
+        it('should return the links that lead nowhere', () => {
+            let result: readonly string[] | undefined;
+            spectator.service.checkLinks(['link1', 'link2']).subscribe(missing => (result = missing));
 
-            httpController.expectOne(CHECK_URL).flush({
-                success: true,
-                data: {
-                    link1: { isExist: true },
-                    link2: { isExist: false },
-                },
-            });
+            httpController.expectOne(CHECK_URL).flush({ missing: ['link2'] });
 
-            expect(result).toEqual({ link1: true, link2: false });
-        });
-
-        it('should handle empty response data', () => {
-            let result: Record<string, boolean> | undefined;
-            spectator.service.checkLinks(['link1']).subscribe(r => {
-                result = r;
-            });
-
-            httpController.expectOne(CHECK_URL).flush({
-                success: true,
-                data: {},
-            });
-
-            expect(result).toEqual({});
-        });
-
-        it('should throw when response.data is undefined', done => {
-            spectator.service.checkLinks(['link1']).subscribe({
-                error: (err: Error) => {
-                    expect(err.message).toContain('Response data is undefined');
-                    done();
-                },
-            });
-
-            httpController.expectOne(CHECK_URL).flush({ success: true, data: undefined });
+            expect(result).toEqual(['link2']);
         });
     });
 });

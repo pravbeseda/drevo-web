@@ -882,19 +882,19 @@ export async function holdArticleSave(page: Page): Promise<(status: number) => v
     return refuse;
 }
 
-/** Mock POST /api/articles/preview — success, returns formatted HTML */
+/** Mock POST /api/v2/wiki/preview — success, returns formatted HTML */
 export async function mockArticlePreview(page: Page, html = '<p>Отформатированный текст</p>'): Promise<void> {
-    await page.route('**/api/articles/preview', route => {
+    await page.route('**/api/v2/wiki/preview', route => {
         if (route.request().method() !== 'POST') return route.fallback();
-        return route.fulfill({ json: apiSuccess({ content: html }) });
+        return route.fulfill({ json: { html } });
     });
 }
 
-/** Mock POST /api/articles/preview — error */
+/** Mock POST /api/v2/wiki/preview — error */
 export async function mockArticlePreviewError(page: Page, status = 500): Promise<void> {
-    await page.route('**/api/articles/preview', route => {
+    await page.route('**/api/v2/wiki/preview', route => {
         if (route.request().method() !== 'POST') return route.fallback();
-        return route.fulfill({ status, json: apiError('Internal server error') });
+        return fulfillProblem(route, status, 'Internal Server Error');
     });
 }
 

@@ -28,6 +28,7 @@ import {
     EditCheck,
     ModerationResult,
     PageKind,
+    REVIEW_TARGET,
     RenameArticleResponse,
     SaveArticleVersionRequest,
     SaveArticleVersionResponseDto,
@@ -215,13 +216,17 @@ export class ArticleService {
      * Preview formatted article content without saving
      *
      * @param content - Raw wiki content to format
-     * @param articleId - Article ID for internal links resolution
+     * @param articleId - ID of the page, 0 for one that does not exist yet
      * @returns Observable with formatted HTML string
      */
     previewArticle(content: string, articleId: number, kind: PageKind = 'articles'): Observable<string> {
         return this.articleApiService
-            .previewArticle({ content, articleId }, kind)
-            .pipe(map(response => response.content));
+            .previewArticle({
+                kind: REVIEW_TARGET[kind],
+                markup: content,
+                ...(kind === 'news' && articleId > 0 ? { newsId: articleId } : {}),
+            })
+            .pipe(map(response => response.html));
     }
 
     getArticlesHistory(

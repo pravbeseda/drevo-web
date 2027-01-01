@@ -1,13 +1,9 @@
 import { environment } from '../../../environments/environment';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { ApiResponse, assertIsDefined } from '@drevo-web/shared';
+import { LinkCheckRequestDto, LinkCheckResponseDto } from '@drevo-web/shared';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
-
-interface LinksCheckResponse {
-    [key: string]: { isExist: boolean };
-}
 
 /**
  * Low-level API service for links-related HTTP requests.
@@ -22,27 +18,16 @@ export class LinksApiService {
     private readonly http = inject(HttpClient);
 
     /**
-     * Check if links exist
+     * Check which links lead to no article
      *
-     * @param links - Array of link keys to check
-     * @returns Observable with record of link existence statuses
+     * @param links - The targets of the links, as they are typed
+     * @returns Observable with those of them that lead nowhere
      */
-    checkLinks(links: string[]): Observable<Record<string, boolean>> {
+    checkLinks(links: readonly string[]): Observable<readonly string[]> {
+        const request: LinkCheckRequestDto = { targets: links };
+
         return this.http
-            .post<ApiResponse<LinksCheckResponse>>(
-                `${this.apiUrl}/api/wiki-links/check`,
-                { links },
-                { withCredentials: true },
-            )
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    const result: Record<string, boolean> = {};
-                    Object.entries(response.data).forEach(([key, value]) => {
-                        result[key] = value.isExist;
-                    });
-                    return result;
-                }),
-            );
+            .post<LinkCheckResponseDto>(`${this.apiUrl}/api/v2/wiki/link-check`, request, { withCredentials: true })
+            .pipe(map(response => response.missing));
     }
 }

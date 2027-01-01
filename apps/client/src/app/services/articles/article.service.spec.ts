@@ -7,7 +7,6 @@ import {
     ArticleHistoryItemDto,
     ArticleHistoryResponseDto,
     ArticleLinkedHereResponseDto,
-    ArticlePreviewResponseDto,
     ArticleSearchResponseDto,
     ArticleVersionDto,
     ModerationResponseDto,
@@ -696,28 +695,24 @@ describe('ArticleService', () => {
     });
 
     describe('previewArticle', () => {
-        const mockPreviewResponse: ArticlePreviewResponseDto = {
-            content: '<p>Formatted with <a href="/articles/8">link</a></p>',
-        };
+        beforeEach(() => articleApiService.previewArticle.mockReturnValue(of({ html: '<p>Текст</p>' })));
 
-        it('should call articleApiService.previewArticle with correct params', () => {
-            articleApiService.previewArticle.mockReturnValue(of(mockPreviewResponse));
+        it('should return the HTML of the text', () => {
+            let result: string | undefined;
+            spectator.service.previewArticle('Текст', 42).subscribe(html => (result = html));
 
-            spectator.service.previewArticle('wiki content', 42).subscribe();
-
-            expect(articleApiService.previewArticle).toHaveBeenCalledWith(
-                { content: 'wiki content', articleId: 42 },
-                'articles',
-            );
+            expect(result).toBe('<p>Текст</p>');
         });
 
-        it('should return formatted HTML string', done => {
-            articleApiService.previewArticle.mockReturnValue(of(mockPreviewResponse));
+        it.each([
+            ['an article', 42, 'articles', { kind: 'article', markup: 'Текст' }],
+            ['a news item', 7, 'news', { kind: 'news', markup: 'Текст', newsId: 7 }],
+            // The API refuses a zero, which is what a page that does not exist yet has for an id.
+            ['a new news item', 0, 'news', { kind: 'news', markup: 'Текст' }],
+        ] as const)('should ask for the preview of %s', (_case, id, kind, request) => {
+            spectator.service.previewArticle('Текст', id, kind).subscribe();
 
-            spectator.service.previewArticle('wiki content', 42).subscribe(result => {
-                expect(typeof result).toBe('string');
-                done();
-            });
+            expect(articleApiService.previewArticle).toHaveBeenCalledWith(request);
         });
     });
 
@@ -1098,14 +1093,6 @@ describe('ArticleService', () => {
                 { versionId: 70, content: 'Текст' },
                 'news',
             );
-        });
-
-        it('previews a news text through the news endpoints', () => {
-            articleApiService.previewArticle.mockReturnValue(of({ content: '<p>Текст</p>' }));
-
-            spectator.service.previewArticle('Текст', 0, 'news').subscribe();
-
-            expect(articleApiService.previewArticle).toHaveBeenCalledWith({ content: 'Текст', articleId: 0 }, 'news');
         });
 
         it('moderates a news version through the news endpoints', () => {

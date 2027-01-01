@@ -12,3 +12,4 @@ export * from './news.dto';
 export * from './picture.dto';
 export * from './review.dto';
 export * from './user-profile.dto';
+export * from './wiki.dto';

@@ -10,8 +10,6 @@ import {
     ArticleHistoryRequestDto,
     ArticleHistoryResponseDto,
     ArticleLinkedHereResponseDto,
-    ArticlePreviewRequestDto,
-    ArticlePreviewResponseDto,
     ArticleSearchResponseDto,
     ArticleVersionDto,
     CreateArticleRequestDto,
@@ -24,6 +22,8 @@ import {
     SaveArticleVersionRequestDto,
     SaveArticleVersionResponseDto,
     VersionPairsResponseDto,
+    WikiPreviewRequestDto,
+    WikiPreviewResponseDto,
     assertIsDefined,
 } from '@drevo-web/shared';
 import { Observable } from 'rxjs';
@@ -351,27 +351,12 @@ export class ArticleApiService {
             );
     }
 
-    /**
-     * Preview formatted article content without saving
-     *
-     * @param request - Preview request with content and articleId
-     * @returns Observable with formatted HTML content
-     */
-    previewArticle(
-        request: ArticlePreviewRequestDto,
-        kind: PageKind = 'articles',
-    ): Observable<ArticlePreviewResponseDto> {
-        return this.http
-            .post<ApiResponse<ArticlePreviewResponseDto>>(`${this.apiUrl}/api/${kind}/preview`, request, {
-                withCredentials: true,
-                context: new HttpContext().set(SKIP_ERROR_NOTIFICATION, true),
-            })
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+    /** Get the text of a page as it would be shown once saved */
+    previewArticle(request: WikiPreviewRequestDto): Observable<WikiPreviewResponseDto> {
+        return this.http.post<WikiPreviewResponseDto>(`${this.apiUrl}/api/v2/wiki/preview`, request, {
+            withCredentials: true,
+            context: new HttpContext().set(SKIP_ERROR_NOTIFICATION, true),
+        });
     }
 
     /**

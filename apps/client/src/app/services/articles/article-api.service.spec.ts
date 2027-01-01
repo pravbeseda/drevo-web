@@ -1,7 +1,7 @@
 import { HttpContext, HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { readApiErrorBody, SKIP_ERROR_FOR_STATUSES, SKIP_ERROR_NOTIFICATION } from '@drevo-web/core';
-import { ApprovalStatusDto, ModerationRequestDto } from '@drevo-web/shared';
+import { ApprovalStatusDto, ModerationRequestDto, WikiPreviewResponseDto } from '@drevo-web/shared';
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
 import { ArticleApiService } from './article-api.service';
 
@@ -701,59 +701,19 @@ describe('ArticleApiService', () => {
     });
 
     describe('previewArticle', () => {
-        const mockPreviewResponse = {
-            success: true,
-            data: {
-                content: '<h2>Formatted</h2><p>Preview content</p>',
-            },
-        };
+        it('should post the text to /api/v2/wiki/preview and return the answer', () => {
+            const request = { kind: 'article', markup: '== Test ==\nContent' } as const;
+            let result: WikiPreviewResponseDto | undefined;
+            spectator.service.previewArticle(request).subscribe(response => (result = response));
 
-        it('should call HTTP POST with correct URL and body', () => {
-            const request = { content: '== Test ==\nContent', articleId: 42 };
-
-            spectator.service.previewArticle(request).subscribe(result => {
-                expect(result).toEqual(mockPreviewResponse.data);
-            });
-
-            const req = httpController.expectOne('/api/articles/preview');
+            const req = httpController.expectOne('/api/v2/wiki/preview');
             expect(req.request.method).toBe('POST');
             expect(req.request.withCredentials).toBe(true);
             expect(req.request.body).toEqual(request);
-            req.flush(mockPreviewResponse);
-        });
+            expect(req.request.context.get(SKIP_ERROR_NOTIFICATION)).toBe(true);
+            req.flush({ html: '<h2>Test</h2><p>Content</p>' });
 
-        it('should extract data from response wrapper', done => {
-            spectator.service.previewArticle({ content: 'test', articleId: 1 }).subscribe(result => {
-                expect(result.content).toBe('<h2>Formatted</h2><p>Preview content</p>');
-                done();
-            });
-
-            const req = httpController.expectOne('/api/articles/preview');
-            req.flush(mockPreviewResponse);
-        });
-
-        it('should throw when response.data is undefined', done => {
-            spectator.service.previewArticle({ content: 'test', articleId: 1 }).subscribe({
-                error: (err: Error) => {
-                    expect(err.message).toContain('Response data is undefined');
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne('/api/articles/preview');
-            req.flush({ success: true, data: undefined });
-        });
-
-        it('should propagate HTTP 401 errors', done => {
-            spectator.service.previewArticle({ content: 'test', articleId: 1 }).subscribe({
-                error: (err: HttpErrorResponse) => {
-                    expect(err.status).toBe(401);
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne('/api/articles/preview');
-            req.flush({ success: false, error: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+            expect(result).toEqual({ html: '<h2>Test</h2><p>Content</p>' });
         });
     });
 
@@ -1030,12 +990,6 @@ describe('ArticleApiService', () => {
             const req = httpController.expectOne('/api/news/save');
             expect(req.request.body).toEqual({ versionId: 70, content: 'Текст' });
             req.flush(ok({ versionId: 71 }));
-        });
-
-        it('previews a news text through /api/news/preview', () => {
-            spectator.service.previewArticle({ content: 'Текст', articleId: 0 }, 'news').subscribe();
-
-            httpController.expectOne('/api/news/preview').flush(ok({ content: '<p>Текст</p>' }));
         });
 
         it('moderates a news version through /api/news/moderate', () => {
