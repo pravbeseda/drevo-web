@@ -1,0 +1,71 @@
+@use 'sass:math';
+@use 'index' as *;
+
+app-remark-text {
+    display: none;
+}
+
+.remark-mark {
+    border-bottom: $remark-mark-line-width solid var(--themed-remark-mark-line);
+    background: var(--themed-remark-mark-bg);
+    color: inherit;
+}
+
+// The brown of a footnote's number is too faint on a mark in the dark theme.
+.link-note .remark-mark,
+.link-source .remark-mark {
+    color: var(--themed-text-primary);
+}
+
+// Told from a published one by the dashed line and by its badge, not by the colour alone.
+.remark-mark--draft {
+    border-bottom: $remark-mark-line-width dashed var(--themed-remark-draft-line);
+    background: var(--themed-remark-draft-bg);
+}
+
+.remark-mark--focused {
+    border-radius: $remark-mark-line-width;
+    outline: $remark-mark-line-width solid var(--themed-link-color);
+}
+
+// The label is drawn and not written, so that it is no part of the text that is read back.
+.remark-badge {
+    min-width: $remark-badge-size;
+    margin: 0 0 0 $remark-badge-gap;
+    padding: 0 $remark-badge-padding;
+    border: none;
+    border-radius: math.div($remark-badge-size, 2);
+    background: var(--themed-remark-mark-line);
+    color: var(--themed-remark-badge-text);
+    font:
+        500 #{$font-size-xs} / #{$remark-badge-size} Roboto,
+        sans-serif;
+    vertical-align: text-bottom;
+    user-select: none;
+    cursor: pointer;
+
+    &::after {
+        content: attr(data-label);
+    }
+
+    &:focus-visible {
+        outline: $remark-mark-line-width solid var(--themed-link-color);
+        outline-offset: $remark-mark-line-width;
+    }
+}
+
+.remark-badge--draft {
+    background: var(--themed-remark-draft-line);
+}
+
+@media print {
+    .remark-mark {
+        border-bottom: none;
+        background: none;
+        outline: none;
+    }
+
+    .remark-badge {
+        display: none;
+    }
+}

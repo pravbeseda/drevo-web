@@ -31,6 +31,7 @@ export default [
                 {
                     assertFunctionNames: [
                         'expectAvatarInitialsLegible',
+                        'expectMarkedWordsLegible',
                         'expectDarkTheme',
                         'expectLightTheme',
                         'expectSidebarCollapsed',

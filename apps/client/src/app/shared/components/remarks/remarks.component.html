@@ -22,7 +22,7 @@
             >
                 Попробовать ещё раз
             </ui-button>
-        } @else if (store.list(); as list) {
+        } @else if (store.list()) {
             <p
                 class="remarks-note"
                 role="status"
@@ -43,7 +43,7 @@
                     class="remarks-note"
                     data-testid="remarks-hint"
                 >
-                    Можно написать и ко всей правке
+                    Выделите слова в тексте. Можно написать и ко всей правке
                 </p>
             }
 
@@ -79,6 +79,9 @@
                             data-testid="remark-draft"
                             [draft]="draft"
                             [canPublish]="store.canAdd()"
+                            [canShow]="isInText(draftKey(draft.id))"
+                            [isFocused]="focusedKey() === draftKey(draft.id)"
+                            (shown)="showWords(draftKey(draft.id))"
                             (textChanged)="store.editDraft(draft.id, $event)"
                             (published)="store.publish(draft.id)"
                             (removed)="store.removeDraft(draft.id)"
@@ -87,12 +90,16 @@
                 </div>
             }
 
-            @for (remark of list.remarks; track remark.id) {
+            @for (item of cardItems(); track item.key) {
                 <app-remark-card
                     data-testid="remark-card"
-                    [remark]="remark"
-                    [deletion]="store.deletions().get(remark.id)"
-                    (deleteConfirmed)="store.deleteRemark(remark.id)"
+                    [remark]="item.remark"
+                    [canShow]="isInText(item.key)"
+                    [isFocused]="focusedKey() === item.key"
+                    [versionUrl]="item.versionUrl"
+                    [deletion]="store.deletions().get(item.remark.id)"
+                    (shown)="showWords(item.key)"
+                    (deleteConfirmed)="store.deleteRemark(item.remark.id)"
                 />
             }
         } @else {
@@ -100,3 +107,25 @@
         }
     </div>
 </section>
+
+@if (store.list()) {
+    <app-remark-text
+        [text]="text()"
+        [markup]="markup()"
+        [versionId]="versionId()"
+        [marks]="marks()"
+        [focusedKey]="focusedKey()"
+        [canChoose]="store.canAdd()"
+        (chosen)="onWordsChosen($event)"
+        (badgePressed)="showCard($event)"
+    />
+}
+
+<app-remark-bar
+    [words]="chosen()?.text"
+    [shown]="jumpedText()"
+    (pointerdown)="holdWords()"
+    (written)="writeAboutWords()"
+    (cancelled)="letWordsGo()"
+    (cardRequested)="showJumpedCard()"
+/>

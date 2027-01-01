@@ -23,7 +23,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LoggerService } from '@drevo-web/core';
-import { ApprovalStatus, ArticleVersion, ModerationResult, PageKind, REVIEW_TARGET } from '@drevo-web/shared';
+import { ApprovalStatus, ModerationResult, PageKind, REVIEW_TARGET, ShownVersion } from '@drevo-web/shared';
 import { BannerComponent } from '@drevo-web/ui/banner';
 import { FormatDatePipe } from '@drevo-web/ui/format-date';
 import { IconComponent } from '@drevo-web/ui/icon';
@@ -68,7 +68,7 @@ export class PageVersionTabComponent implements OnInit {
     private readonly errorHandler = inject(ErrorHandler);
     private readonly logger = inject(LoggerService).withContext('ArticleVersionTab');
 
-    private readonly _version = signal<ArticleVersion | undefined>(undefined);
+    private readonly _version = signal<ShownVersion | undefined>(undefined);
     private readonly _isLoading = signal(false);
     private readonly _error = signal<string | undefined>(undefined);
     private readonly _remarks = signal<Type<unknown> | undefined>(undefined);
@@ -76,7 +76,7 @@ export class PageVersionTabComponent implements OnInit {
     readonly version = this._version.asReadonly();
     readonly isLoading = this._isLoading.asReadonly();
     readonly error = this._error.asReadonly();
-    /** The list of remarks; its code is loaded only for a reader who has turned the remarks on. */
+    /** The remarks on the version; their code is loaded only for a reader who has turned the remarks on. */
     readonly remarks = this._remarks.asReadonly();
 
     readonly kind = this.page.kind;

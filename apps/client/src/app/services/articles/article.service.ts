@@ -33,6 +33,7 @@ import {
     SaveArticleVersionRequest,
     SaveArticleVersionResponseDto,
     SaveArticleVersionResult,
+    ShownVersion,
     VersionForDiff,
     VersionPairs,
     assertIsDefined,
@@ -94,10 +95,10 @@ export class ArticleService {
      * @param kind - Page kind: an article or a news item
      * @returns Observable with mapped article version
      */
-    getVersionShow(versionId: number, kind: PageKind = 'articles'): Observable<ArticleVersion> {
+    getVersionShow(versionId: number, kind: PageKind = 'articles'): Observable<ShownVersion> {
         return this.articleApiService
             .getVersion(versionId, kind)
-            .pipe(map(version => this.mapPageVersion(version, version.html)));
+            .pipe(map(version => ({ ...this.mapPageVersion(version, version.html), markup: version.markup })));
     }
 
     /**

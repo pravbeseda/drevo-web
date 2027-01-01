@@ -9,7 +9,7 @@ import { mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
 import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
 import { of, throwError } from 'rxjs';
 
-const mockArticle = createMockArticle({ articleId: 100, versionId: 789, title: 'Article' });
+const mockArticle = { ...createMockArticle({ articleId: 100, versionId: 789, title: 'Article' }), markup: 'Content' };
 
 describe('VersionRedirectComponent', () => {
     let spectator: Spectator<VersionRedirectComponent>;

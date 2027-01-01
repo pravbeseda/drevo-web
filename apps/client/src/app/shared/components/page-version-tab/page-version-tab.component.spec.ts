@@ -14,16 +14,17 @@ import { LoggerService } from '@drevo-web/core';
 import { mockDraftStorageProvider, mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
 import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
 import { signal } from '@angular/core';
-import { ApprovalStatus, ArticleVersion, Review, ReviewStatus } from '@drevo-web/shared';
+import { ApprovalStatus, ArticleVersion, Review, ReviewStatus, ShownVersion } from '@drevo-web/shared';
 import { BannerComponent } from '@drevo-web/ui/banner';
 import { createMockUser } from '@drevo-web/shared/testing';
 import { BehaviorSubject, of, throwError, NEVER } from 'rxjs';
 
-const mockVersion: ArticleVersion = {
+const mockVersion: ShownVersion = {
     articleId: 100,
     versionId: 789,
     title: 'Versioned Article',
     content: '<p>Version content</p>',
+    markup: 'Version content',
     author: 'Version Author',
     date: new Date('2024-03-20T12:00:00Z'),
     redirect: false,
@@ -248,7 +249,7 @@ describe('PageVersionTabComponent with mismatched article', () => {
     let spectator: Spectator<PageVersionTabComponent>;
     let router: Router;
 
-    const mismatchedVersion: ArticleVersion = {
+    const mismatchedVersion: ShownVersion = {
         ...mockVersion,
         articleId: 200,
     };
@@ -465,7 +466,9 @@ describe('PageVersionTabComponent with the remarks on an edit', () => {
 
         const spectator = await open();
 
-        expect(spectator.query(RemarksComponent)).toBeTruthy();
+        const remarks = spectator.query(RemarksComponent);
+        expect(remarks?.markup()).toBe('Version content');
+        expect(remarks?.text().textContent).toContain('Version content');
         expect(remarkService.getList).toHaveBeenCalledWith('news', 789);
     });
 });

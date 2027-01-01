@@ -4,7 +4,10 @@ import { AuthService } from '../../../services/auth/auth.service';
 import { RemarksComponent } from './remarks.component';
 import { createRemark, createRemarkList } from './remarks.testing';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
-import { ApprovalStatus, RemarkList } from '@drevo-web/shared';
+import { expectAny } from '@drevo-web/shared/testing';
+import { ApprovalStatus, RemarkList, RemarkQuote } from '@drevo-web/shared';
+import { provideRouter } from '@angular/router';
+import { RemarkTextComponent } from './remark-text/remark-text.component';
 import { ModalService } from '@drevo-web/ui/modal';
 import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
 import { NEVER, Observable, of, throwError } from 'rxjs';
@@ -21,14 +24,24 @@ const DRAFT_TEXT = '[data-testid="remark-draft-text"] textarea';
 const PUBLISH_ALL = '[data-testid="remark-drafts-publish"]';
 const REMOVE_ALL = '[data-testid="remark-drafts-remove"]';
 
+const MARKUP = 'Он сгорел весной 1842 года.\n\nКаменный храм.';
+const HTML = '<p>Он сгорел весной 1842 года.</p><p>Каменный храм.</p>';
+
+/** A quote of words of the text on the screen. */
+const quoteOf = (words: string, versionId = 700): RemarkQuote => {
+    const from = MARKUP.indexOf(words);
+    return { text: words, place: { versionId, from, to: from + words.length } };
+};
+
 describe('RemarksComponent', () => {
+    let text: HTMLElement;
     let spectator: Spectator<RemarksComponent>;
     let remarkService: jest.Mocked<RemarkService>;
     let draftService: jest.Mocked<RemarkDraftService>;
 
     const createComponent = createComponentFactory({
         component: RemarksComponent,
-        providers: [mockLoggerProvider()],
+        providers: [mockLoggerProvider(), provideRouter([])],
         mocks: [RemarkService, RemarkDraftService, ModalService, AuthService],
         detectChanges: false,
     });
@@ -37,7 +50,9 @@ describe('RemarksComponent', () => {
         list$: Observable<RemarkList> = of(createRemarkList()),
         drafts: readonly RemarkDraft[] = [],
     ): Promise<void> => {
-        spectator = createComponent({ props: { kind: 'news', versionId: 700, approved: ApprovalStatus.Pending } });
+        spectator = createComponent({
+            props: { kind: 'news', versionId: 700, approved: ApprovalStatus.Pending, markup: MARKUP, text },
+        });
         remarkService = spectator.inject(RemarkService);
         draftService = spectator.inject(RemarkDraftService);
         remarkService.getList.mockReturnValue(list$);
@@ -45,6 +60,15 @@ describe('RemarksComponent', () => {
         spectator.detectChanges();
         await spectator.fixture.whenStable();
     };
+
+    beforeEach(() => {
+        Element.prototype.scrollIntoView = jest.fn();
+        text = document.createElement('div');
+        text.innerHTML = HTML;
+        document.body.append(text);
+    });
+
+    afterEach(() => text.remove());
 
     const draft = (id: number, text = `Замечание ${id}`): RemarkDraft => ({ id, versionId: 700, text });
 
@@ -103,7 +127,9 @@ describe('RemarksComponent', () => {
 
     it('should add one more form, put the cursor into it and leave the others alone', async () => {
         await create(undefined, [draft(1)]);
-        expect(spectator.query(HINT)).toHaveExactTrimmedText('Можно написать и ко всей правке');
+        expect(spectator.query(HINT)).toHaveExactTrimmedText(
+            'Выделите слова в тексте. Можно написать и ко всей правке',
+        );
 
         spectator.click(ADD);
         await spectator.fixture.whenStable();
@@ -201,5 +227,149 @@ describe('RemarksComponent', () => {
         spectator.click('[data-testid="remark-draft-remove"]');
 
         expect(spectator.queryAll(DRAFT)).toHaveLength(1);
+    });
+
+    describe('and the words of the text', () => {
+        const BAR_WORDS = '[data-testid="remark-bar-words"]';
+        const BAR_SHOWN = '[data-testid="remark-bar-shown"]';
+        const placed = createRemark({ id: 17, number: 3, text: 'Нужен источник', quote: quoteOf('сгорел весной') });
+
+        const marked = (key: string): string =>
+            [...text.querySelectorAll(`mark[data-key="${key}"]`)].map(mark => mark.textContent).join('');
+        const choose = (quote: RemarkQuote | undefined): void => {
+            spectator.query(RemarkTextComponent)?.chosen.emit(quote);
+            spectator.detectChanges();
+        };
+
+        it('should mark the words of a remark and of a draft, each in its own way', async () => {
+            await create(of(createRemarkList({ remarks: [placed] })), [{ ...draft(1), quote: quoteOf('Каменный') }]);
+
+            expect(marked('remark-17')).toBe('сгорел весной');
+            expect(text.querySelector('[data-label="3"]')).toHaveAttribute('aria-label', 'Замечание 3');
+            expect(marked('draft-1')).toBe('Каменный');
+            expect(text.querySelector('[data-label="черновик"]')).toBeTruthy();
+        });
+
+        it('should go to the words from a card, and keep at hand what the remark says', async () => {
+            await create(of(createRemarkList({ remarks: [placed] })));
+
+            spectator.click('[data-testid="remark-quote"]');
+
+            const mark = text.querySelector('mark');
+            expect(mark?.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
+            expect(mark).toHaveClass('remark-mark--focused');
+            expect(spectator.query(CARD)).toHaveClass('focused');
+            expect(spectator.query(BAR_SHOWN)).toHaveExactTrimmedText('№ 3: Нужен источник');
+        });
+
+        it('should go to the card from a badge, and from the line at the bottom', async () => {
+            await create(of(createRemarkList({ remarks: [placed] })));
+
+            text.querySelector<HTMLElement>('.remark-badge')?.click();
+            spectator.detectChanges();
+            expect(spectator.query(CARD)).toBeFocused();
+            expect(spectator.query(CARD)).toHaveClass('focused');
+
+            spectator.click('[data-testid="remark-quote"]');
+            spectator.click('[data-testid="remark-bar-to-card"]');
+            expect(spectator.query(CARD)).toBeFocused();
+            expect(spectator.query(BAR_SHOWN)).toBeNull();
+        });
+
+        it('should go to the form of a draft from its badge', async () => {
+            await create(undefined, [{ ...draft(1), quote: quoteOf('Каменный') }]);
+
+            text.querySelector<HTMLElement>('.remark-badge')?.click();
+
+            expect(spectator.query(DRAFT_TEXT)).toBeFocused();
+        });
+
+        it('should begin a draft with the chosen words and leave the others open', async () => {
+            await create(undefined, [draft(1)]);
+            const quote = quoteOf('сгорел весной');
+
+            choose(quote);
+            expect(spectator.query(BAR_WORDS)).toHaveExactTrimmedText('Выделено: «сгорел весной»');
+            spectator.click('[data-testid="remark-bar-write"]');
+            await spectator.fixture.whenStable();
+
+            expect(spectator.queryAll(DRAFT)).toHaveLength(2);
+            expect(draftService.save).toHaveBeenCalledWith('news', createRemarkList().edit, {
+                id: expectAny(Number),
+                versionId: 700,
+                text: '',
+                quote,
+            });
+            expect(spectator.query(BAR_WORDS)).toBeNull();
+            expect(spectator.queryAll(DRAFT_TEXT)[1]).toBeFocused();
+        });
+
+        it('should let the words go by «Отмена», and when the reader lets them go', async () => {
+            await create();
+            choose(quoteOf('сгорел весной'));
+            spectator.click('[data-testid="remark-bar-cancel"]');
+            expect(spectator.query(BAR_WORDS)).toBeNull();
+
+            choose(quoteOf('сгорел весной'));
+            choose(undefined);
+            expect(spectator.query(BAR_WORDS)).toBeNull();
+        });
+
+        it('should keep the words that a press on the bar itself lets go, as a finger does', async () => {
+            await create();
+            choose(quoteOf('сгорел весной'));
+
+            spectator.dispatchMouseEvent('app-remark-bar', 'pointerdown');
+            choose(undefined);
+
+            expect(spectator.query(BAR_WORDS)).toBeTruthy();
+        });
+
+        it('should let nobody choose words who may not write', async () => {
+            await create(of(createRemarkList({ canAdd: false })));
+
+            expect(spectator.query(RemarkTextComponent)?.canChoose()).toBe(false);
+        });
+
+        it('should lead a remark written to another version there, without a mark', async () => {
+            const elsewhere = createRemark({ id: 18, versionId: 690, quote: quoteOf('сгорел весной', 690) });
+            await create(of(createRemarkList({ remarks: [elsewhere] })));
+
+            expect(text.querySelector('mark')).toBeNull();
+            expect(spectator.query('[data-testid="remark-version-link"]')).toHaveAttribute(
+                'href',
+                '/news/5/version/690',
+            );
+        });
+
+        it('should not lead to another version for a remark on the whole edit', async () => {
+            await create(of(createRemarkList({ remarks: [createRemark({ versionId: 690 })] })));
+
+            expect(spectator.query('[data-testid="remark-version-link"]')).toBeNull();
+        });
+
+        it('should list the remarks in the order of the text', async () => {
+            const remarks = [
+                createRemark({ id: 1, number: 1, quote: quoteOf('Каменный') }),
+                createRemark({ id: 2, number: 2, quote: quoteOf('сгорел') }),
+                createRemark({ id: 3, number: 3 }),
+            ];
+            await create(of(createRemarkList({ remarks })));
+
+            expect(spectator.queryAll(CARD).map(card => /№ \d/.exec(card.textContent)?.[0])).toEqual([
+                '№ 3',
+                '№ 2',
+                '№ 1',
+            ]);
+        });
+
+        it('should not paint the marks anew while a draft is typed', async () => {
+            await create(undefined, [{ ...draft(1), quote: quoteOf('Каменный') }]);
+            const mark = text.querySelector('mark');
+
+            spectator.typeInElement('Ещё', DRAFT_TEXT);
+
+            expect(text.querySelector('mark')).toBe(mark);
+        });
     });
 });

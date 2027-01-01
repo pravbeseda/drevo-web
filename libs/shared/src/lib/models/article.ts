@@ -19,6 +19,12 @@ export interface ArticleVersion extends Article {
     readonly newsDate?: Date;
 }
 
+/** A version as its page shows it, its text formatted in `content`. */
+export interface ShownVersion extends ArticleVersion {
+    /** The markup `content` was formatted from. */
+    readonly markup: string;
+}
+
 /**
  * Article approval status: -2 (cancelled by author), -1 (rejected), 0 (pending), 1 (approved)
  */

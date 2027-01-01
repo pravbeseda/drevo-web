@@ -1,0 +1,40 @@
+@if (words(); as words) {
+    <div class="remark-bar">
+        <p
+            class="remark-bar-text"
+            data-testid="remark-bar-words"
+        >
+            Выделено: «{{ words }}»
+        </p>
+        <ui-button
+            testId="remark-bar-write"
+            accent="primary"
+            (click)="written.emit()"
+        >
+            Написать замечание
+        </ui-button>
+        <ui-button
+            testId="remark-bar-cancel"
+            variant="text"
+            (click)="cancelled.emit()"
+        >
+            Отмена
+        </ui-button>
+    </div>
+} @else if (shown(); as shown) {
+    <div class="remark-bar remark-bar--shown">
+        <p
+            class="remark-bar-text"
+            data-testid="remark-bar-shown"
+        >
+            {{ shown }}
+        </p>
+        <ui-button
+            testId="remark-bar-to-card"
+            variant="outlined"
+            (click)="cardRequested.emit()"
+        >
+            К замечанию
+        </ui-button>
+    </div>
+}

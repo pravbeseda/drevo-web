@@ -17,5 +17,5 @@ export {
 } from './pictures';
 export { createCalendarYearDto } from './calendar';
 export { createInworkItemDto } from './inwork';
-export { createRemarkDto, createRemarkListDto } from './remarks';
+export { createRemarkDto, createRemarkListDto, remarkedText } from './remarks';
 export { createReviewSummaryDto } from './reviews';

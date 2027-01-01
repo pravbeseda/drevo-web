@@ -29,3 +29,26 @@ export function createRemarkListDto(overrides: Partial<RemarkListDto> = {}): Rem
         ...overrides,
     };
 }
+
+const FILLER = 'Каменный храм начали строить в 1846 году силами местных жителей, и строили двенадцать лет.';
+
+/** A text with a link, bold, a heading, a footnote and a picture, as markup and as the backend formats it. */
+export const remarkedText = {
+    markup: [
+        '@12@ *Троицкий храм* в селе ((Дубровка=Дубровке)).',
+        '== История ==',
+        'Первый храм сгорел весной[[Летопись прихода, с. 14]] 1842 года.',
+        ...Array.from({ length: 40 }, () => FILLER),
+        'Освятили его 4 июня.',
+    ].join('\n\n'),
+    html: [
+        '<figure class="pic"><a href="/pictures/12"><img src="/images/thumbs/test.jpg" alt="Вид с запада" /></a>' +
+            '<figcaption>Вид с запада</figcaption></figure>',
+        '<p><b>Троицкий храм</b> в селе <a href="/articles/find/%D0%94" class="existlink">Дубровке</a>.</p>',
+        '<h2 id="t1">История</h2>',
+        '<p>Первый храм сгорел весной<a class="link-note" id="fnref1" href="#fn1">[1]</a> 1842 года.</p>',
+        ...Array.from({ length: 40 }, () => `<p>${FILLER}</p>`),
+        '<p>Освятили его 4 июня.</p><section class="footnotes"><div class="footnote" id="fn1">' +
+            '<p><a class="link-source" href="#fnref1">[1]</a> Летопись прихода, с. 14</p></div></section>',
+    ].join('\n'),
+};

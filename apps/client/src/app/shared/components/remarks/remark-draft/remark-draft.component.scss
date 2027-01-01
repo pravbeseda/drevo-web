@@ -10,6 +10,16 @@
     background: var(--themed-primary-bg);
 }
 
+:host(.focused) {
+    box-shadow: 0 0 0 1px var(--themed-link-color);
+}
+
+.remark-draft-note {
+    margin: 0;
+    font-size: $font-size-sm;
+    color: var(--themed-text-secondary);
+}
+
 .remark-draft-refusal {
     margin: 0;
     color: var(--themed-text-error);

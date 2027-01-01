@@ -8,6 +8,17 @@
     border: 1px solid var(--themed-border-color);
     border-radius: $panel-border-radius;
     background: var(--themed-primary-bg);
+    scroll-margin: $remarks-padding;
+    outline: none;
+}
+
+:host(.can-show) {
+    cursor: pointer;
+}
+
+:host(.focused) {
+    border-color: var(--themed-link-color);
+    box-shadow: 0 0 0 1px var(--themed-link-color);
 }
 
 .remark-card-header {
@@ -23,6 +34,10 @@
     font-size: $font-size-base;
     font-weight: 500;
     color: var(--themed-text-primary);
+}
+
+.remark-card-version {
+    color: var(--themed-link-color);
 }
 
 .remark-card-question,

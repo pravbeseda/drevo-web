@@ -1,4 +1,16 @@
-<app-remark-quote [quote]="draft().quote" />
+<app-remark-quote
+    [quote]="draft().quote"
+    [canShow]="canShow()"
+    (shown)="shown.emit()"
+/>
+@if (hasNoPlace()) {
+    <p
+        class="remark-draft-note"
+        data-testid="remark-draft-no-place"
+    >
+        Отметить место не получится, но слова останутся в замечании
+    </p>
+}
 
 <ui-text-input
     data-testid="remark-draft-text"

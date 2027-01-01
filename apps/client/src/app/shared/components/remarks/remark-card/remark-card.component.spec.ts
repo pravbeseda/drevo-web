@@ -4,11 +4,13 @@ import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { Remark } from '@drevo-web/shared';
 import { ModalService } from '@drevo-web/ui/modal';
 import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
+import { provideRouter } from '@angular/router';
 
 const DELETE = '[data-testid="remark-delete"]';
 const CONFIRM = '[data-testid="remark-delete-confirm"]';
 const CANCEL = '[data-testid="remark-delete-cancel"]';
 const QUESTION = '[data-testid="remark-delete-question"]';
+const VERSION_LINK = '[data-testid="remark-version-link"]';
 const REFUSAL = '[data-testid="remark-delete-refusal"]';
 
 describe('RemarkCardComponent', () => {
@@ -17,7 +19,7 @@ describe('RemarkCardComponent', () => {
 
     const createComponent = createComponentFactory({
         component: RemarkCardComponent,
-        providers: [mockLoggerProvider()],
+        providers: [mockLoggerProvider(), provideRouter([])],
         mocks: [ModalService],
     });
 
@@ -35,6 +37,71 @@ describe('RemarkCardComponent', () => {
         expect(spectator.element).toContainText('января 2027');
         expect(spectator.element).toContainText('сгорел весной');
         expect(spectator.query('[data-testid="remark-text"] a')).toHaveAttribute('href', 'https://example.com');
+    });
+
+    describe('about words of the text', () => {
+        const quote = { text: 'сгорел весной' };
+        const shown = jest.fn();
+
+        beforeEach(() => {
+            shown.mockClear();
+            create({ quote, text: 'Нужен источник https://example.com', allowed: ['delete'] });
+            spectator.output('shown').subscribe(shown);
+            spectator.setInput('canShow', true);
+        });
+
+        it('should lead to them from anywhere on the card', () => {
+            spectator.click('[data-testid="remark-text"]');
+            spectator.click('[data-testid="remark-quote"]');
+
+            expect(shown).toHaveBeenCalledTimes(2);
+        });
+
+        it('should leave its own buttons and links to do their work', () => {
+            spectator.click('[data-testid="user-link"]');
+            spectator.query('[data-testid="remark-text"] a')?.addEventListener('click', e => e.preventDefault());
+            spectator.click('[data-testid="remark-text"] a');
+            spectator.click(DELETE);
+
+            expect(shown).not.toHaveBeenCalled();
+        });
+
+        it('should not take the reader away from words of the card they are selecting', () => {
+            getSelection()?.selectAllChildren(spectator.element);
+
+            spectator.click('[data-testid="remark-text"]');
+
+            expect(shown).not.toHaveBeenCalled();
+            getSelection()?.removeAllRanges();
+        });
+
+        it('should lead nowhere where the words are not on the screen', () => {
+            spectator.setInput('canShow', false);
+
+            spectator.click('[data-testid="remark-text"]');
+
+            expect(shown).not.toHaveBeenCalled();
+        });
+    });
+
+    it('should lead to the version it was written to, where its words stand', () => {
+        create({ quote: { text: 'сгорел весной' } });
+        expect(spectator.query(VERSION_LINK)).toBeNull();
+
+        spectator.setInput('versionUrl', '/articles/5/version/690');
+
+        expect(spectator.query(VERSION_LINK)).toHaveExactTrimmedText('Открыть версию, к которой написано замечание');
+        expect(spectator.query(VERSION_LINK)).toHaveAttribute('href', '/articles/5/version/690');
+    });
+
+    it('should come up and take the focus', () => {
+        create();
+        Element.prototype.scrollIntoView = jest.fn();
+
+        spectator.component.bringUp();
+
+        expect(spectator.element.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'nearest' });
+        expect(spectator.element).toBeFocused();
     });
 
     it('should offer no profile for a writer without a name', () => {
