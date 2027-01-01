@@ -21,6 +21,7 @@
             "@drevo-web/editor": ["./libs/editor/src/index.ts"],
             "@drevo-web/shared": ["./libs/shared/src/index.ts"],
             "@drevo-web/shared/diff": ["./libs/shared/src/lib/helpers/diff/index.ts"],
+            "@drevo-web/shared/places": ["./libs/shared/src/lib/helpers/places/index.ts"],
             "@drevo-web/shared/testing": ["./libs/shared/src/testing.ts"],
             "@drevo-web/ui/action-button": ["./libs/ui/src/lib/components/action-button/index.ts"],
             "@drevo-web/ui/avatar": ["./libs/ui/src/lib/components/avatar/index.ts"],
