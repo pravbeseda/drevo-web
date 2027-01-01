@@ -76,6 +76,27 @@ describe('PictureTextFieldComponent', () => {
         expect(spectator.query(error)).toHaveExactTrimmedText('Укажите источник');
     });
 
+    it('should take an id of its own where the same field stands on the page twice', () => {
+        setup();
+        spectator.setInput('fieldId', 'field-7');
+
+        spectator.typeInElement(' ', input);
+
+        expect(spectator.query<HTMLTextAreaElement>(input)?.labels?.[0]).toHaveText('Источник');
+        expect(spectator.query(input)).toHaveId('field-7');
+        expect(spectator.query(error)).toHaveId('field-7-error');
+        expect(spectator.query(input)).toHaveAttribute('aria-describedby', 'field-7-error');
+    });
+
+    it('should take no typing while it is read-only', () => {
+        setup();
+        expect(spectator.query<HTMLTextAreaElement>(input)?.readOnly).toBe(false);
+
+        spectator.setInput('isReadonly', true);
+
+        expect(spectator.query<HTMLTextAreaElement>(input)?.readOnly).toBe(true);
+    });
+
     it('should not complain before the reader types', () => {
         const control = setup();
         control.setValue('');

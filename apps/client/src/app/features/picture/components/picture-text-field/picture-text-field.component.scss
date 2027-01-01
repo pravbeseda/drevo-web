@@ -18,6 +18,10 @@
     letter-spacing: normal;
 }
 
+.text-field__box {
+    display: grid;
+}
+
 .text-field__input {
     font-size: $font-size-md;
     font-family: inherit;
@@ -34,6 +38,36 @@
 
     &:focus {
         border-color: var(--themed-link-color);
+    }
+}
+
+:host(.appearance-inline) {
+    .text-field__label {
+        text-transform: none;
+        letter-spacing: normal;
+    }
+
+    // The unseen copy of the text gives the box its height, and the text area fills the box.
+    .text-field__box::after {
+        content: attr(data-text) ' ';
+        visibility: hidden;
+        white-space: pre-wrap;
+        border: 1px solid transparent;
+    }
+
+    .text-field__input,
+    .text-field__box::after {
+        grid-area: 1 / 1;
+        min-width: 0;
+        padding: 10px 12px;
+        border-radius: 8px;
+        font-size: $font-size-sm;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
+
+    .text-field__input {
+        resize: none;
     }
 }
 

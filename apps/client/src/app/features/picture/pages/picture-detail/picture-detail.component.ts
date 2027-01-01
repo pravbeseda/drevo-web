@@ -9,6 +9,7 @@ import { PendingBannerComponent } from '../../components/pending-banner/pending-
 import { PictureDeleteDialogData } from '../../components/picture-delete-dialog/picture-delete-dialog.component';
 import { PictureEditDialogData } from '../../components/picture-edit-dialog/picture-edit-dialog.component';
 import { pictureFileError } from '../../helpers/picture-file';
+import { requestedPicture } from '../../helpers/requested-picture';
 import { PendingAction } from '../../models/pending.model';
 import { PictureResolveResult } from '../../resolvers/picture.resolver';
 import { isPlatformBrowser } from '@angular/common';
@@ -33,6 +34,7 @@ import {
     PictureChangeErrors,
     PictureDecisionOutcome,
     PictureDeletionOutcome,
+    PictureDescription,
     PictureEdit,
     PictureEditOutcome,
     PicturePending,
@@ -42,7 +44,7 @@ import { ConfirmationService } from '@drevo-web/ui/confirmation';
 import { FormatDatePipe } from '@drevo-web/ui/format-date';
 import { ModalService } from '@drevo-web/ui/modal';
 import { SpinnerComponent } from '@drevo-web/ui/spinner';
-import { EMPTY, merge, Observable, of, startWith, Subject, switchAll, switchMap } from 'rxjs';
+import { EMPTY, endWith, merge, Observable, of, startWith, Subject, switchAll, switchMap } from 'rxjs';
 import { catchError, filter, finalize, map } from 'rxjs/operators';
 
 const NO_ERRORS: PictureChangeErrors = { title: undefined, source: undefined, reason: undefined, other: undefined };
@@ -158,10 +160,11 @@ export class PictureDetailComponent {
     });
     private readonly _refreshPendingSubject = new Subject<void>();
     private readonly _usageFromRefusalSubject = new Subject<PictureUsage>();
-    private readonly _pendingActionInProgress = signal<number | undefined>(undefined);
-    readonly pendingActionInProgress = this._pendingActionInProgress.asReadonly();
+    private readonly _isDeciding = signal(false);
+    /** Whether a decision on any of the requests is on its way; there is one at a time. */
+    readonly isDeciding = this._isDeciding.asReadonly();
 
-    readonly pendingChanges = toSignal(
+    private readonly loadedPendingChanges = toSignal(
         toObservable(this.pictureId).pipe(
             switchMap(id =>
                 id
@@ -175,6 +178,9 @@ export class PictureDetailComponent {
         ),
         { initialValue: [] as readonly PicturePending[] },
     );
+    /** A request that is settled leaves it at once, ahead of the list loaded anew. */
+    private readonly _pendingChanges = linkedSignal(() => this.loadedPendingChanges());
+    readonly pendingChanges = this._pendingChanges.asReadonly();
 
     /** Absent when it could not be loaded. A refused deletion names the pages anew, and drops a load still on its way. */
     private readonly usageResult = toSignal(
@@ -369,17 +375,19 @@ export class PictureDetailComponent {
             )
             .pipe(
                 filter(edit => edit !== undefined),
-                switchMap(edit =>
-                    action.send(edit).pipe(
-                        switchMap(outcome => this.applyEdit(outcome, pic, action, edit)),
-                        catchError((error: unknown) => {
-                            this.logger.error('Failed to edit picture', error);
-                            this.notificationService.error(action.errorMessage);
-                            return isFinal(error) || !this.isReaderAt(pic.id) ? EMPTY : this.runEdit(pic, action, edit);
-                        }),
-                    ),
-                ),
+                switchMap(edit => this.sendEdit(pic, action, edit)),
             );
+    }
+
+    private sendEdit(pic: Picture, action: EditAction, edit: PictureEdit): Observable<never> {
+        return action.send(edit).pipe(
+            switchMap(outcome => this.applyEdit(outcome, pic, action, edit)),
+            catchError((error: unknown) => {
+                this.logger.error('Failed to edit picture', error);
+                this.notificationService.error(action.errorMessage);
+                return isFinal(error) || !this.isReaderAt(pic.id) ? EMPTY : this.runEdit(pic, action, edit);
+            }),
+        );
     }
 
     private applyEdit(
@@ -543,15 +551,13 @@ export class PictureDetailComponent {
     }
 
     openPendingImage(pending: PicturePending): void {
-        const { picture, imageUrl } = pending;
+        const { imageUrl } = pending;
         if (!imageUrl) return;
 
         this.lightboxService.openWithPicture({
-            ...picture,
-            title: pending.title ?? picture.title,
+            ...requestedPicture(pending),
             user: pending.requester.name,
             date: pending.date,
-            imageUrl,
             thumbnailUrl: imageUrl,
         });
     }
@@ -579,7 +585,9 @@ export class PictureDetailComponent {
                 pending => pending.id !== resolved.id && pending.requester.id !== this.currentUserId(),
             );
         if (pendingAction === 'cancel' || hasMoreToModerate) {
-            this.reloadCurrentPage();
+            // In place: another request may hold texts the moderator has been correcting.
+            this._pendingChanges.update(changes => changes.filter(({ id }) => id !== resolved.id));
+            this.refreshPending(resolved.picture.id);
             return;
         }
         this.openPicturesHistory();
@@ -605,8 +613,36 @@ export class PictureDetailComponent {
             });
     }
 
-    runPendingAction(pending: PicturePending, pendingAction: PendingAction): void {
-        if (this._pendingActionInProgress() === pending.id) return;
+    private approve(pending: PicturePending, correction?: PictureDescription): Observable<PictureDecisionOutcome> {
+        const decision$ = this.pictureService.approvePending(pending.id);
+        if (!correction) return decision$;
+
+        return decision$.pipe(
+            switchMap(outcome =>
+                outcome.status === 'done'
+                    ? this.saveCorrection(pending, correction).pipe(endWith(outcome))
+                    : of(outcome),
+            ),
+        );
+    }
+
+    /** After the approval, which takes no texts and writes the ones asked for. */
+    private saveCorrection(pending: PicturePending, correction: PictureDescription): Observable<never> {
+        const approved = requestedPicture(pending);
+        return this.sendEdit(
+            approved,
+            {
+                ...this.textEdit(approved, true),
+                heading: 'Правки к одобренному изменению',
+                successMessage: 'Изменение иллюстрации одобрено с вашими правками',
+                errorMessage: 'Изменение иллюстрации одобрено, но ваши правки не сохранены',
+            },
+            { ...correction, reason: undefined },
+        );
+    }
+
+    runPendingAction(pending: PicturePending, pendingAction: PendingAction, correction?: PictureDescription): void {
+        if (this._isDeciding()) return;
 
         let request$: Observable<PictureDecisionOutcome>;
         let successMessage: string;
@@ -621,7 +657,7 @@ export class PictureDetailComponent {
                 logMessage = 'Pending cancellation submitted';
                 break;
             case 'approve':
-                request$ = this.pictureService.approvePending(pending.id);
+                request$ = this.approve(pending, correction);
                 successMessage = 'Изменение иллюстрации одобрено';
                 errorMessage = 'Не удалось одобрить изменение иллюстрации';
                 logMessage = 'Pending approval submitted';
@@ -634,14 +670,15 @@ export class PictureDetailComponent {
                 break;
         }
 
-        this._pendingActionInProgress.set(pending.id);
-        request$.pipe(finalize(() => this._pendingActionInProgress.set(undefined))).subscribe({
+        this._isDeciding.set(true);
+        request$.pipe(finalize(() => this._isDeciding.set(false))).subscribe({
             next: outcome => {
                 if (outcome.status === 'in-use') {
                     this.explainInUse(pending.picture.id, outcome.usage);
                     return;
                 }
-                this.notificationService.success(successMessage);
+                // What became of a correction has been told already.
+                if (!correction) this.notificationService.success(successMessage);
                 this.logger.info(logMessage, { pendingId: pending.id, pictureId: pending.picture.id });
                 if (this.isReaderAt(pending.picture.id)) this.afterPendingResolved(pending, pendingAction);
             },
