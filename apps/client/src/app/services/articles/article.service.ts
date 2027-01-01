@@ -130,7 +130,7 @@ export class ArticleService {
     getCounts(articleId: number): Observable<ArticleCounts> {
         return this.articleApiService
             .getCounts(articleId)
-            .pipe(map(response => ({ news: response.news, forum: response.forum })));
+            .pipe(map(response => ({ news: response.news, forum: response.topics })));
     }
 
     /**
@@ -309,7 +309,7 @@ export class ArticleService {
         return {
             id: item.id,
             title: item.title,
-            highlightedTitle: item.highlightedTitle,
+            highlightedTitle: item.highlightedTitle ?? undefined,
         };
     }
 
@@ -341,7 +341,7 @@ export class ArticleService {
             items: response.items.map(item => ({
                 id: item.id,
                 title: item.title,
-                highlightedTitle: item.highlightedTitle,
+                highlightedTitle: item.highlightedTitle ?? undefined,
             })),
             total: response.total,
             page: response.page,

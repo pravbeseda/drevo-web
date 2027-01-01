@@ -7,6 +7,7 @@ export function createLinkedHereItemDto(
     return {
         id: index,
         title: `Ссылающаяся статья ${index}`,
+        highlightedTitle: null,
         ...overrides,
     };
 }
@@ -26,6 +27,6 @@ export function createLinkedHereResponse(
         total,
         page: overrides.page ?? 1,
         pageSize,
-        totalPages: (overrides.totalPages ?? Math.ceil(total / pageSize)) || 0,
+        totalPages: overrides.totalPages ?? Math.max(1, Math.ceil(total / pageSize)),
     };
 }

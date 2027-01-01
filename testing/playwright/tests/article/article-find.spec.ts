@@ -17,8 +17,8 @@ import {
 } from '../../fixtures';
 import { getNotification } from '../../helpers/notification';
 import { createCreateArticleResponseDto } from '../../mocks/articles';
-import { createLinkedHereResponse } from '../../mocks/linked-here';
-import { createNewsListItemDto, createNewsListResponse } from '../../mocks/news';
+import { createLinkedHereItemDto, createLinkedHereResponse } from '../../mocks/linked-here';
+import { createNewsSummaryDto, createNewsListResponse } from '../../mocks/news';
 import { ArticleEditPage } from '../../pages/article-edit.page';
 import { ArticleFindPage } from '../../pages/article-find.page';
 import { ArticleNewsTabPage } from '../../pages/article-news-tab.page';
@@ -95,8 +95,8 @@ test.describe('Article find by title', () => {
         await mockLinkedHereApi(
             page,
             createLinkedHereResponse([
-                { id: 11, title: 'ПЕРВАЯ ССЫЛАЮЩАЯСЯ' },
-                { id: 12, title: 'ВТОРАЯ ССЫЛАЮЩАЯСЯ' },
+                createLinkedHereItemDto({ id: 11, title: 'ПЕРВАЯ ССЫЛАЮЩАЯСЯ' }),
+                createLinkedHereItemDto({ id: 12, title: 'ВТОРАЯ ССЫЛАЮЩАЯСЯ' }),
             ]),
         );
 
@@ -113,7 +113,7 @@ test.describe('Article find by title', () => {
         await mockArticleFindMissing(page, NEW_TITLE);
         await mockArticleNewsApi(page, { title: NEW_TITLE }, () =>
             createNewsListResponse([
-                createNewsListItemDto({ title: 'Престольный праздник', newsDate: '2025-01-15' }, 7),
+                createNewsSummaryDto({ title: 'Престольный праздник', publishedOn: '2025-01-15' }, 7),
             ]),
         );
         const findPage = new ArticleFindPage(page);

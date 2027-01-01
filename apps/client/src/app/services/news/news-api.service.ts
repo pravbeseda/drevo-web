@@ -10,7 +10,8 @@ import {
     NewsListResponseDto,
     NewsListSource,
     NewsMetaResponseDto,
-    NewsTopicDto,
+    NewsSectionsResponseDto,
+    PageSectionDto,
     assertIsDefined,
 } from '@drevo-web/shared';
 import { Observable } from 'rxjs';
@@ -30,33 +31,23 @@ export class NewsApiService {
     private readonly http = inject(HttpClient);
 
     /** Get the news sections. */
-    getTopics(): Observable<readonly NewsTopicDto[]> {
+    getTopics(): Observable<readonly PageSectionDto[]> {
         return this.http
-            .get<ApiResponse<readonly NewsTopicDto[]>>(`${this.apiUrl}/api/news/topics`, { withCredentials: true })
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+            .get<NewsSectionsResponseDto>(`${this.apiUrl}/api/v2/news-sections`, { withCredentials: true })
+            .pipe(map(response => response.items));
     }
 
     /** Get a page of the published news of the source, newest first. */
     getNewsList(source: NewsListSource, page: number, pageSize: number): Observable<NewsListResponseDto> {
         const sourceParams =
             'articleId' in source
-                ? new HttpParams().set('articleId', source.articleId.toString())
-                : new HttpParams().set('title', source.title);
-        const params = sourceParams.set('page', page.toString()).set('size', pageSize.toString());
+                ? new HttpParams().set('articleId', source.articleId)
+                : new HttpParams().set('linksTo', source.title);
 
-        return this.http
-            .get<ApiResponse<NewsListResponseDto>>(`${this.apiUrl}/api/news/list`, { params, withCredentials: true })
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+        return this.http.get<NewsListResponseDto>(`${this.apiUrl}/api/v2/news`, {
+            params: sourceParams.set('page', page).set('size', pageSize),
+            withCredentials: true,
+        });
     }
 
     /**

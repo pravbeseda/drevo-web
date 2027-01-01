@@ -1,21 +1,21 @@
-/** A news section (GET /api/news/topics). */
-export interface NewsTopicDto {
-    readonly id: number;
-    readonly title: string;
+import { PageSectionDto } from './page.dto';
+
+/** The news sections, in the order the site shows them (GET /api/v2/news-sections). */
+export interface NewsSectionsResponseDto {
+    readonly items: readonly PageSectionDto[];
 }
 
-/** One published news item of GET /api/news/list. */
-export interface NewsListItemDto {
+/** A news item without its text: one of GET /api/v2/news, and the page a news version is of. */
+export interface NewsSummaryDto {
     readonly id: number;
     readonly title: string;
     /** `YYYY-MM-DD`; `null` when the news item has no date. */
-    readonly newsDate: string | null;
-    readonly topics: readonly number[];
-    readonly rank: number;
+    readonly publishedOn: string | null;
+    readonly section: PageSectionDto | null;
 }
 
 export interface NewsListResponseDto {
-    readonly items: readonly NewsListItemDto[];
+    readonly items: readonly NewsSummaryDto[];
     readonly total: number;
     readonly page: number;
     readonly pageSize: number;

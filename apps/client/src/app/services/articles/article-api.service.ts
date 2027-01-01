@@ -121,31 +121,24 @@ export class ArticleApiService {
         page = 1,
         pageSize = DEFAULT_ARTICLE_SEARCH_PAGE_SIZE,
     ): Observable<ArticleSearchResponseDto> {
-        let params = new HttpParams().set('page', page.toString()).set('size', pageSize.toString());
+        let params = new HttpParams().set('page', page).set('size', pageSize);
 
         const trimmedQuery = query.trim();
         if (trimmedQuery) {
             params = params.set('q', trimmedQuery);
         }
 
-        return this.http
-            .get<ApiResponse<ArticleSearchResponseDto>>(`${this.apiUrl}/api/articles/search`, {
-                params,
-                withCredentials: true,
-            })
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+        return this.http.get<ArticleSearchResponseDto>(`${this.apiUrl}/api/v2/articles`, {
+            params,
+            withCredentials: true,
+        });
     }
 
     /**
      * Get articles that link to the given article (by title).
      *
      * @param title - Title of the target article
-     * @param query - Filter substring (empty string for no filter)
+     * @param query - Words of the titles of the articles that link (empty string for no filter)
      * @param page - Page number (1-based)
      * @param pageSize - Number of items per page
      * @returns Observable with raw API response
@@ -156,38 +149,18 @@ export class ArticleApiService {
         page: number,
         pageSize: number,
     ): Observable<ArticleLinkedHereResponseDto> {
-        const params = new HttpParams()
-            .set('title', title)
-            .set('q', query)
-            .set('page', page.toString())
-            .set('size', pageSize.toString());
-
-        return this.http
-            .get<ApiResponse<ArticleLinkedHereResponseDto>>(`${this.apiUrl}/api/articles/linkedhere`, {
-                params,
-                withCredentials: true,
-            })
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+        return this.http.get<ArticleLinkedHereResponseDto>(`${this.apiUrl}/api/v2/article-backlinks`, {
+            params: new HttpParams().set('title', title).set('q', query).set('page', page).set('size', pageSize),
+            withCredentials: true,
+        });
     }
 
     /** Get the badges of an article's tabs. Errors are not auto-notified — a missing badge is not worth a toast. */
     getCounts(articleId: number): Observable<ArticleCountsDto> {
-        return this.http
-            .get<ApiResponse<ArticleCountsDto>>(`${this.apiUrl}/api/articles/${articleId}/counts`, {
-                withCredentials: true,
-                context: new HttpContext().set(SKIP_ERROR_NOTIFICATION, true),
-            })
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+        return this.http.get<ArticleCountsDto>(`${this.apiUrl}/api/v2/articles/${articleId}/counts`, {
+            withCredentials: true,
+            context: new HttpContext().set(SKIP_ERROR_NOTIFICATION, true),
+        });
     }
 
     /**

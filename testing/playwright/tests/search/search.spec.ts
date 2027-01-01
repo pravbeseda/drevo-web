@@ -1,4 +1,4 @@
-import { test, expect, mockArticlesApi, mockArticlesEmpty, mockArticleShow } from '../../fixtures';
+import { ARTICLES_LIST_RE, test, expect, mockArticlesApi, mockArticlesEmpty, mockArticleShow } from '../../fixtures';
 import { mockArticleData, mockArticleViewData } from '../../mocks/articles';
 import { LayoutPage } from '../../pages/layout.page';
 import { SearchPage } from '../../pages/search.page';
@@ -24,9 +24,7 @@ test.describe('Search modal', () => {
         await layout.openSearch();
         const search = new SearchPage(page);
 
-        const responsePromise = page.waitForResponse(
-            r => r.url().includes('/api/articles/search') && r.url().includes('q='),
-        );
+        const responsePromise = page.waitForResponse(r => ARTICLES_LIST_RE.test(r.url()) && r.url().includes('q='));
         await search.typeQuery('дерево');
         await responsePromise;
 
@@ -44,9 +42,7 @@ test.describe('Search modal', () => {
         await mockArticlesEmpty(page);
 
         const search = new SearchPage(page);
-        const responsePromise = page.waitForResponse(
-            r => r.url().includes('/api/articles/search') && r.url().includes('q='),
-        );
+        const responsePromise = page.waitForResponse(r => ARTICLES_LIST_RE.test(r.url()) && r.url().includes('q='));
         await search.typeQuery('несуществующий');
         await responsePromise;
 
@@ -60,7 +56,7 @@ test.describe('Search modal', () => {
         await layout.waitForReady();
 
         // Wait for the initial empty search triggered on modal open
-        const initialResponsePromise = page.waitForResponse('**/api/articles/search**');
+        const initialResponsePromise = page.waitForResponse(ARTICLES_LIST_RE);
         await layout.openSearch();
         await initialResponsePromise;
 
@@ -68,15 +64,13 @@ test.describe('Search modal', () => {
 
         let searchCount = 0;
         page.on('request', req => {
-            if (req.url().includes('/api/articles/search') && req.url().includes('q=')) {
+            if (ARTICLES_LIST_RE.test(req.url()) && req.url().includes('q=')) {
                 searchCount++;
             }
         });
 
         // Type multiple characters rapidly (within the 500ms debounce window)
-        const responsePromise = page.waitForResponse(
-            r => r.url().includes('/api/articles/search') && r.url().includes('q='),
-        );
+        const responsePromise = page.waitForResponse(r => ARTICLES_LIST_RE.test(r.url()) && r.url().includes('q='));
         await search.typeQuerySlowly('дер');
         await responsePromise;
 
@@ -92,7 +86,7 @@ test.describe('Search modal', () => {
         const search = new SearchPage(page);
 
         // Wait for initial results from empty query
-        await page.waitForResponse('**/api/articles/search**');
+        await page.waitForResponse(ARTICLES_LIST_RE);
         await expect(search.results).toBeVisible();
 
         // Mock the article page that will load after navigation

@@ -1,7 +1,14 @@
 import { HttpContext, HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { readApiErrorBody, SKIP_ERROR_FOR_STATUSES, SKIP_ERROR_NOTIFICATION } from '@drevo-web/core';
-import { ApprovalStatusDto, ModerationRequestDto, WikiPreviewResponseDto } from '@drevo-web/shared';
+import {
+    ApprovalStatusDto,
+    ArticleCountsDto,
+    ArticleLinkedHereResponseDto,
+    ArticleSearchResponseDto,
+    ModerationRequestDto,
+    WikiPreviewResponseDto,
+} from '@drevo-web/shared';
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
 import { ArticleApiService } from './article-api.service';
 
@@ -23,30 +30,12 @@ describe('ArticleApiService', () => {
         httpController.verify();
     });
 
-    const createMockSearchResponse = (items: unknown[] = [], page = 1, pageSize = 25, total = 0) => ({
-        success: true,
-        data: {
-            items,
-            total,
-            page,
-            pageSize,
-            totalPages: Math.ceil(total / pageSize) || 0,
-        },
-    });
-
-    const expectSearchRequest = (
-        params: { q?: string; page?: string; size?: string },
-        response = createMockSearchResponse(),
-    ) => {
-        const req = httpController.expectOne(
-            request =>
-                request.url === '/api/articles/search' &&
-                (!params.q || request.params.get('q') === params.q) &&
-                (!params.page || request.params.get('page') === params.page) &&
-                (!params.size || request.params.get('size') === params.size),
-        );
-        req.flush(response);
-        return req;
+    const listResponse: ArticleSearchResponseDto = {
+        items: [{ id: 1, title: 'Test', highlightedTitle: null }],
+        total: 1,
+        page: 1,
+        pageSize: 25,
+        totalPages: 1,
     };
 
     describe('getArticle', () => {
@@ -263,124 +252,51 @@ describe('ArticleApiService', () => {
     });
 
     describe('searchArticles', () => {
-        it('should call HTTP GET with correct URL and params and extract data from wrapper', () => {
-            const mockData = {
-                items: [{ id: 1, title: 'Test' }],
-                total: 1,
-                page: 1,
-                pageSize: 25,
-                totalPages: 1,
-            };
+        it('should read a page of the articles a search finds', () => {
+            let result: ArticleSearchResponseDto | undefined;
+            spectator.service.searchArticles('  test ', 3, 50).subscribe(response => (result = response));
 
-            spectator.service.searchArticles('test', 1, 25).subscribe(result => {
-                expect(result).toEqual(mockData);
-            });
-
-            const req = expectSearchRequest(
-                { q: 'test', page: '1', size: '25' },
-                createMockSearchResponse(mockData.items, 1, 25, 1),
-            );
-
+            const req = httpController.expectOne('/api/v2/articles?page=3&size=50&q=test');
             expect(req.request.method).toBe('GET');
             expect(req.request.withCredentials).toBe(true);
+            req.flush(listResponse);
+
+            expect(result).toEqual(listResponse);
         });
 
-        it('should use default page and pageSize when not provided', () => {
-            spectator.service.searchArticles('query').subscribe();
-
-            expectSearchRequest({ q: 'query', page: '1', size: '25' });
-        });
-
-        it('should use custom page and pageSize when provided', () => {
-            spectator.service.searchArticles('query', 3, 50).subscribe();
-
-            expectSearchRequest({ page: '3', size: '50' });
-        });
-
-        it('should not include q param when query is empty', () => {
-            spectator.service.searchArticles('').subscribe();
-
-            const req = httpController.expectOne(request => {
-                return (
-                    request.url === '/api/articles/search' &&
-                    !request.params.has('q') &&
-                    request.params.get('page') === '1' &&
-                    request.params.get('size') === '25'
-                );
-            });
-            req.flush(createMockSearchResponse());
-        });
-
-        it('should not include q param when query is not provided', () => {
+        it('should ask for the first page of all articles without a query', () => {
             spectator.service.searchArticles().subscribe();
 
-            const req = httpController.expectOne(request => {
-                return (
-                    request.url === '/api/articles/search' &&
-                    !request.params.has('q') &&
-                    request.params.get('page') === '1' &&
-                    request.params.get('size') === '25'
-                );
-            });
-            req.flush(createMockSearchResponse());
+            httpController.expectOne('/api/v2/articles?page=1&size=25').flush(listResponse);
         });
     });
 
     describe('getCounts', () => {
-        it('reads the counts of the article tabs, leaving a failure to the caller', done => {
-            spectator.service.getCounts(42).subscribe(result => {
-                expect(result).toEqual({ news: 3, forum: 1 });
-                done();
-            });
+        it('reads the counts of the article tabs, leaving a failure to the caller', () => {
+            let result: ArticleCountsDto | undefined;
+            spectator.service.getCounts(42).subscribe(counts => (result = counts));
 
-            const req = httpController.expectOne('/api/articles/42/counts');
+            const req = httpController.expectOne('/api/v2/articles/42/counts');
             expect(req.request.method).toBe('GET');
             expect(req.request.withCredentials).toBe(true);
             expect(req.request.context.get(SKIP_ERROR_NOTIFICATION)).toBe(true);
-            req.flush({ success: true, data: { news: 3, forum: 1 } });
+            req.flush({ news: 3, topics: 1 });
+
+            expect(result).toEqual({ news: 3, topics: 1 });
         });
     });
 
     describe('getLinkedHere', () => {
-        const mockResponse = {
-            success: true,
-            data: {
-                items: [{ id: 1, title: 'Linker' }],
-                total: 1,
-                page: 1,
-                pageSize: 50,
-                totalPages: 1,
-            },
-        };
+        it('should read a page of the articles that link to a title', () => {
+            let result: ArticleLinkedHereResponseDto | undefined;
+            spectator.service.getLinkedHere('Target', 'lin', 2, 25).subscribe(response => (result = response));
 
-        it('should call HTTP GET with title, q, page, size params and withCredentials', () => {
-            spectator.service.getLinkedHere('Target', 'lin', 2, 25).subscribe(result => {
-                expect(result).toEqual(mockResponse.data);
-            });
-
-            const req = httpController.expectOne(
-                request =>
-                    request.url === '/api/articles/linkedhere' &&
-                    request.params.get('title') === 'Target' &&
-                    request.params.get('q') === 'lin' &&
-                    request.params.get('page') === '2' &&
-                    request.params.get('size') === '25',
-            );
+            const req = httpController.expectOne('/api/v2/article-backlinks?title=Target&q=lin&page=2&size=25');
             expect(req.request.method).toBe('GET');
             expect(req.request.withCredentials).toBe(true);
-            req.flush(mockResponse);
-        });
+            req.flush(listResponse);
 
-        it('should throw when response.data is undefined', done => {
-            spectator.service.getLinkedHere('Target', '', 1, 50).subscribe({
-                error: (err: Error) => {
-                    expect(err.message).toContain('Response data is undefined');
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne(request => request.url === '/api/articles/linkedhere');
-            req.flush({ success: true, data: undefined });
+            expect(result).toEqual(listResponse);
         });
     });
 
@@ -780,61 +696,6 @@ describe('ArticleApiService', () => {
         });
     });
 
-    describe('error handling', () => {
-        it('should throw when response.data is undefined', done => {
-            spectator.service.searchArticles('test').subscribe({
-                error: (err: Error) => {
-                    expect(err.message).toContain('Response data is undefined');
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne(request => request.url === '/api/articles/search');
-            req.flush({ success: true, data: undefined });
-        });
-
-        it('should throw when response.data is missing', done => {
-            spectator.service.searchArticles('test').subscribe({
-                error: (err: Error) => {
-                    expect(err.message).toContain('Response data is undefined');
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne(request => request.url === '/api/articles/search');
-            req.flush({ success: false, error: 'Not found' });
-        });
-
-        it('should propagate HTTP 500 errors', done => {
-            spectator.service.searchArticles('test').subscribe({
-                error: (err: HttpErrorResponse) => {
-                    expect(err.status).toBe(500);
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne(request => request.url === '/api/articles/search');
-            req.flush('Server error', {
-                status: 500,
-                statusText: 'Internal Server Error',
-            });
-        });
-
-        it('should propagate HTTP 404 errors', done => {
-            spectator.service.searchArticles('test').subscribe({
-                error: (err: HttpErrorResponse) => {
-                    expect(err.status).toBe(404);
-                    done();
-                },
-            });
-
-            const req = httpController.expectOne(request => request.url === '/api/articles/search');
-            req.flush('Not found', {
-                status: 404,
-                statusText: 'Not Found',
-            });
-        });
-    });
     describe('findArticleByTitle', () => {
         it('should call HTTP GET with the title param', done => {
             spectator.service.findArticleByTitle('ВИФСАИДА ГАЛИЛЕЙСКАЯ').subscribe(result => {

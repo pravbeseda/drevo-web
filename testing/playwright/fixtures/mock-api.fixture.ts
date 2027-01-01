@@ -23,7 +23,7 @@ import {
 } from '../mocks/articles';
 import { createForumTopicListResponse, mockForumSections } from '../mocks/forum';
 import { createLinkedHereResponse } from '../mocks/linked-here';
-import { mockNewsTopics } from '../mocks/news';
+import { mockNewsSections } from '../mocks/news';
 import {
     ArticleCountsDto,
     ArticleHistoryResponseDto,
@@ -44,7 +44,6 @@ import {
     NewsListResponseDto,
     NewsListSource,
     NewsMetaResponseDto,
-    NewsTopicDto,
     PictureDto,
     PictureRequestDto,
     PictureRequestListResponseDto,
@@ -414,15 +413,18 @@ export async function holdPictureImages(
 // Articles
 // ---------------------------------------------------------------------------
 
-/** Mock GET /api/articles/search — returns paginated articles list */
+/** Matches GET /api/v2/articles (with or without query params), but NOT /api/v2/articles/:id */
+export const ARTICLES_LIST_RE = /\/api\/v2\/articles(\?.*)?$/;
+
+/** Mock GET /api/v2/articles — returns paginated articles list */
 export async function mockArticlesApi(
     page: Page,
     response: ArticleSearchResponseDto = createArticlesSearchResponse(mockArticleData.smallList),
 ): Promise<void> {
-    await page.route('**/api/articles/search**', route => route.fulfill({ json: apiSuccess(response) }));
+    await page.route(ARTICLES_LIST_RE, route => route.fulfill({ json: response }));
 }
 
-/** Mock GET /api/articles/search — empty list */
+/** Mock GET /api/v2/articles — empty list */
 export async function mockArticlesEmpty(page: Page): Promise<void> {
     await mockArticlesApi(page, createArticlesSearchResponse([]));
 }
@@ -512,7 +514,7 @@ export async function mockArticleHistoryError(page: Page, articleId: number, sta
 }
 
 /**
- * Mock GET /api/articles/linkedhere — paginated linked-here list.
+ * Mock GET /api/v2/article-backlinks — paginated linked-here list.
  *
  * Pass either a static response, or a function receiving (query, page) and returning the response —
  * lets tests serve different pages/filters from a single mock setup.
@@ -523,19 +525,18 @@ export async function mockLinkedHereApi(
         | ArticleLinkedHereResponseDto
         | ((query: string, pageNumber: number) => ArticleLinkedHereResponseDto) = createLinkedHereResponse([]),
 ): Promise<void> {
-    await page.route('**/api/articles/linkedhere**', route => {
+    await page.route('**/api/v2/article-backlinks**', route => {
         const url = new URL(route.request().url());
         const query = url.searchParams.get('q') ?? '';
         const pageNumber = Number(url.searchParams.get('page') ?? '1');
-        const body = typeof response === 'function' ? response(query, pageNumber) : response;
-        return route.fulfill({ json: apiSuccess(body) });
+        return route.fulfill({ json: typeof response === 'function' ? response(query, pageNumber) : response });
     });
 }
 
 function isLinkedHerePage(url: string, query: string, pageNumber: number): boolean {
     const { pathname, searchParams } = new URL(url);
     return (
-        pathname.endsWith('/api/articles/linkedhere') &&
+        pathname.endsWith('/api/v2/article-backlinks') &&
         (searchParams.get('q') ?? '') === query &&
         Number(searchParams.get('page') ?? '1') === pageNumber
     );
@@ -543,7 +544,7 @@ function isLinkedHerePage(url: string, query: string, pageNumber: number): boole
 
 /** Leave one «linked here» page unanswered, so it stays loading for the rest of the test; register after `mockLinkedHereApi` */
 export async function holdLinkedHerePage(page: Page, query: string, pageNumber: number): Promise<void> {
-    await page.route('**/api/articles/linkedhere**', route =>
+    await page.route('**/api/v2/article-backlinks**', route =>
         isLinkedHerePage(route.request().url(), query, pageNumber) ? undefined : route.fallback(),
     );
 }
@@ -1098,13 +1099,13 @@ export async function mockVersionPairsServerError(page: Page, version1: number, 
 // News
 // ---------------------------------------------------------------------------
 
-/** Mock GET /api/news/topics — the news sections */
-export async function mockNewsTopicsApi(page: Page, topics: readonly NewsTopicDto[] = mockNewsTopics): Promise<void> {
-    await page.route('**/api/news/topics', route => route.fulfill({ json: apiSuccess(topics) }));
+/** Mock GET /api/v2/news-sections — the news sections */
+export async function mockNewsSectionsApi(page: Page): Promise<void> {
+    await page.route('**/api/v2/news-sections', route => route.fulfill({ json: { items: mockNewsSections } }));
 }
 
 /**
- * Mock GET /api/news/list?articleId= or ?title= — the news about an article, or linked to a title
+ * Mock GET /api/v2/news?articleId= or ?linksTo= — the news about an article, or linked to a title
  * without one, each request answered for the page it asks for
  */
 export async function mockArticleNewsApi(
@@ -1112,18 +1113,18 @@ export async function mockArticleNewsApi(
     source: NewsListSource,
     respond: (pageNumber: number) => NewsListResponseDto,
 ): Promise<void> {
-    const [param, value] = 'articleId' in source ? ['articleId', String(source.articleId)] : ['title', source.title];
-    await page.route('**/api/news/list?**', route => {
+    const [param, value] = 'articleId' in source ? ['articleId', String(source.articleId)] : ['linksTo', source.title];
+    await page.route(/\/api\/v2\/news\?/, route => {
         const url = new URL(route.request().url());
         if (url.searchParams.get(param) !== value) return route.fallback();
         const pageNumber = Number(url.searchParams.get('page') ?? '1');
-        return route.fulfill({ json: apiSuccess(respond(pageNumber)) });
+        return route.fulfill({ json: respond(pageNumber) });
     });
 }
 
-/** Mock GET /api/articles/:id/counts — the badges of the article's news and discussion tabs */
+/** Mock GET /api/v2/articles/:id/counts — the badges of the article's news and discussion tabs */
 export async function mockArticleCounts(page: Page, articleId: number, counts: ArticleCountsDto): Promise<void> {
-    await page.route(`**/api/articles/${articleId}/counts`, route => route.fulfill({ json: apiSuccess(counts) }));
+    await page.route(`**/api/v2/articles/${articleId}/counts`, route => route.fulfill({ json: counts }));
 }
 
 /** Mock GET /api/news/show/:id — one news item for its page */

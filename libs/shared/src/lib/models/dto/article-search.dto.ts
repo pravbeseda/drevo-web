@@ -1,11 +1,10 @@
 /**
- * API response interfaces for article search
+ * API response interfaces for article search (GET /api/v2/articles)
  * These interfaces represent the raw API response structure
  */
 
 /**
- * Standard API response wrapper
- * All API endpoints return responses in this format
+ * The wrapper every v1 endpoint answers in; `/api/v2/` has none
  */
 export interface ApiResponse<T> {
     readonly success: boolean;
@@ -20,7 +19,8 @@ export interface ApiResponse<T> {
 export interface ArticleSearchResultDto {
     readonly id: number;
     readonly title: string;
-    readonly highlightedTitle?: string;
+    /** The title as HTML, with what the search found in `<mark>`; null outside a search. */
+    readonly highlightedTitle: string | null;
 }
 
 /**

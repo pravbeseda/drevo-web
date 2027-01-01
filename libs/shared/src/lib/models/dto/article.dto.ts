@@ -67,10 +67,10 @@ export interface SaveArticleVersionResponseDto {
     readonly approved: ApprovalStatusDto;
 }
 
-/** The badges of an article's tabs (GET /api/articles/{id}/counts): its news and its discussion topics. */
+/** The badges of an article's tabs (GET /api/v2/articles/{id}/counts): its news and its discussion topics. */
 export interface ArticleCountsDto {
     readonly news: number;
-    readonly forum: number;
+    readonly topics: number;
 }
 
 /**

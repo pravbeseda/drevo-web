@@ -3,7 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { SpectatorService, createServiceFactory } from '@ngneat/spectator/jest';
 import { SKIP_ERROR_NOTIFICATION } from '@drevo-web/core';
-import { NewsTopicDto } from '@drevo-web/shared';
+import { NewsListResponseDto, PageSectionDto } from '@drevo-web/shared';
 
 describe('NewsApiService', () => {
     let spectator: SpectatorService<NewsApiService>;
@@ -23,22 +23,22 @@ describe('NewsApiService', () => {
 
     describe('getTopics', () => {
         it('reads the news sections', done => {
-            const topics: readonly NewsTopicDto[] = [{ id: 3, title: 'Церковь' }];
+            const sections: readonly PageSectionDto[] = [{ id: 3, name: 'Церковь' }];
 
             spectator.service.getTopics().subscribe(result => {
-                expect(result).toEqual(topics);
+                expect(result).toEqual(sections);
                 done();
             });
 
-            const req = httpController.expectOne('/api/news/topics');
+            const req = httpController.expectOne('/api/v2/news-sections');
             expect(req.request.withCredentials).toBe(true);
-            req.flush({ success: true, data: topics });
+            req.flush({ items: sections });
         });
     });
 
     describe('getNewsList', () => {
-        const list = {
-            items: [{ id: 5, title: 'Новость', newsDate: '2026-11-05', topics: [3], rank: 0 }],
+        const list: NewsListResponseDto = {
+            items: [{ id: 5, title: 'Новость', publishedOn: '2026-11-05', section: { id: 3, name: 'Церковь' } }],
             total: 1,
             page: 2,
             pageSize: 25,
@@ -51,10 +51,10 @@ describe('NewsApiService', () => {
                 done();
             });
 
-            const req = httpController.expectOne('/api/news/list?articleId=42&page=2&size=25');
+            const req = httpController.expectOne('/api/v2/news?articleId=42&page=2&size=25');
             expect(req.request.method).toBe('GET');
             expect(req.request.withCredentials).toBe(true);
-            req.flush({ success: true, data: list });
+            req.flush(list);
         });
 
         it('reads a page of the news linked to a title that has no article', done => {
@@ -63,10 +63,10 @@ describe('NewsApiService', () => {
                 done();
             });
 
-            const req = httpController.expectOne(request => request.url === '/api/news/list');
-            expect(req.request.params.keys()).toEqual(['title', 'page', 'size']);
-            expect(req.request.params.get('title')).toBe('НОВАЯ СТАТЬЯ');
-            req.flush({ success: true, data: list });
+            const req = httpController.expectOne(request => request.url === '/api/v2/news');
+            expect(req.request.params.keys()).toEqual(['linksTo', 'page', 'size']);
+            expect(req.request.params.get('linksTo')).toBe('НОВАЯ СТАТЬЯ');
+            req.flush(list);
         });
     });
 

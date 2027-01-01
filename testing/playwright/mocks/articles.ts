@@ -17,6 +17,7 @@ function createArticleDto(overrides: Partial<ArticleSearchResultDto> = {}, index
     return {
         id: index,
         title: `Статья ${index}`,
+        highlightedTitle: null,
         ...overrides,
     };
 }
@@ -48,7 +49,7 @@ function createPaginatedResponse<TItem>(
         total,
         page: overrides.page ?? 1,
         pageSize,
-        totalPages: overrides.totalPages ?? Math.ceil(total / pageSize),
+        totalPages: overrides.totalPages ?? Math.max(1, Math.ceil(total / pageSize)),
     };
 }
 

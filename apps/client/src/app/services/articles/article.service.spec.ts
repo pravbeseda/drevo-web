@@ -264,7 +264,7 @@ describe('ArticleService', () => {
     describe('searchArticles', () => {
         it('should call articleApiService.searchArticles with correct params', () => {
             const mockApiResponse: ArticleSearchResponseDto = {
-                items: [{ id: 1, title: 'Test Article' }],
+                items: [{ id: 1, title: 'Test Article', highlightedTitle: null }],
                 total: 1,
                 page: 1,
                 pageSize: 25,
@@ -295,8 +295,8 @@ describe('ArticleService', () => {
         it('should map API response to frontend model', done => {
             const mockApiResponse: ArticleSearchResponseDto = {
                 items: [
-                    { id: 1, title: 'Article 1' },
-                    { id: 2, title: 'Article 2' },
+                    { id: 1, title: 'Article 1', highlightedTitle: '<mark>Article</mark> 1' },
+                    { id: 2, title: 'Article 2', highlightedTitle: null },
                 ],
                 total: 100,
                 page: 1,
@@ -308,8 +308,8 @@ describe('ArticleService', () => {
             spectator.service.searchArticles({ query: 'test' }).subscribe(result => {
                 expect(result).toEqual({
                     items: [
-                        { id: 1, title: 'Article 1' },
-                        { id: 2, title: 'Article 2' },
+                        { id: 1, title: 'Article 1', highlightedTitle: '<mark>Article</mark> 1' },
+                        { id: 2, title: 'Article 2', highlightedTitle: undefined },
                     ],
                     total: 100,
                     page: 1,
@@ -340,7 +340,7 @@ describe('ArticleService', () => {
 
     describe('getCounts', () => {
         it('maps the counts of the article tabs', done => {
-            articleApiService.getCounts.mockReturnValue(of({ news: 3, forum: 1 }));
+            articleApiService.getCounts.mockReturnValue(of({ news: 3, topics: 1 }));
 
             spectator.service.getCounts(42).subscribe(result => {
                 expect(articleApiService.getCounts).toHaveBeenCalledWith(42);
@@ -370,7 +370,7 @@ describe('ArticleService', () => {
             const mockApiResponse: ArticleLinkedHereResponseDto = {
                 items: [
                     { id: 1, title: 'Article A', highlightedTitle: '<mark>Art</mark>icle A' },
-                    { id: 2, title: 'Article B' },
+                    { id: 2, title: 'Article B', highlightedTitle: null },
                 ],
                 total: 2,
                 page: 1,
