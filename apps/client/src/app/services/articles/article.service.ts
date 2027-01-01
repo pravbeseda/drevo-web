@@ -82,7 +82,7 @@ export class ArticleService {
      * Get article by ID.
      *
      * @param id - Article ID
-     * @param kind - Page kind: articles and news share the version endpoints
+     * @param kind - Page kind: an article or a news item
      * @returns Observable with mapped article
      */
     getArticle(id: number, kind: PageKind = 'articles'): Observable<ArticleVersion> {
@@ -93,7 +93,7 @@ export class ArticleService {
      * Get article version for viewing
      *
      * @param versionId - Version ID
-     * @param kind - Page kind: articles and news share the version endpoints
+     * @param kind - Page kind: an article or a news item
      * @returns Observable with mapped article version
      */
     getVersionShow(versionId: number, kind: PageKind = 'articles'): Observable<ArticleVersion> {
@@ -270,7 +270,7 @@ export class ArticleService {
      *
      * @param versionId - The version in question
      * @param articleId - The page it belongs to
-     * @param kind - Page kind: articles and news share the version endpoints
+     * @param kind - Page kind: an article or a news item
      * @returns Observable with the answer; a failure is the caller's to handle, no toast is shown
      */
     hasNewerVersion(versionId: number, articleId: number, kind: PageKind = 'articles'): Observable<boolean> {
@@ -406,7 +406,7 @@ export class ArticleService {
      *
      * @param version1 - Primary version ID
      * @param version2 - Optional secondary version ID (picked by the backend if omitted)
-     * @param kind - Page kind: articles and news share the version endpoints
+     * @param kind - Page kind: an article or a news item
      * @returns Observable with mapped version pairs, without the previous one when there is none
      */
     getVersionPairs(version1: number, version2?: number, kind: PageKind = 'articles'): Observable<VersionPairs> {

@@ -109,9 +109,13 @@ describe('CalendarPageComponent', () => {
     it('warns that the calendar may be wrong and links to the official one', () => {
         render(year);
 
-        const disclaimer = spectator.query('[data-testid="calendar-disclaimer"]');
-        expect(disclaimer).toHaveText('Этот церковный календарь может содержать неточности.');
-        expect(disclaimer?.querySelector('a')).toHaveAttribute('href', 'http://www.mospat.ru/calendar/');
+        expect(spectator.query('[data-testid="calendar-disclaimer"]')).toHaveText(
+            'Этот церковный календарь может содержать неточности.',
+        );
+        expect(spectator.query('[data-testid="calendar-disclaimer-link"]')).toHaveAttribute(
+            'href',
+            'http://www.mospat.ru/calendar/',
+        );
     });
 
     it('marks today when the page shows the current year', () => {

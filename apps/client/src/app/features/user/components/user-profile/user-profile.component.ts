@@ -74,6 +74,6 @@ export class UserProfileComponent {
         };
     });
 
-    /** The history API filters by login. */
+    /** The address of the history names the author by login. */
     protected readonly authorQuery = computed(() => ({ author: this.profile().login }));
 }
