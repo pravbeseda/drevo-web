@@ -149,6 +149,11 @@ export async function mockUnauthenticatedApi(page: Page): Promise<void> {
     );
 }
 
+/** Hold back the check of the session until `release`; register after the mock that answers it then */
+export function holdSessionCheck(page: Page): Promise<HeldRequests> {
+    return holdRequests(page, /\/api\/auth\/me$/);
+}
+
 /** Mock POST /api/auth/login — successful login returning the given user */
 export async function mockLoginSuccess(page: Page, user: User = mockUsers.authenticated): Promise<void> {
     await page.route('**/api/auth/login', route =>

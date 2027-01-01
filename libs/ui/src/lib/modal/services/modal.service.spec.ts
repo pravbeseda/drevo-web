@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, createEnvironmentInjector, DestroyRef, EnvironmentInjector, inject } from '@angular/core';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import {
     NavigationSkipped,
@@ -359,6 +359,9 @@ describe('ModalService while the router loads a page', () => {
     let modal: ModalService;
     let router: Router;
     let close: jest.Mock;
+    let beforeClosed: Subject<void>;
+    /** Stands for a part of the layout that opens a dialog of its own. */
+    let owner: EnvironmentInjector;
     /** What the page being loaded waits for. */
     let answer: Subject<string | RedirectCommand>;
 
@@ -377,12 +380,14 @@ describe('ModalService while the router loads a page', () => {
     beforeEach(async () => {
         answer = new Subject();
         close = jest.fn();
-        const dialogRef = { afterClosed: () => NEVER, beforeClosed: () => NEVER, close };
+        beforeClosed = new Subject();
+        const dialogRef = { afterClosed: () => NEVER, beforeClosed: () => beforeClosed, close };
         const spectator = createRoot({
             providers: [{ provide: MatDialog, useValue: { open: () => dialogRef } }],
         });
         modal = spectator.inject(ModalService);
         router = spectator.inject(Router);
+        owner = createEnvironmentInjector([], spectator.inject(EnvironmentInjector));
         await router.navigateByUrl('/first');
     });
 
@@ -452,9 +457,9 @@ describe('ModalService while the router loads a page', () => {
         expect(close).not.toHaveBeenCalled();
     });
 
-    it('should keep a dialog of the layout as the page arrives through a redirect', async () => {
+    it('should keep a dialog with an owner as the page arrives through a redirect', async () => {
         const { settled } = await startLoading('/next');
-        modal.open(loadTestModal, { keepWhenPageArrives: true });
+        modal.open(loadTestModal, { owner: owner.get(DestroyRef) });
 
         answer.next(new RedirectCommand(router.parseUrl('/moved-to')));
         await settled;
@@ -463,9 +468,9 @@ describe('ModalService while the router loads a page', () => {
         expect(close).not.toHaveBeenCalled();
     });
 
-    it('should keep a dialog of the layout as the page arrives, and close it on the next navigation', async () => {
+    it('should keep a dialog with an owner as the page arrives, and close it on the next navigation', async () => {
         const { settled } = await startLoading('/next');
-        modal.open(loadTestModal, { keepWhenPageArrives: true });
+        modal.open(loadTestModal, { owner: owner.get(DestroyRef) });
 
         answer.next('page');
         await settled;
@@ -474,5 +479,23 @@ describe('ModalService while the router loads a page', () => {
 
         await router.navigateByUrl('/first');
         expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it('should close a dialog with an owner once the owner is gone', () => {
+        modal.open(loadTestModal, { owner: owner.get(DestroyRef) });
+        expect(close).not.toHaveBeenCalled();
+
+        owner.destroy();
+
+        expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it('should keep the result of a dialog that has begun to close when its owner goes', () => {
+        modal.open(loadTestModal, { owner: owner.get(DestroyRef) });
+
+        beforeClosed.next();
+        owner.destroy();
+
+        expect(close).not.toHaveBeenCalled();
     });
 });

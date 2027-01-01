@@ -1,4 +1,4 @@
-import { Type } from '@angular/core';
+import { DestroyRef, Type } from '@angular/core';
 
 export type LazyComponentLoader<T> = () => Promise<Type<T>>;
 
@@ -14,10 +14,10 @@ export interface ModalConfig<TData = unknown> {
     disableClose?: boolean;
     border?: boolean;
     /**
-     * For a modal the layout opens, which belongs to no page: when a page that was loading as the modal opened
-     * arrives, the modal stays over it. The next navigation closes it like any other.
+     * What the modal belongs to when that is not the page, such as the header: the modal closes as its owner goes,
+     * and stays when a page that was loading as it opened arrives. The next navigation closes it like any other.
      */
-    readonly keepWhenPageArrives?: boolean;
+    readonly owner?: DestroyRef;
     /**
      * Where the modal is anchored. `center` (default) is a centered dialog;
      * `bottom` is a full-width sheet pinned to the bottom of the viewport,

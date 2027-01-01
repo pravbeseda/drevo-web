@@ -1,6 +1,6 @@
 import { ModalContainerComponent } from '../components/modal-container.component';
 import { LazyComponentLoader, ModalConfig, ModalPosition, ModalRef } from '../models/modal.types';
-import { Injectable, inject } from '@angular/core';
+import { DestroyRef, Injectable, inject } from '@angular/core';
 import { MatDialog, MatDialogConfig, MatDialogRef } from '@angular/material/dialog';
 import {
     NavigationCancel,
@@ -10,7 +10,7 @@ import {
     NavigationStart,
     Router,
 } from '@angular/router';
-import { filter, Observable, pairwise, startWith, take, takeUntil } from 'rxjs';
+import { filter, merge, Observable, pairwise, startWith, take, takeUntil } from 'rxjs';
 
 interface PositionLayout {
     readonly width: string;
@@ -79,7 +79,7 @@ export class ModalService {
             ModalContainerComponent,
             this.buildDialogConfig(loader, config),
         );
-        this.closeOnNavigation(dialogRef, config.keepWhenPageArrives ?? false);
+        this.closeWithPageOrOwner(dialogRef, config.owner);
         return dialogRef;
     }
 
@@ -89,20 +89,23 @@ export class ModalService {
      * A link to the page under the dialog navigates nowhere: the router only reports it skipped.
      * A dialog opened while the next page was loading has missed the start, so it goes at the end.
      */
-    private closeOnNavigation(dialogRef: MatDialogRef<unknown>, keepWhenPageArrives: boolean): void {
-        const closesWhenPageArrives = !keepWhenPageArrives && this.isPageBeingLeft();
+    private closeWithPageOrOwner(dialogRef: MatDialogRef<unknown>, owner: DestroyRef | undefined): void {
+        const closesWhenPageArrives = !owner && this.isPageBeingLeft();
+        const pageLeft$ = this.router.events.pipe(
+            startWith(undefined),
+            pairwise(),
+            filter(([previous, event]) => {
+                if (event instanceof NavigationEnd) return closesWhenPageArrives;
+                // What follows a redirect goes on with the navigation the dialog was opened in.
+                const isRedirected =
+                    previous instanceof NavigationCancel && previous.code === NavigationCancellationCode.Redirect;
+                return !isRedirected && (event instanceof NavigationStart || event instanceof NavigationSkipped);
+            }),
+        );
+        const ownerGone$ = new Observable<void>(subscriber => owner?.onDestroy(() => subscriber.next()));
 
-        this.router.events
+        merge(pageLeft$, ownerGone$)
             .pipe(
-                startWith(undefined),
-                pairwise(),
-                filter(([previous, event]) => {
-                    if (event instanceof NavigationEnd) return closesWhenPageArrives;
-                    // What follows a redirect goes on with the navigation the dialog was opened in.
-                    const isRedirected =
-                        previous instanceof NavigationCancel && previous.code === NavigationCancellationCode.Redirect;
-                    return !isRedirected && (event instanceof NavigationStart || event instanceof NavigationSkipped);
-                }),
                 take(1),
                 // Once a close has begun, a second one would replace the result it carries.
                 takeUntil(dialogRef.beforeClosed()),

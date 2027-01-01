@@ -1,12 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { signal } from '@angular/core';
+import { DestroyRef, signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { Spectator, createComponentFactory } from '@ngneat/spectator/jest';
 import { MockProvider } from 'ng-mocks';
 import { Subject, of, throwError } from 'rxjs';
 import { DrawerService, LogExportService, NotificationService, WINDOW } from '@drevo-web/core';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
-import { createMockUser, expectAny, expectObjectLike } from '@drevo-web/shared/testing';
+import { createMockUser } from '@drevo-web/shared/testing';
 import { LineClampComponent } from '@drevo-web/ui/line-clamp';
 import { ModalService } from '@drevo-web/ui/modal';
 import { ArticleService } from '../../services/articles/article.service';
@@ -104,15 +104,17 @@ describe('HeaderComponent', () => {
         expect(spectator.query('[data-testid="page-title"]')?.textContent?.trim()).toBe('Древо');
     });
 
-    it('should open the search as a dialog of the layout, which an arriving page does not close', () => {
+    it('should open the search as its own dialog, which goes when the header goes', () => {
         spectator = createComponent();
+        const ownerGone = jest.fn();
 
         spectator.click('[data-testid="search-button"]');
+        const [, { owner }] = openModalMock.mock.calls[0] as [unknown, { readonly owner: DestroyRef }];
+        owner.onDestroy(ownerGone);
+        expect(ownerGone).not.toHaveBeenCalled();
+        spectator.fixture.destroy();
 
-        expect(openModalMock).toHaveBeenCalledWith(
-            expectAny(Function),
-            expectObjectLike({ keepWhenPageArrives: true }),
-        );
+        expect(ownerGone).toHaveBeenCalled();
     });
 
     describe('back link', () => {
