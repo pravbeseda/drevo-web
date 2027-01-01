@@ -1,0 +1,12 @@
+:host {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+a {
+    color: var(--themed-link-color);
+
+    &:hover {
+        color: var(--themed-link-hover);
+    }
+}

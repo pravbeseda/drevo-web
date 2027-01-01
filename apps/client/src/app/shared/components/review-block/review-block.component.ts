@@ -1,7 +1,7 @@
 import { AuthService } from '../../../services/auth/auth.service';
 import { ReviewService } from '../../../services/reviews/review.service';
+import { CommentTextComponent } from '../comment-text/comment-text.component';
 import { UserLinkComponent } from '../user-link/user-link.component';
-import { CommentSegment, linkifyComment } from './comment-linkify';
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
@@ -38,12 +38,11 @@ interface StatusOption {
     readonly cssClass: ReviewStatusClass;
 }
 
-/** A review with a non-empty comment, pre-split for declarative rendering. */
+/** A review with a non-empty comment. */
 interface CommentItem {
     readonly review: Review;
     readonly icon: string;
     readonly cssClass: ReviewStatusClass;
-    readonly segments: readonly CommentSegment[];
     readonly canDelete: boolean;
 }
 
@@ -103,6 +102,7 @@ function commentRequiredValidator(control: AbstractControl): ValidationErrors | 
         IconButtonComponent,
         ButtonComponent,
         ButtonToggleGroupComponent,
+        CommentTextComponent,
         FormatDatePipe,
         TextInputComponent,
         UserLinkComponent,
@@ -211,7 +211,6 @@ export class ReviewBlockComponent {
                 review,
                 icon: REVIEW_STATUS_ICONS[review.status],
                 cssClass: REVIEW_STATUS_CLASS[review.status],
-                segments: linkifyComment(review.comment),
                 canDelete: this.canDelete(review),
             })),
     );

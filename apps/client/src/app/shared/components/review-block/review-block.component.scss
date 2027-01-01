@@ -125,8 +125,7 @@
 }
 
 .review-cmt-text {
-    margin: 0;
-    white-space: pre-line;
+    display: block;
     line-height: 1.5;
     color: var(--themed-text-secondary);
 }
