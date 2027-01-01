@@ -13,7 +13,6 @@ import {
     mockNewsShow,
     mockNewsSectionsApi,
     mockNewsVersion,
-    mockNewsVersionShow,
 } from '../../fixtures';
 import { getConfirmationDialogMessage } from '../../helpers/confirmation-dialog';
 import { getNotification } from '../../helpers/notification';
@@ -142,7 +141,7 @@ test.describe('News editing', () => {
     }) => {
         await bypassSsr(page, `**/news/${NEWS_ID}/version/${VERSION_ID}`);
         await mockAuthApi(page, mockUsers.moderator);
-        await mockNewsVersionShow(page, VERSION_ID, NEWS);
+        await mockNewsVersion(page, VERSION_ID, NEWS);
         await page.goto(`/news/${NEWS_ID}/version/${VERSION_ID}`);
         await news.waitForReady();
         await news.openMobileMenu();

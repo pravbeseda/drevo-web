@@ -14,10 +14,7 @@ test.describe('News', () => {
         await mockNewsShow(
             page,
             NEWS_ID,
-            createNewsVersionDto(
-                { title: 'Престольный праздник', content: '<p>Текст о празднике</p>', newsDate: '2025-01-15' },
-                NEWS_ID,
-            ),
+            createNewsVersionDto({ title: 'Престольный праздник', content: '<p>Текст о празднике</p>' }, NEWS_ID),
         );
         news = new NewsPage(page);
     });

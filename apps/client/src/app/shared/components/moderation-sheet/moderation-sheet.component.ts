@@ -7,18 +7,16 @@ import { ArticleModerationPanelComponent } from '../article-moderation-panel/art
 import { CmDiffEditorComponent, CmDiffMode, CmMark } from '../cm-diff-editor/cm-diff-editor.component';
 import { ReviewBlockComponent } from '../review-block/review-block.component';
 import { VersionPairComponent } from '../version-pair/version-pair.component';
-import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { LoggerService, StorageService, WINDOW, readApiErrorBody } from '@drevo-web/core';
+import { LoggerService, StorageService, WINDOW } from '@drevo-web/core';
 import { ModerationResult, PageKind, REVIEW_TARGET, VersionForDiff } from '@drevo-web/shared';
 import { DIFF_ENGINES } from '@drevo-web/shared/diff';
 import { ButtonToggleGroupComponent, ButtonToggleOption } from '@drevo-web/ui/button-toggle-group';
 import { BREAKPOINT_DESKTOP } from '@drevo-web/ui/constants';
 import { IconButtonComponent } from '@drevo-web/ui/icon-button';
 import { MODAL_DATA, ModalData } from '@drevo-web/ui/modal';
-import { Observable, catchError, map, throwError } from 'rxjs';
 
 export interface ModerationSheetData {
     readonly version: VersionForModeration;
@@ -26,12 +24,6 @@ export interface ModerationSheetData {
 }
 
 type SheetTab = 'decision' | 'text';
-
-interface LoadedVersion {
-    readonly texts: VersionTexts;
-    /** The version the texts are compared with; a first version has none. */
-    readonly previous?: VersionForDiff;
-}
 
 const MODE_OPTIONS: Readonly<Record<CmDiffMode, ButtonToggleOption>> = {
     unified: { value: 'unified', label: '1 колонка' },
@@ -52,10 +44,6 @@ const ENGINE_OPTIONS: readonly ButtonToggleOption[] = [
 
 function isEngineId(value: string | number): value is string {
     return ENGINE_OPTIONS.some(option => option.value === value);
-}
-
-function isNoPreviousVersion(err: unknown): boolean {
-    return err instanceof HttpErrorResponse && readApiErrorBody(err)?.errorCode === 'NO_PREVIOUS_VERSION';
 }
 
 /** Moderation of one version: its text in CodeMirror beside the decision, or as two tabs on a narrow screen. */
@@ -208,11 +196,12 @@ export class ModerationSheetComponent {
     }
 
     private loadVersion(versionId: number): void {
-        this.fetchVersion(versionId)
+        this.articleService
+            .getVersionPairs(versionId, undefined, this.kind)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
-                next: ({ texts, previous }) => {
-                    this._texts.set(texts);
+                next: ({ current, previous }) => {
+                    this._texts.set({ current: current.content, previous: previous?.content });
                     this._previous.set(previous);
                     if (previous === undefined) this._mode.set('source');
                     this.logger.info('Sheet: texts loaded', { versionId, firstVersion: previous === undefined });
@@ -222,27 +211,5 @@ export class ModerationSheetComponent {
                     this.logger.error('Sheet: failed to load the texts', err);
                 },
             });
-    }
-
-    private fetchVersion(versionId: number): Observable<LoadedVersion> {
-        return this.articleService.getVersionPairs(versionId, undefined, this.kind).pipe(
-            map(({ current, previous }) => ({
-                texts: { current: current.content, previous: previous.content },
-                previous,
-            })),
-            catchError((err: unknown) =>
-                isNoPreviousVersion(err)
-                    ? this.articleService
-                          .getArticleVersion(versionId, this.kind)
-                          // Unlike versionpairs, the version endpoint returns the content raw, and CodeMirror
-                          // reads CRLF as one character: the finding offsets would drift a line at a time.
-                          .pipe(
-                              map(version => ({
-                                  texts: { current: version.content.replace(/\r\n/gu, '\n'), previous: undefined },
-                              })),
-                          )
-                    : throwError(() => err),
-            ),
-        );
     }
 }

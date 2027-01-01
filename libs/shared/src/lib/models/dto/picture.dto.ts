@@ -1,9 +1,4 @@
-export interface PictureMemberDto {
-    /** `users.id`. */
-    readonly id: number;
-    /** Null for an account without a name. */
-    readonly name: string | null;
-}
+import { MemberDto } from './member.dto';
 
 export interface PictureDto {
     readonly id: number;
@@ -17,7 +12,7 @@ export interface PictureDto {
     readonly thumbnailUrl: string;
     readonly width: number;
     readonly height: number;
-    readonly uploader: PictureMemberDto;
+    readonly uploader: MemberDto;
     readonly uploadedAt: string;
     /** Whether the reader may change the title and the source without a moderator. False for a guest. */
     readonly canEdit: boolean;
@@ -45,7 +40,7 @@ export interface PictureRequestDto {
     /** The file asked for, in a `replace` only. */
     readonly imageUrl: string | null;
     readonly reason: string | null;
-    readonly requester: PictureMemberDto;
+    readonly requester: MemberDto;
     readonly requestedAt: string;
 }
 

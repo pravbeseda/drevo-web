@@ -5,7 +5,7 @@ export {
     createPictureContentHtml,
     createArticleHistoryItemDto,
     createArticleHistoryResponse,
-    createVersionPairsResponse,
+    createVersionComparisonDto,
 } from './articles';
 export {
     createPictureDto,

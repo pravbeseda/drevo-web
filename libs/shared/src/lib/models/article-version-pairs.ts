@@ -20,5 +20,6 @@ export interface VersionForDiff {
  */
 export interface VersionPairs {
     readonly current: VersionForDiff;
-    readonly previous: VersionForDiff;
+    /** Absent when the version has nothing before it. */
+    readonly previous?: VersionForDiff;
 }

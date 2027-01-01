@@ -11,17 +11,18 @@ import {
     ArticleHistoryResponseDto,
     ArticleLinkedHereResponseDto,
     ArticleSearchResponseDto,
-    ArticleVersionDto,
     CreateArticleRequestDto,
     CreateArticleResponseDto,
     EditCheckResponseDto,
     ModerationRequestDto,
     ModerationResponseDto,
+    OpenedPageDto,
+    OpenedVersionDto,
     PageKind,
     RenameArticleResponseDto,
     SaveArticleVersionRequestDto,
     SaveArticleVersionResponseDto,
-    VersionPairsResponseDto,
+    VersionComparisonDto,
     WikiPreviewRequestDto,
     WikiPreviewResponseDto,
     assertIsDefined,
@@ -30,6 +31,11 @@ import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 
 const NOT_FOUND_STATUS = 404;
+/** The route segment of the versions of each page kind in `/api/v2/`. */
+const VERSIONS_SEGMENT: Readonly<Record<PageKind, string>> = {
+    articles: 'article-versions',
+    news: 'news-versions',
+};
 
 /**
  * Low-level API service for article-related HTTP requests.
@@ -48,64 +54,29 @@ export class ArticleApiService {
     private readonly http = inject(HttpClient);
 
     /**
-     * Get article by ID
+     * Get a page with the version it shows, its text rendered
      *
-     * @param id - Article ID
-     * @param kind - Page kind: articles and news share the version endpoints
-     * @returns Observable with raw API response
+     * @param id - Page ID
+     * @param kind - Page kind: an article or a news item
      */
-    getArticle(id: number, kind: PageKind = 'articles'): Observable<ArticleVersionDto> {
-        return this.http
-            .get<ApiResponse<ArticleVersionDto>>(`${this.apiUrl}/api/${kind}/show/${id}`, {
-                withCredentials: true,
-                context: this.answeredNotFoundContext(),
-            })
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+    getArticle(id: number, kind: PageKind = 'articles'): Observable<OpenedPageDto> {
+        return this.http.get<OpenedPageDto>(`${this.apiUrl}/api/v2/${kind}/${id}`, {
+            withCredentials: true,
+            context: this.answeredNotFoundContext(),
+        });
     }
 
     /**
-     * Get article version for viewing (with formatted HTML content)
+     * Get a version of a page, its text both rendered and as markup
      *
      * @param versionId - Version ID
-     * @param kind - Page kind: articles and news share the version endpoints
-     * @returns Observable with raw API response containing version details
+     * @param kind - Page kind: an article or a news item
      */
-    getVersionShow(versionId: number, kind: PageKind = 'articles'): Observable<ArticleVersionDto> {
-        return this.http
-            .get<ApiResponse<ArticleVersionDto>>(`${this.apiUrl}/api/${kind}/version-show/${versionId}`, {
-                withCredentials: true,
-            })
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
-    }
-
-    /**
-     * Get article version by ID (for editing)
-     *
-     * @param versionId - Version ID
-     * @returns Observable with raw API response containing version details
-     */
-    getArticleVersion(versionId: number, kind: PageKind = 'articles'): Observable<ArticleVersionDto> {
-        return this.http
-            .get<ApiResponse<ArticleVersionDto>>(`${this.apiUrl}/api/${kind}/version/${versionId}`, {
-                withCredentials: true,
-                context: this.answeredNotFoundContext(),
-            })
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+    getVersion(versionId: number, kind: PageKind = 'articles'): Observable<OpenedVersionDto> {
+        return this.http.get<OpenedVersionDto>(`${this.apiUrl}/api/v2/${VERSIONS_SEGMENT[kind]}/${versionId}`, {
+            withCredentials: true,
+            context: this.answeredNotFoundContext(),
+        });
     }
 
     /**
@@ -370,36 +341,21 @@ export class ArticleApiService {
     }
 
     /**
-     * Get two versions for diff comparison
+     * Get a version beside the one it is compared with
      *
-     * @param version1 - Primary version ID
-     * @param version2 - Optional secondary version ID (auto-detected if omitted)
-     * @param kind - Page kind: articles and news share the version endpoints
-     * @returns Observable with version pairs DTO
+     * @param versionId - The version in question
+     * @param baseId - The version of the same page to compare it with; the backend picks it if omitted
+     * @param kind - Page kind: an article or a news item
      */
-    getVersionPairs(
-        version1: number,
-        version2?: number,
-        kind: PageKind = 'articles',
-    ): Observable<VersionPairsResponseDto> {
-        let params = new HttpParams().set('version1', version1.toString());
-
-        if (version2 !== undefined) {
-            params = params.set('version2', version2.toString());
-        }
-
-        return this.http
-            .get<ApiResponse<VersionPairsResponseDto>>(`${this.apiUrl}/api/${kind}/versionpairs`, {
-                params,
+    getVersionPairs(versionId: number, baseId?: number, kind: PageKind = 'articles'): Observable<VersionComparisonDto> {
+        return this.http.get<VersionComparisonDto>(
+            `${this.apiUrl}/api/v2/${VERSIONS_SEGMENT[kind]}/${versionId}/comparison`,
+            {
+                params: baseId === undefined ? undefined : new HttpParams().set('baseId', baseId),
                 withCredentials: true,
                 context: new HttpContext().set(SKIP_ERROR_NOTIFICATION, true),
-            })
-            .pipe(
-                map(response => {
-                    assertIsDefined(response.data, 'Response data is undefined');
-                    return response.data;
-                }),
-            );
+            },
+        );
     }
 
     /** For a read whose every caller shows its own state on a 404, which a toast would only repeat. */

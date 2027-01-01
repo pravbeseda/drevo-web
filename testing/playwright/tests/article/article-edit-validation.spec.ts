@@ -27,7 +27,7 @@ function versionWith(content: string) {
         versionId: VERSION_ID,
         title: 'Тестовая статья',
         content,
-        approved: 0,
+        moderation: 'pending',
     });
 }
 

@@ -2,7 +2,7 @@ import {
     test,
     expect,
     mockArticleShow,
-    mockArticleVersionShow,
+    mockArticleVersion,
     mockArticleHistory,
     mockArticleHistoryError,
     mockForumTopicsApi,
@@ -149,7 +149,7 @@ test.describe('Article tabs', () => {
 
     test.describe('Version tab navigation', () => {
         test('clicking article tab from version route returns to content', async ({ authenticatedPage: page }) => {
-            await mockArticleVersionShow(page, VERSION_ID, VERSION);
+            await mockArticleVersion(page, VERSION_ID, VERSION);
             await page.goto(`/articles/${ARTICLE_ID}/version/${VERSION_ID}`);
             await article.versionBanner.waitFor({ state: 'visible' });
 

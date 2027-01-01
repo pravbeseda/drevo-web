@@ -1,5 +1,4 @@
 import { createRouteSnapshot } from '../../../shared/testing/route-testing.helper';
-import { HttpErrorResponse } from '@angular/common/http';
 import { UrlSegment } from '@angular/router';
 import { LoggerService } from '@drevo-web/core';
 import { mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
@@ -297,26 +296,23 @@ describe('DiffPageDataService', () => {
             expect(spectator.service.isLoading()).toBe(false);
         });
 
-        it('should set specific error for NO_PREVIOUS_VERSION', () => {
+        it('should say so when the version has nothing before it, and compare nothing', () => {
             const articleService = {
-                getVersionPairs: jest.fn().mockReturnValue(
-                    throwError(
-                        () =>
-                            new HttpErrorResponse({
-                                error: { errorCode: 'NO_PREVIOUS_VERSION' },
-                                status: 404,
-                            }),
-                    ),
-                ),
+                getVersionPairs: jest.fn().mockReturnValue(of({ current: MOCK_VERSION_PAIRS.current })),
             };
             spectator = createService({
                 providers: [{ provide: ArticleService, useValue: articleService }],
             });
+            let pairs: unknown = 'not answered';
 
-            spectator.service.load(createRouteSnapshot({ id: '10' })).subscribe();
+            spectator.service.load(createRouteSnapshot({ id: '10' })).subscribe(result => (pairs = result));
 
+            expect(pairs).toBeUndefined();
             expect(spectator.service.error()).toBe('Предыдущая версия не найдена');
+            expect(spectator.service.versionPairs()).toBeUndefined();
             expect(spectator.service.isLoading()).toBe(false);
+            const loggerService = spectator.inject(LoggerService) as unknown as MockLoggerService;
+            expect(loggerService.mockLogger.error).not.toHaveBeenCalled();
         });
 
         it('should log error on API failure', () => {

@@ -1,5 +1,5 @@
-import { createArticleVersionDto } from './articles';
-import { ArticleVersionDto, NewsListResponseDto, NewsSummaryDto, PageSectionDto } from '@drevo-web/shared';
+import { createPageVersionDto, PageVersionOptions } from './articles';
+import { NewsListResponseDto, NewsSummaryDto, OpenedVersionDto, PageSectionDto } from '@drevo-web/shared';
 
 const NEWS_LIST_PAGE_SIZE = 25;
 
@@ -8,18 +8,16 @@ export const mockNewsSections: readonly PageSectionDto[] = [
     { id: 2, name: 'Общество' },
 ];
 
-/** A news item as GET /api/news/show returns it: the article payload plus the news fields. */
-export function createNewsVersionDto(overrides: Partial<ArticleVersionDto> = {}, index = 1): ArticleVersionDto {
-    return createArticleVersionDto(
-        {
-            title: `Новость ${index}`,
-            content: `<p>Текст новости ${index}</p>`,
-            newsDate: '2025-01-15',
-            topics: [1],
-            ...overrides,
-        },
-        index,
-    );
+/** A version of a news item, as both `/api/v2/news/{id}` and `/api/v2/news-versions/{id}` can answer with it */
+export function createNewsVersionDto(options: PageVersionOptions = {}, index = 1): OpenedVersionDto {
+    const content = options.content ?? `<p>Текст новости ${index}</p>`;
+    return {
+        newsItem: createNewsSummaryDto({ title: options.title ?? `Новость ${index}` }, index),
+        version: createPageVersionDto(options, index * 10),
+        isCurrent: true,
+        html: content,
+        markup: content,
+    };
 }
 
 /** One news item of a list (GET /api/v2/news). */

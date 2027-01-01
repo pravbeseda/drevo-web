@@ -23,18 +23,19 @@ import {
     ArticleSearchResponseDto,
     ArticleSearchResultDto,
     ArticleVersion,
-    ArticleVersionDto,
     CreateArticleRequest,
     EditCheck,
+    ModerationDto,
     ModerationResult,
+    OpenedPageDto,
     PageKind,
+    PageVersionDto,
     REVIEW_TARGET,
     RenameArticleResponse,
     SaveArticleVersionRequest,
     SaveArticleVersionResponseDto,
     SaveArticleVersionResult,
     VersionForDiff,
-    VersionForDiffDto,
     VersionPairs,
     assertIsDefined,
     parseCalendarDate,
@@ -44,6 +45,14 @@ import { Observable, Subject, forkJoin } from 'rxjs';
 import { map, tap } from 'rxjs/operators';
 
 const EDIT_REFUSED_REASON = 'Редактирование недоступно';
+
+/** `/api/v2/` names the statuses; the app and the v1 writes have numbers for them. */
+const APPROVAL_STATUS: Readonly<Record<ModerationDto, ApprovalStatus>> = {
+    approved: ApprovalStatus.Approved,
+    pending: ApprovalStatus.Pending,
+    rejected: ApprovalStatus.Rejected,
+    cancelled: ApprovalStatus.Cancelled,
+};
 
 /**
  * Main service for article-related operations.
@@ -71,7 +80,7 @@ export class ArticleService {
      * @returns Observable with mapped article
      */
     getArticle(id: number, kind: PageKind = 'articles'): Observable<ArticleVersion> {
-        return this.articleApiService.getArticle(id, kind).pipe(map(response => this.mapArticleVersion(response)));
+        return this.articleApiService.getArticle(id, kind).pipe(map(page => this.mapPageVersion(page, page.html)));
     }
 
     /**
@@ -83,8 +92,8 @@ export class ArticleService {
      */
     getVersionShow(versionId: number, kind: PageKind = 'articles'): Observable<ArticleVersion> {
         return this.articleApiService
-            .getVersionShow(versionId, kind)
-            .pipe(map(response => this.mapArticleVersion(response)));
+            .getVersion(versionId, kind)
+            .pipe(map(version => this.mapPageVersion(version, version.html)));
     }
 
     /**
@@ -95,8 +104,8 @@ export class ArticleService {
      */
     getArticleVersion(versionId: number, kind: PageKind = 'articles'): Observable<ArticleVersion> {
         return this.articleApiService
-            .getArticleVersion(versionId, kind)
-            .pipe(map(response => this.mapArticleVersion(response)));
+            .getVersion(versionId, kind)
+            .pipe(map(version => this.mapPageVersion(version, version.markup)));
     }
 
     /**
@@ -277,21 +286,38 @@ export class ArticleService {
         return this.articleApiService.updateTopics(articleId, topics);
     }
 
-    private mapArticleVersion(response: ArticleVersionDto): ArticleVersion {
+    private mapPageVersion(page: OpenedPageDto, content: string): ArticleVersion {
+        return { ...this.mapPage(page), ...this.mapVersion(page.version), content };
+    }
+
+    private mapPage(
+        page: OpenedPageDto,
+    ): Pick<ArticleVersion, 'articleId' | 'title' | 'redirect' | 'topics' | 'newsDate'> {
+        if ('article' in page) {
+            const { id, title, isRedirect, sections } = page.article;
+            return { articleId: id, title, redirect: isRedirect, topics: sections.map(section => section.id) };
+        }
+
+        const { id, title, publishedOn, section } = page.newsItem;
         return {
-            articleId: response.articleId,
-            versionId: response.versionId,
-            title: response.title,
-            content: response.content,
-            author: response.author,
-            date: parseDate(response.date),
-            redirect: response.redirect === 1,
-            new: response.new,
-            approved: response.approved,
-            info: response.info,
-            comment: response.comment,
-            topics: response.topics ?? [],
-            ...(response.newsDate ? { newsDate: parseCalendarDate(response.newsDate) } : {}),
+            articleId: id,
+            title,
+            redirect: false,
+            topics: section ? [section.id] : [],
+            ...(publishedOn ? { newsDate: parseCalendarDate(publishedOn) } : {}),
+        };
+    }
+
+    private mapVersion(
+        version: PageVersionDto,
+    ): Pick<ArticleVersion, 'versionId' | 'author' | 'date' | 'approved' | 'info' | 'comment'> {
+        return {
+            versionId: version.id,
+            author: version.author?.name ?? '',
+            date: parseDate(version.createdAt),
+            approved: APPROVAL_STATUS[version.moderation],
+            info: version.summary ?? '',
+            comment: version.moderatorNote ?? '',
         };
     }
 
@@ -361,19 +387,24 @@ export class ArticleService {
     }
 
     /**
-     * Get two versions for diff comparison
+     * Get a version beside the one it is compared with
      *
      * @param version1 - Primary version ID
-     * @param version2 - Optional secondary version ID (auto-detected if omitted)
+     * @param version2 - Optional secondary version ID (picked by the backend if omitted)
      * @param kind - Page kind: articles and news share the version endpoints
-     * @returns Observable with mapped version pairs
+     * @returns Observable with mapped version pairs, without the previous one when there is none
      */
     getVersionPairs(version1: number, version2?: number, kind: PageKind = 'articles'): Observable<VersionPairs> {
         return this.articleApiService.getVersionPairs(version1, version2, kind).pipe(
-            map(response => ({
-                current: this.mapVersionForDiff(response.current),
-                previous: this.mapVersionForDiff(response.previous),
-            })),
+            map(({ page, base, ...current }) => {
+                const mapCompared = ({ version, markup }: typeof current): VersionForDiff => ({
+                    articleId: page.id,
+                    title: page.title,
+                    ...this.mapVersion(version),
+                    content: markup,
+                });
+                return { current: mapCompared(current), previous: base ? mapCompared(base) : undefined };
+            }),
         );
     }
 
@@ -392,20 +423,6 @@ export class ArticleService {
                 item.addedChars !== undefined && item.removedChars !== undefined
                     ? { added: item.addedChars, removed: item.removedChars }
                     : undefined,
-        };
-    }
-
-    private mapVersionForDiff(dto: VersionForDiffDto): VersionForDiff {
-        return {
-            articleId: dto.articleId,
-            versionId: dto.versionId,
-            content: dto.content,
-            author: dto.author,
-            date: parseDate(dto.date),
-            title: dto.title,
-            info: dto.info,
-            approved: dto.approved,
-            comment: dto.comment ?? '',
         };
     }
 }

@@ -7,6 +7,7 @@ export * from './calendar.dto';
 export * from './forum.dto';
 export * from './history-counts.dto';
 export * from './inwork.dto';
+export * from './member.dto';
 export * from './moderation.dto';
 export * from './news.dto';
 export * from './page.dto';

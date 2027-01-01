@@ -1,8 +1,8 @@
-import { DiffPageDataService } from '../../services/diff-page-data.service';
+import { ComparedVersions, DiffPageDataService } from '../../services/diff-page-data.service';
 import { createReviewBlockStubs } from '../../../../shared/components/review-block/review-block.testing';
 import { LoggerService, StorageService } from '@drevo-web/core';
 import { mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
-import { ApprovalStatus, PageKind, Review, ReviewStatus, VersionPairs } from '@drevo-web/shared';
+import { ApprovalStatus, PageKind, Review, ReviewStatus } from '@drevo-web/shared';
 import { createMockUser } from '@drevo-web/shared/testing';
 import { createComponentFactory, mockProvider, Spectator } from '@ngneat/spectator/jest';
 import { signal } from '@angular/core';
@@ -12,7 +12,7 @@ import { DiffPageComponent } from './diff-page.component';
 import { ModerationSidebarActionComponent } from '../../../../shared/components/moderation-sidebar-action/moderation-sidebar-action.component';
 import { VersionPairComponent } from '../../../../shared/components/version-pair/version-pair.component';
 
-const mockVersionPairs: VersionPairs = {
+const mockVersionPairs: ComparedVersions = {
     current: {
         articleId: 1,
         versionId: 200,
@@ -38,7 +38,7 @@ const mockVersionPairs: VersionPairs = {
 };
 
 function createMockDataService(
-    pairs?: VersionPairs,
+    pairs?: ComparedVersions,
     error?: string,
     kind: PageKind = 'articles',
 ): Partial<DiffPageDataService> {
@@ -171,7 +171,7 @@ describe('DiffPageComponent', () => {
     });
 
     describe('version comment hidden when empty', () => {
-        const pairsNoComment: VersionPairs = {
+        const pairsNoComment: ComparedVersions = {
             ...mockVersionPairs,
             current: { ...mockVersionPairs.current, info: '' },
         };
@@ -219,7 +219,7 @@ describe('DiffPageComponent', () => {
         });
 
         it('should disable moderation when previous version is not approved', () => {
-            const pairs: VersionPairs = {
+            const pairs: ComparedVersions = {
                 ...mockVersionPairs,
                 previous: { ...mockVersionPairs.previous, approved: ApprovalStatus.Pending },
             };
@@ -317,7 +317,7 @@ describe('DiffPageComponent', () => {
         });
 
         it('should count warnings for heading issues', () => {
-            const pairs: VersionPairs = {
+            const pairs: ComparedVersions = {
                 ...mockVersionPairs,
                 current: { ...mockVersionPairs.current, content: '== ((ссылка)) ==' },
             };
@@ -331,7 +331,7 @@ describe('DiffPageComponent', () => {
         });
 
         it('should count warnings for bracket issues', () => {
-            const pairs: VersionPairs = {
+            const pairs: ComparedVersions = {
                 ...mockVersionPairs,
                 current: { ...mockVersionPairs.current, content: 'текст (без закрытия' },
             };

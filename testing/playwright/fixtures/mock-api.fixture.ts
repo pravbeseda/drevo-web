@@ -17,7 +17,6 @@ import {
     createCreateArticleResponseDto,
     createSaveArticleVersionResponseDto,
     mockArticleData,
-    mockArticleEditData,
     mockArticleViewData,
     mockDiffData,
 } from '../mocks/articles';
@@ -29,7 +28,6 @@ import {
     ArticleHistoryResponseDto,
     ArticleLinkedHereResponseDto,
     ArticleSearchResponseDto,
-    ArticleVersionDto,
     CalendarYearDto,
     CreateArticleResponseDto,
     EditCheckResponseDto,
@@ -44,6 +42,8 @@ import {
     NewsListResponseDto,
     NewsListSource,
     NewsMetaResponseDto,
+    OpenedPageDto,
+    OpenedVersionDto,
     PictureDto,
     PictureRequestDto,
     PictureRequestListResponseDto,
@@ -54,7 +54,7 @@ import {
     SaveArticleVersionResponseDto,
     User,
     UserProfileDto,
-    VersionPairsResponseDto,
+    VersionComparisonDto,
 } from '@drevo-web/shared';
 import { Page, Request, Route } from '@playwright/test';
 
@@ -429,20 +429,18 @@ export async function mockArticlesEmpty(page: Page): Promise<void> {
     await mockArticlesApi(page, createArticlesSearchResponse([]));
 }
 
-/** Mock GET /api/articles/show/:id — single article for the article page */
+/** Mock GET /api/v2/articles/:id — single article for the article page */
 export async function mockArticleShow(
     page: Page,
     id: number,
-    data: ArticleVersionDto = mockArticleViewData.single,
+    data: OpenedPageDto = mockArticleViewData.single,
 ): Promise<void> {
-    await page.route(`**/api/articles/show/${id}`, route => route.fulfill({ json: apiSuccess(data) }));
+    await page.route(`**/api/v2/articles/${id}`, route => route.fulfill({ json: data }));
 }
 
-/** Mock GET /api/articles/show/:id — 404 not found */
+/** Mock GET /api/v2/articles/:id — 404 not found */
 export async function mockArticleShowNotFound(page: Page, id: number): Promise<void> {
-    await page.route(`**/api/articles/show/${id}`, route =>
-        route.fulfill({ status: 404, json: apiError('Article not found') }),
-    );
+    await page.route(`**/api/v2/articles/${id}`, route => fulfillProblem(route, 404, 'Not Found'));
 }
 
 /** Mock POST /api/articles/:id/rename — success */
@@ -471,20 +469,9 @@ export async function mockArticleRenameValidationError(page: Page, id: number, m
     );
 }
 
-/** Mock GET /api/articles/show/:id — server error */
+/** Mock GET /api/v2/articles/:id — server error */
 export async function mockArticleShowError(page: Page, id: number, status = 500): Promise<void> {
-    await page.route(`**/api/articles/show/${id}`, route =>
-        route.fulfill({ status, json: apiError('Internal server error') }),
-    );
-}
-
-/** Mock GET /api/articles/version-show/:versionId */
-export async function mockArticleVersionShow(
-    page: Page,
-    versionId: number,
-    data: ArticleVersionDto = mockArticleViewData.version,
-): Promise<void> {
-    await page.route(`**/api/articles/version-show/${versionId}`, route => route.fulfill({ json: apiSuccess(data) }));
+    await page.route(`**/api/v2/articles/${id}`, route => fulfillProblem(route, status, 'Internal Server Error'));
 }
 
 /** Mock GET /api/articles/history for a specific article */
@@ -758,13 +745,9 @@ export async function mockForumMessageServerError(page: Page, messageId: number)
 // Article edit
 // ---------------------------------------------------------------------------
 
-/** Mock GET /api/articles/version/:versionId — for the edit route resolver */
-export async function mockArticleVersion(
-    page: Page,
-    versionId: number,
-    data: ArticleVersionDto = mockArticleEditData.version,
-): Promise<void> {
-    await page.route(`**/api/articles/version/${versionId}`, route => route.fulfill({ json: apiSuccess(data) }));
+/** Mock GET /api/v2/article-versions/:versionId — a version for its page and for the editor */
+export async function mockArticleVersion(page: Page, versionId: number, data: OpenedVersionDto): Promise<void> {
+    await page.route(`**/api/v2/article-versions/${versionId}`, route => route.fulfill({ json: data }));
 }
 
 /** Mock GET /api/articles/find — article resolved by title */
@@ -1055,44 +1038,28 @@ export async function mockCalendarYearError(page: Page, year: number): Promise<v
 // Diff (version pairs)
 // ---------------------------------------------------------------------------
 
-/** Mock GET /api/articles/versionpairs?version1=:version1 — returns version pairs */
+/** Matches GET /api/v2/article-versions/:id/comparison, whatever the version is compared with */
+function comparisonRe(versionId: number): RegExp {
+    return new RegExp(`/api/v2/article-versions/${versionId}/comparison(\\?.*)?$`);
+}
+
+/** Mock GET /api/v2/article-versions/:id/comparison — a version beside the one it is compared with */
 export async function mockVersionPairs(
     page: Page,
-    version1: number,
-    response: VersionPairsResponseDto = mockDiffData.default,
+    versionId: number,
+    response: VersionComparisonDto = mockDiffData.default,
 ): Promise<void> {
-    await page.route('**/api/articles/versionpairs**', route => {
-        const url = new URL(route.request().url());
-        if (url.searchParams.get('version1') === String(version1)) {
-            return route.fulfill({ json: apiSuccess(response) });
-        }
-        return route.fallback();
-    });
+    await page.route(comparisonRe(versionId), route => route.fulfill({ json: response }));
 }
 
-/** Mock GET /api/articles/versionpairs — no previous version (404 + NO_PREVIOUS_VERSION) */
-export async function mockVersionPairsNoHistory(page: Page, version1: number): Promise<void> {
-    await page.route('**/api/articles/versionpairs**', route => {
-        const url = new URL(route.request().url());
-        if (url.searchParams.get('version1') === String(version1)) {
-            return route.fulfill({
-                status: 404,
-                json: apiError('Not found', 'NO_PREVIOUS_VERSION'),
-            });
-        }
-        return route.fallback();
-    });
+/** Mock GET /api/v2/article-versions/:id/comparison — a version with nothing before it */
+export async function mockVersionPairsNoHistory(page: Page, versionId: number): Promise<void> {
+    await mockVersionPairs(page, versionId, { ...mockDiffData.default, base: null });
 }
 
-/** Mock GET /api/articles/versionpairs — generic server error */
-export async function mockVersionPairsServerError(page: Page, version1: number, status = 500): Promise<void> {
-    await page.route('**/api/articles/versionpairs**', route => {
-        const url = new URL(route.request().url());
-        if (url.searchParams.get('version1') === String(version1)) {
-            return route.fulfill({ status, json: apiError('Internal server error') });
-        }
-        return route.fallback();
-    });
+/** Mock GET /api/v2/article-versions/:id/comparison — generic server error */
+export async function mockVersionPairsServerError(page: Page, versionId: number, status = 500): Promise<void> {
+    await page.route(comparisonRe(versionId), route => fulfillProblem(route, status, 'Internal Server Error'));
 }
 
 // ---------------------------------------------------------------------------
@@ -1127,9 +1094,9 @@ export async function mockArticleCounts(page: Page, articleId: number, counts: A
     await page.route(`**/api/v2/articles/${articleId}/counts`, route => route.fulfill({ json: counts }));
 }
 
-/** Mock GET /api/news/show/:id — one news item for its page */
-export async function mockNewsShow(page: Page, id: number, data: ArticleVersionDto): Promise<void> {
-    await page.route(`**/api/news/show/${id}`, route => route.fulfill({ json: apiSuccess(data) }));
+/** Mock GET /api/v2/news/:id — one news item for its page */
+export async function mockNewsShow(page: Page, id: number, data: OpenedPageDto): Promise<void> {
+    await page.route(`**/api/v2/news/${id}`, route => route.fulfill({ json: data }));
 }
 
 /** Mock GET /api/news/history — the versions of one news item, or of every one when no id is given */
@@ -1147,14 +1114,9 @@ export async function mockNewsHistory(
     });
 }
 
-/** Mock GET /api/news/version/:versionId — a news version, raw, for the editor */
-export async function mockNewsVersion(page: Page, versionId: number, data: ArticleVersionDto): Promise<void> {
-    await page.route(`**/api/news/version/${versionId}`, route => route.fulfill({ json: apiSuccess(data) }));
-}
-
-/** Mock GET /api/news/version-show/:versionId — a news version, formatted, for its tab */
-export async function mockNewsVersionShow(page: Page, versionId: number, data: ArticleVersionDto): Promise<void> {
-    await page.route(`**/api/news/version-show/${versionId}`, route => route.fulfill({ json: apiSuccess(data) }));
+/** Mock GET /api/v2/news-versions/:versionId — a news version for its page and for the editor */
+export async function mockNewsVersion(page: Page, versionId: number, data: OpenedVersionDto): Promise<void> {
+    await page.route(`**/api/v2/news-versions/${versionId}`, route => route.fulfill({ json: data }));
 }
 
 /** Mock POST /api/news/save — the saved version */

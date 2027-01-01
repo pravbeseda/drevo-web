@@ -10,7 +10,7 @@ import {
     mockVersionPairs,
 } from '../../fixtures';
 import { createArticleHistoryItemDto, createArticleHistoryResponse, mockUsers } from '../../mocks';
-import { createModerationResponseDto, createVersionPairsResponse } from '../../mocks/articles';
+import { createModerationResponseDto, createVersionComparisonDto } from '../../mocks/articles';
 import { HistoryPage } from '../../pages/history.page';
 import { ModerationSheetPage } from '../../pages/moderation-sheet.page';
 
@@ -57,7 +57,7 @@ test.describe('History moderation', () => {
         await mockVersionPairs(
             page,
             VERSION,
-            createVersionPairsResponse({ versionId: VERSION, content: 'Новый текст.' }, { content: 'Старый текст.' }),
+            createVersionComparisonDto({ versionId: VERSION, content: 'Новый текст.' }, { content: 'Старый текст.' }),
         );
         await mockArticleModerate(page, createModerationResponseDto({ versionId: VERSION, approved: 1 }));
         // The backend approves the article's earlier pending versions along with this one.
@@ -110,7 +110,7 @@ test.describe('History moderation', () => {
         await mockVersionPairs(
             page,
             approvedId,
-            createVersionPairsResponse({ versionId: approvedId, content: 'Новый текст.' }, { content: 'Старый.' }),
+            createVersionComparisonDto({ versionId: approvedId, content: 'Новый текст.' }, { content: 'Старый.' }),
         );
         await mockArticleModerate(
             page,
