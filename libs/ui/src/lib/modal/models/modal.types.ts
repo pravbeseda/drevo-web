@@ -14,6 +14,11 @@ export interface ModalConfig<TData = unknown> {
     disableClose?: boolean;
     border?: boolean;
     /**
+     * For a modal the layout opens, which belongs to no page: when a page that was loading as the modal opened
+     * arrives, the modal stays over it. The next navigation closes it like any other.
+     */
+    readonly keepWhenPageArrives?: boolean;
+    /**
      * Where the modal is anchored. `center` (default) is a centered dialog;
      * `bottom` is a full-width sheet pinned to the bottom of the viewport,
      * growing with its content up to two thirds of the screen height;

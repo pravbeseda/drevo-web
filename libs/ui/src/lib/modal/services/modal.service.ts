@@ -2,8 +2,15 @@ import { ModalContainerComponent } from '../components/modal-container.component
 import { LazyComponentLoader, ModalConfig, ModalPosition, ModalRef } from '../models/modal.types';
 import { Injectable, inject } from '@angular/core';
 import { MatDialog, MatDialogConfig, MatDialogRef } from '@angular/material/dialog';
-import { NavigationSkipped, NavigationStart, Router } from '@angular/router';
-import { filter, Observable, take, takeUntil } from 'rxjs';
+import {
+    NavigationCancel,
+    NavigationCancellationCode,
+    NavigationEnd,
+    NavigationSkipped,
+    NavigationStart,
+    Router,
+} from '@angular/router';
+import { filter, Observable, pairwise, startWith, take, takeUntil } from 'rxjs';
 
 interface PositionLayout {
     readonly width: string;
@@ -72,7 +79,7 @@ export class ModalService {
             ModalContainerComponent,
             this.buildDialogConfig(loader, config),
         );
-        this.closeOnNavigation(dialogRef);
+        this.closeOnNavigation(dialogRef, config.keepWhenPageArrives ?? false);
         return dialogRef;
     }
 
@@ -80,16 +87,36 @@ export class ModalService {
      * MatDialog's own `closeOnNavigation` hears only back and forward, so a link in a dialog would
      * change the page under it and leave the dialog over a page it no longer belongs to.
      * A link to the page under the dialog navigates nowhere: the router only reports it skipped.
+     * A dialog opened while the next page was loading has missed the start, so it goes at the end.
      */
-    private closeOnNavigation(dialogRef: MatDialogRef<unknown>): void {
+    private closeOnNavigation(dialogRef: MatDialogRef<unknown>, keepWhenPageArrives: boolean): void {
+        const closesWhenPageArrives = !keepWhenPageArrives && this.isPageBeingLeft();
+
         this.router.events
             .pipe(
-                filter(event => event instanceof NavigationStart || event instanceof NavigationSkipped),
+                startWith(undefined),
+                pairwise(),
+                filter(([previous, event]) => {
+                    if (event instanceof NavigationEnd) return closesWhenPageArrives;
+                    // What follows a redirect goes on with the navigation the dialog was opened in.
+                    const isRedirected =
+                        previous instanceof NavigationCancel && previous.code === NavigationCancellationCode.Redirect;
+                    return !isRedirected && (event instanceof NavigationStart || event instanceof NavigationSkipped);
+                }),
                 take(1),
                 // Once a close has begun, a second one would replace the result it carries.
                 takeUntil(dialogRef.beforeClosed()),
             )
             .subscribe(() => dialogRef.close());
+    }
+
+    /**
+     * The router takes the address of a page before it creates the page, so a page that opens a dialog
+     * as it is put up is not the one being left.
+     */
+    private isPageBeingLeft(): boolean {
+        const navigation = this.router.currentNavigation();
+        return !!navigation && navigation.finalUrl?.toString() !== this.router.url;
     }
 
     private buildDialogConfig<TData>(

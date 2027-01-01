@@ -6,7 +6,7 @@ import { MockProvider } from 'ng-mocks';
 import { Subject, of, throwError } from 'rxjs';
 import { DrawerService, LogExportService, NotificationService, WINDOW } from '@drevo-web/core';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
-import { createMockUser } from '@drevo-web/shared/testing';
+import { createMockUser, expectAny, expectObjectLike } from '@drevo-web/shared/testing';
 import { LineClampComponent } from '@drevo-web/ui/line-clamp';
 import { ModalService } from '@drevo-web/ui/modal';
 import { ArticleService } from '../../services/articles/article.service';
@@ -31,6 +31,7 @@ describe('HeaderComponent', () => {
     const tabTitleSignal = signal<string | undefined>(undefined);
     const pageTitleSignal = signal('Древо');
     const pageSubtitleSignal = signal<PageSubtitle | undefined>(undefined);
+    const openModalMock = jest.fn();
     const renameArticleMock = jest.fn();
     const successMock = jest.fn();
     const errorMock = jest.fn();
@@ -40,7 +41,7 @@ describe('HeaderComponent', () => {
         providers: [
             provideRouter([]),
             mockLoggerProvider(),
-            MockProvider(ModalService),
+            MockProvider(ModalService, { open: openModalMock }),
             MockProvider(LogExportService),
             MockProvider(PageTitleStrategy, {
                 pageTitle: pageTitleSignal,
@@ -76,6 +77,7 @@ describe('HeaderComponent', () => {
         pageTitleSignal.set('Древо');
         pageSubtitleSignal.set(undefined);
         mockWindowObj.getSelection.mockReturnValue({ isCollapsed: true });
+        openModalMock.mockClear();
         renameArticleMock.mockClear();
         successMock.mockClear();
         errorMock.mockClear();
@@ -100,6 +102,17 @@ describe('HeaderComponent', () => {
         spectator = createComponent();
 
         expect(spectator.query('[data-testid="page-title"]')?.textContent?.trim()).toBe('Древо');
+    });
+
+    it('should open the search as a dialog of the layout, which an arriving page does not close', () => {
+        spectator = createComponent();
+
+        spectator.click('[data-testid="search-button"]');
+
+        expect(openModalMock).toHaveBeenCalledWith(
+            expectAny(Function),
+            expectObjectLike({ keepWhenPageArrives: true }),
+        );
     });
 
     describe('back link', () => {

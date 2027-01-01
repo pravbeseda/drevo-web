@@ -35,6 +35,7 @@ export {
     mockArticlesApi,
     mockArticlesEmpty,
     mockArticleShow,
+    holdArticleShow,
     mockNewsCreate,
     mockArticleNewsApi,
     mockArticleCounts,

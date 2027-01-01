@@ -449,6 +449,11 @@ export async function mockArticleShow(
     await page.route(`**/api/v2/articles/${id}`, route => route.fulfill({ json: data }));
 }
 
+/** Hold back an article until `release`; register after the mock that answers it then */
+export function holdArticleShow(page: Page, id: number): Promise<HeldRequests> {
+    return holdRequests(page, new RegExp(`/api/v2/articles/${id}$`));
+}
+
 /** Mock GET /api/v2/articles/:id — 404 not found */
 export async function mockArticleShowNotFound(page: Page, id: number): Promise<void> {
     await page.route(`**/api/v2/articles/${id}`, route => fulfillProblem(route, 404, 'Not Found'));

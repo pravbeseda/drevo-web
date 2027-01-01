@@ -2,6 +2,8 @@ import {
     test,
     expect,
     mockArticleShow,
+    holdArticleShow,
+    mockArticleCounts,
     mockArticleShowNotFound,
     mockArticleShowError,
     mockArticleVersion,
@@ -71,6 +73,40 @@ test.describe('Article view', () => {
             await article.footnoteLink('/articles/43').click();
 
             await expect(page).toHaveURL(/\/articles\/43$/);
+            await expect(article.content).toContainText('Содержимое статьи 43');
+            await expect(article.footnoteLabel).toBeHidden();
+        });
+
+        test('a footnote opened while the next article loads goes with the article it belongs to', async ({
+            authenticatedPage: page,
+        }) => {
+            await mockArticleShow(
+                page,
+                ARTICLE_ID,
+                createArticleVersionDto(
+                    {
+                        content:
+                            '<p><a href="/articles/43">Другая статья</a>, текст<a class="link-note" href="#fn1">1</a></p>' +
+                            '<div id="fn1">Примечание</div>',
+                    },
+                    ARTICLE_ID,
+                ),
+            );
+            await mockArticleShow(page, 43, createArticleVersionDto({}, 43));
+            await mockArticleCounts(page, ARTICLE_ID, { news: 0, topics: 0 });
+            await mockArticleCounts(page, 43, { news: 0, topics: 0 });
+            const next = await holdArticleShow(page, 43);
+            await bypassSsr(page, `**/articles/${ARTICLE_ID}`);
+            article = new ArticlePage(page);
+            await page.goto(`/articles/${ARTICLE_ID}`);
+            await article.waitForReady();
+            await article.contentLink('/articles/43').click();
+            await expect.poll(() => next.heldCount()).toBe(1);
+            await article.footnoteMarker('1').click();
+            await expect(article.footnoteLabel).toHaveText('Сноска 1');
+
+            await next.release();
+
             await expect(article.content).toContainText('Содержимое статьи 43');
             await expect(article.footnoteLabel).toBeHidden();
         });

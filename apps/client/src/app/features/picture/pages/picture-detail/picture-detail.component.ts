@@ -79,7 +79,7 @@ function isFinal(error: unknown): boolean {
 /**
  * What the reader has confirmed is seen through even after they leave, and a toast tells how it ended.
  * So no write here is tied to the life of the page, nor is a dialog: `ModalService` closes those when the
- * reader navigates (all but one opened while another page is loading, #689).
+ * reader navigates.
  */
 @Component({
     selector: 'app-picture-detail',
