@@ -164,13 +164,13 @@ describe('PageHistoryComponent', () => {
             mockService.authorName.set('Николай А.');
             spectator.detectChanges();
 
-            expect(spectator.query('app-history-author-banner')).toHaveText('Николай А.');
+            expect(spectator.query('[data-testid="history-author-banner"]')).toHaveText('Николай А.');
         });
 
         it('should say nothing while every author is listed', () => {
             spectator.detectChanges();
 
-            expect(spectator.query('app-history-author-banner')).not.toExist();
+            expect(spectator.query('[data-testid="history-author-banner"]')).not.toExist();
         });
 
         it('should not offer the reader’s own versions beside another author’s', () => {

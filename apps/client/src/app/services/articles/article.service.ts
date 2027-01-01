@@ -19,9 +19,7 @@ import {
     ArticleLinkedHereResponseDto,
     ArticleSearchParams,
     ArticleSearchResponse,
-    ArticleSearchResult,
     ArticleSearchResponseDto,
-    ArticleSearchResultDto,
     ArticleVersion,
     CreateArticleRequest,
     EditCheck,
@@ -125,7 +123,7 @@ export class ArticleService {
 
         return this.articleApiService
             .searchArticles(query, page, pageSize)
-            .pipe(map(response => this.mapSearchResponse(response)));
+            .pipe(map(response => this.mapArticleList(response)));
     }
 
     /**
@@ -139,7 +137,7 @@ export class ArticleService {
 
         return this.articleApiService
             .getLinkedHere(title, query, page, pageSize)
-            .pipe(map(response => this.mapLinkedHereResponse(response)));
+            .pipe(map(response => this.mapArticleList(response)));
     }
 
     getCounts(articleId: number): Observable<ArticleCounts> {
@@ -336,21 +334,18 @@ export class ArticleService {
         };
     }
 
-    private mapSearchResponse(response: ArticleSearchResponseDto): ArticleSearchResponse {
+    /** The search and the backlinks answer a list of the same articles. */
+    private mapArticleList(response: ArticleSearchResponseDto | ArticleLinkedHereResponseDto): ArticleSearchResponse {
         return {
-            items: response.items.map(item => this.mapSearchResult(item)),
+            items: response.items.map(item => ({
+                id: item.id,
+                title: item.title,
+                highlightedTitle: item.highlightedTitle ?? undefined,
+            })),
             total: response.total,
             page: response.page,
             pageSize: response.pageSize,
             totalPages: response.totalPages,
-        };
-    }
-
-    private mapSearchResult(item: ArticleSearchResultDto): ArticleSearchResult {
-        return {
-            id: item.id,
-            title: item.title,
-            highlightedTitle: item.highlightedTitle ?? undefined,
         };
     }
 
@@ -374,20 +369,6 @@ export class ArticleService {
             author: response.author,
             date: parseDate(response.date),
             approved: response.approved,
-        };
-    }
-
-    private mapLinkedHereResponse(response: ArticleLinkedHereResponseDto): ArticleLinkedHereResponse {
-        return {
-            items: response.items.map(item => ({
-                id: item.id,
-                title: item.title,
-                highlightedTitle: item.highlightedTitle ?? undefined,
-            })),
-            total: response.total,
-            page: response.page,
-            pageSize: response.pageSize,
-            totalPages: response.totalPages,
         };
     }
 

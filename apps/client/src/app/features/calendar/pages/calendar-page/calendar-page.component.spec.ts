@@ -103,7 +103,7 @@ describe('CalendarPageComponent', () => {
     it('renders the legend as server-formatted content', () => {
         render(year);
 
-        expect(spectator.queryAll('app-wiki-content')).toHaveLength(1);
+        expect(spectator.query('[data-testid="calendar-legend"] .legend-body')).toHaveText('Пасха');
     });
 
     it('warns that the calendar may be wrong and links to the official one', () => {
