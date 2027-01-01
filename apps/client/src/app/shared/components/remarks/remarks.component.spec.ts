@@ -1,9 +1,10 @@
 import { RemarkDraft, RemarkDraftService } from '../../../services/remarks/remark-draft.service';
 import { RemarkService } from '../../../services/remarks/remark.service';
+import { AuthService } from '../../../services/auth/auth.service';
 import { RemarksComponent } from './remarks.component';
 import { createRemark, createRemarkList } from './remarks.testing';
 import { mockLoggerProvider } from '@drevo-web/core/testing';
-import { RemarkList } from '@drevo-web/shared';
+import { ApprovalStatus, RemarkList } from '@drevo-web/shared';
 import { ModalService } from '@drevo-web/ui/modal';
 import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
 import { NEVER, Observable, of, throwError } from 'rxjs';
@@ -28,7 +29,7 @@ describe('RemarksComponent', () => {
     const createComponent = createComponentFactory({
         component: RemarksComponent,
         providers: [mockLoggerProvider()],
-        mocks: [RemarkService, RemarkDraftService, ModalService],
+        mocks: [RemarkService, RemarkDraftService, ModalService, AuthService],
         detectChanges: false,
     });
 
@@ -36,17 +37,12 @@ describe('RemarksComponent', () => {
         list$: Observable<RemarkList> = of(createRemarkList()),
         drafts: readonly RemarkDraft[] = [],
     ): Promise<void> => {
-        spectator = createComponent({ props: { kind: 'news', versionId: 700 } });
+        spectator = createComponent({ props: { kind: 'news', versionId: 700, approved: ApprovalStatus.Pending } });
         remarkService = spectator.inject(RemarkService);
         draftService = spectator.inject(RemarkDraftService);
         remarkService.getList.mockReturnValue(list$);
-        draftService.load.mockResolvedValue(drafts);
+        draftService.load.mockReturnValue(of(drafts));
         spectator.detectChanges();
-        await settle();
-    };
-    /** The stored drafts come as a promise, which the component does not wait for. */
-    const settle = async (): Promise<void> => {
-        await new Promise(resolve => setTimeout(resolve));
         await spectator.fixture.whenStable();
     };
 
@@ -95,12 +91,22 @@ describe('RemarksComponent', () => {
         expect(spectator.query(HINT)).toBeNull();
     });
 
+    it('should ask again what may be done once the version is decided on the same page', async () => {
+        await create();
+        remarkService.getList.mockReturnValue(of(createRemarkList({ canAdd: false })));
+
+        spectator.setInput('approved', ApprovalStatus.Approved);
+
+        expect(remarkService.getList).toHaveBeenCalledTimes(2);
+        expect(spectator.query(ADD)).toBeNull();
+    });
+
     it('should add one more form, put the cursor into it and leave the others alone', async () => {
         await create(undefined, [draft(1)]);
         expect(spectator.query(HINT)).toHaveExactTrimmedText('Можно написать и ко всей правке');
 
         spectator.click(ADD);
-        await settle();
+        await spectator.fixture.whenStable();
 
         const fields = spectator.queryAll<HTMLTextAreaElement>(DRAFT_TEXT);
         expect(fields.map(field => field.value)).toEqual(['Замечание 1', '']);

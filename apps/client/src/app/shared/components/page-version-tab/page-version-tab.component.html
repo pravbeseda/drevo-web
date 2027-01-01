@@ -61,7 +61,12 @@
 
         @if (remarks(); as remarks) {
             <div class="version-remarks">
-                <ng-container *ngComponentOutlet="remarks; inputs: { kind: kind, versionId: version.versionId }" />
+                <ng-container
+                    *ngComponentOutlet="
+                        remarks;
+                        inputs: { kind: kind, versionId: version.versionId, approved: version.approved }
+                    "
+                />
             </div>
         }
 

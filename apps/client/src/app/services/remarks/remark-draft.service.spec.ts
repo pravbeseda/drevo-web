@@ -4,7 +4,7 @@ import { Draft, DraftInput, DraftStorageService, LoggerService } from '@drevo-we
 import { mockDraftStorageProvider, mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
 import { RemarkedEdit } from '@drevo-web/shared';
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
-import { of, throwError } from 'rxjs';
+import { firstValueFrom, NEVER, of, throwError, toArray } from 'rxjs';
 
 const edit: RemarkedEdit = { pageId: 5, authorId: 41, isOpen: true, lastVersionId: 700 };
 
@@ -27,6 +27,12 @@ describe('RemarkDraftService', () => {
         ...overrides,
     });
 
+    /** All the drafts that are found, in the order they were begun. */
+    const load = async (): Promise<readonly RemarkDraft[]> => {
+        const found = await firstValueFrom(spectator.service.load('articles', 700, edit).pipe(toArray()));
+        return found.flat().sort((a, b) => a.id - b.id);
+    };
+
     beforeEach(() => {
         spectator = createService();
         storage = spectator.inject(DraftStorageService);
@@ -48,7 +54,7 @@ describe('RemarkDraftService', () => {
         spectator.service.save('articles', edit, quoted);
         spectator.service.save('articles', edit, draft(1));
 
-        expect(await spectator.service.load('articles', 700, edit)).toEqual([draft(1), quoted]);
+        expect(await load()).toEqual([draft(1), quoted]);
         expect(remarks.getList).not.toHaveBeenCalled();
     });
 
@@ -65,7 +71,7 @@ describe('RemarkDraftService', () => {
             time: 0,
         });
 
-        expect(await spectator.service.load('articles', 700, edit)).toEqual([draft(1)]);
+        expect(await load()).toEqual([draft(1)]);
     });
 
     it('should offer a draft left on another version of the same edit', async () => {
@@ -74,9 +80,17 @@ describe('RemarkDraftService', () => {
         spectator.service.save('articles', edit, draft(2));
         remarks.getList.mockReturnValue(of({ edit: { ...edit }, canAdd: true, remarks: [] }));
 
-        expect(await spectator.service.load('articles', 700, edit)).toEqual([older, draft(2)]);
+        expect(await load()).toEqual([older, draft(2)]);
         expect(remarks.getList).toHaveBeenCalledTimes(1);
         expect(remarks.getList).toHaveBeenCalledWith('articles', 690);
+    });
+
+    it('should not keep the drafts of the version waiting for what is known of another one', async () => {
+        spectator.service.save('articles', edit, draft(1, { versionId: 690 }));
+        spectator.service.save('articles', edit, draft(2));
+        remarks.getList.mockReturnValue(NEVER);
+
+        expect(await firstValueFrom(spectator.service.load('articles', 700, edit))).toEqual([draft(2)]);
     });
 
     it('should not offer a draft left on an edit decided since', async () => {
@@ -84,7 +98,7 @@ describe('RemarkDraftService', () => {
         const decided = { ...edit, isOpen: false, lastVersionId: 610 };
         remarks.getList.mockReturnValue(of({ edit: decided, canAdd: false, remarks: [] }));
 
-        expect(await spectator.service.load('articles', 700, edit)).toEqual([]);
+        expect(await load()).toEqual([]);
     });
 
     it('should leave out a draft whose version does not answer, and keep it stored', async () => {
@@ -92,18 +106,18 @@ describe('RemarkDraftService', () => {
         spectator.service.save('articles', edit, draft(2));
         remarks.getList.mockReturnValue(throwError(() => new Error('404')));
 
-        expect(await spectator.service.load('articles', 700, edit)).toEqual([draft(2)]);
+        expect(await load()).toEqual([draft(2)]);
         expect(stored.size).toBe(2);
     });
 
     it('should skip a stored draft it cannot read', async () => {
         spectator.service.save('articles', edit, draft(1));
-        await spectator.service.load('articles', 700, edit);
+        await load();
         const route = [...stored.keys()][0];
         stored.set(`${route}1`, { userId: 'reviewer', route: `${route}1`, title: '', text: 'not json', time: 0 });
         stored.set(`${route}2`, { userId: 'reviewer', route: `${route}2`, title: '', text: '{"text":5}', time: 0 });
 
-        expect(await spectator.service.load('articles', 700, edit)).toEqual([draft(1)]);
+        expect(await load()).toEqual([draft(1)]);
     });
 
     it('should store the last of several changes, one write after another', async () => {
@@ -122,7 +136,7 @@ describe('RemarkDraftService', () => {
 
         finishFirst();
 
-        expect(await spectator.service.load('articles', 700, edit)).toEqual([draft(1, { text: 'Нужен' })]);
+        expect(await load()).toEqual([draft(1, { text: 'Нужен' })]);
         expect(storage.save).toHaveBeenCalledTimes(2);
     });
 
@@ -131,7 +145,7 @@ describe('RemarkDraftService', () => {
         spectator.service.save('articles', edit, draft(1, { text: 'Ещё' }));
         spectator.service.remove('articles', draft(1));
 
-        expect(await spectator.service.load('articles', 700, edit)).toEqual([]);
+        expect(await load()).toEqual([]);
         expect(stored.size).toBe(0);
     });
 
@@ -141,7 +155,7 @@ describe('RemarkDraftService', () => {
         spectator.service.save('articles', edit, draft(1, { text: '  ' }));
         spectator.service.save('articles', edit, quoted);
 
-        expect(await spectator.service.load('articles', 700, edit)).toEqual([quoted]);
+        expect(await load()).toEqual([quoted]);
     });
 
     it('should go on after a write that failed', async () => {
@@ -150,7 +164,7 @@ describe('RemarkDraftService', () => {
         spectator.service.save('articles', edit, draft(1));
         spectator.service.save('articles', edit, draft(2));
 
-        expect(await spectator.service.load('articles', 700, edit)).toEqual([draft(2)]);
+        expect(await load()).toEqual([draft(2)]);
         const logger = spectator.inject(LoggerService) as unknown as MockLoggerService;
         expect(logger.mockLogger.error).toHaveBeenCalledWith('Failed to store a remark draft', error);
     });
@@ -158,6 +172,6 @@ describe('RemarkDraftService', () => {
     it('should open without drafts where the storage does not', async () => {
         storage.getAll.mockRejectedValue(new Error('closed'));
 
-        expect(await spectator.service.load('articles', 700, edit)).toEqual([]);
+        expect(await load()).toEqual([]);
     });
 });

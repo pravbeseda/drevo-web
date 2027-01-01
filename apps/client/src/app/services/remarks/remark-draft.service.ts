@@ -2,7 +2,8 @@ import { RemarkService } from './remark.service';
 import { inject, Injectable } from '@angular/core';
 import { Draft, DraftInput, DraftStorageService, LoggerService } from '@drevo-web/core';
 import { PageKind, RemarkedEdit, RemarkQuote } from '@drevo-web/shared';
-import { firstValueFrom } from 'rxjs';
+import { defer, merge, Observable, of } from 'rxjs';
+import { catchError, filter, map, mergeMap } from 'rxjs/operators';
 
 const ROUTE_PREFIX = '/remarks/';
 
@@ -50,23 +51,24 @@ export class RemarkDraftService {
     /** Writes run one after another, so a later one never lands before an earlier one. */
     private writes: Promise<void> = Promise.resolve();
 
-    /** The drafts of an edit, those left on its other versions among them, as every write asked for so far leaves them. */
-    async load(kind: PageKind, versionId: number, edit: RemarkedEdit): Promise<readonly RemarkDraft[]> {
-        await this.writes;
-        const drafts = (await this.readAll(kind)).filter(
-            ({ pageId, editAuthorId }) => pageId === edit.pageId && editAuthorId === edit.authorId,
+    /**
+     * The drafts of an edit as every write asked for so far leaves them: first those of the version, then
+     * those left on each other version of the edit, as soon as the API has said that it is one.
+     */
+    load(kind: PageKind, versionId: number, edit: RemarkedEdit): Observable<readonly RemarkDraft[]> {
+        return defer(() => this.readOfPage(kind, edit)).pipe(
+            mergeMap(drafts => {
+                const own = drafts.filter(draft => draft.versionId === versionId);
+                const otherIds = new Set(drafts.map(draft => draft.versionId).filter(id => id !== versionId));
+                const others = [...otherIds].map(id =>
+                    this.isOfEdit(kind, id, edit).pipe(
+                        filter(Boolean),
+                        map(() => drafts.filter(draft => draft.versionId === id)),
+                    ),
+                );
+                return merge(of(own), ...others);
+            }),
         );
-        const versionIds = new Set(drafts.map(draft => draft.versionId));
-        const ofTheEdit = await Promise.all(
-            [...versionIds].map(async id =>
-                id === versionId || (await this.isOfEdit(kind, id, edit)) ? id : undefined,
-            ),
-        );
-
-        return drafts
-            .filter(draft => ofTheEdit.includes(draft.versionId))
-            .map(({ id, versionId, text, quote }) => ({ id, versionId, text, quote }))
-            .sort((a, b) => a.id - b.id);
     }
 
     /** An empty form is not worth bringing back, unless the reviewer has chosen words for it. */
@@ -103,11 +105,14 @@ export class RemarkDraftService {
         }
     }
 
-    private async readAll(kind: PageKind): Promise<readonly StoredRemarkDraft[]> {
+    private async readOfPage(kind: PageKind, edit: RemarkedEdit): Promise<readonly RemarkDraft[]> {
+        await this.writes;
         try {
             return (await this.storage.getAll())
                 .filter(({ route }) => route.startsWith(`${ROUTE_PREFIX}${kind}/`))
-                .flatMap(draft => this.parse(draft));
+                .flatMap(draft => this.parse(draft))
+                .filter(({ pageId, editAuthorId }) => pageId === edit.pageId && editAuthorId === edit.authorId)
+                .map(({ id, versionId, text, quote }) => ({ id, versionId, text, quote }));
         } catch (error: unknown) {
             this.logger.error('Failed to read the remark drafts', error);
             return [];
@@ -128,13 +133,13 @@ export class RemarkDraftService {
     }
 
     /** The list of remarks says which edit a version is of; the page and the author alone do not, as an author may edit a page again. */
-    private async isOfEdit(kind: PageKind, versionId: number, edit: RemarkedEdit): Promise<boolean> {
-        try {
-            const list = await firstValueFrom(this.remarkService.getList(kind, versionId));
-            return isSameEdit(list.edit, edit);
-        } catch (error: unknown) {
-            this.logger.warn('Cannot tell which edit a remark draft is of', { versionId, error });
-            return false;
-        }
+    private isOfEdit(kind: PageKind, versionId: number, edit: RemarkedEdit): Observable<boolean> {
+        return this.remarkService.getList(kind, versionId).pipe(
+            map(list => isSameEdit(list.edit, edit)),
+            catchError((error: unknown) => {
+                this.logger.warn('Cannot tell which edit a remark draft is of', { versionId, error });
+                return of(false);
+            }),
+        );
     }
 }

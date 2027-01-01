@@ -1,3 +1,4 @@
+import { AuthService } from '../../../services/auth/auth.service';
 import { RemarkDraft, RemarkDraftService } from '../../../services/remarks/remark-draft.service';
 import { RemarkService } from '../../../services/remarks/remark.service';
 import { computed, inject, Injectable, signal } from '@angular/core';
@@ -32,6 +33,7 @@ function hasText(draft: RemarkDraft): boolean {
 export class RemarksStore {
     private readonly remarkService = inject(RemarkService);
     private readonly draftService = inject(RemarkDraftService);
+    private readonly authService = inject(AuthService);
     private readonly logger = inject(LoggerService).withContext('RemarksStore');
 
     /** The version on the screen, set by `open`. */
@@ -68,13 +70,18 @@ export class RemarksStore {
         this.remarkService.getList(this.version.kind, this.version.id).subscribe({
             next: list => {
                 this._list.set(list);
-                void this.loadDrafts(list);
+                this.loadDrafts(list);
             },
             error: (error: unknown) => {
                 this._loadFailed.set(true);
                 this.logger.error('Failed to load the remarks', { versionId: this.version.id, error });
             },
         });
+    }
+
+    /** Asks again what may be done with the remarks, after the writes on their way. */
+    refresh(): void {
+        this.writeSubject.next(defer(() => this.refreshList()));
     }
 
     /** Opens one more form, and answers the id of its draft. */
@@ -120,7 +127,17 @@ export class RemarksStore {
             return;
         }
         this.patchDraft(id, { isSending: true, refusal: undefined });
-        this.writeSubject.next(defer(() => this.sendDraft(draft)));
+        const login = this.authService.currentUser?.login;
+        this.writeSubject.next(
+            defer(() => {
+                if (this.authService.currentUser?.login === login) {
+                    return this.sendDraft(draft);
+                }
+                // The page outlives a change of the account: the text must not go out under another name.
+                this.patchDraft(id, { isSending: false });
+                return EMPTY;
+            }),
+        );
     }
 
     /** One that is refused stays with its reason, and the rest go on. */
@@ -197,14 +214,19 @@ export class RemarksStore {
         );
     }
 
-    private async loadDrafts({ edit }: RemarkList): Promise<void> {
-        const stored = await this.draftService.load(this.version.kind, this.version.id, edit);
-        this._drafts.update(open => [
-            ...stored
-                .filter(({ id }) => !open.some(draft => draft.id === id))
-                .map(draft => ({ ...draft, isSending: false })),
-            ...open,
-        ]);
+    private loadDrafts({ edit }: RemarkList): void {
+        this.draftService
+            .load(this.version.kind, this.version.id, edit)
+            .subscribe(stored =>
+                this._drafts.update(open =>
+                    [
+                        ...stored
+                            .filter(({ id }) => !open.some(draft => draft.id === id))
+                            .map(draft => ({ ...draft, isSending: false })),
+                        ...open,
+                    ].sort((a, b) => a.id - b.id),
+                ),
+            );
     }
 
     private storeDraft({ id, versionId, text, quote }: RemarkDraft): void {

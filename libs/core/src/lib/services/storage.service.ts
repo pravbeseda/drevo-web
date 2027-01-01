@@ -136,7 +136,12 @@ export class StorageService {
         if (!this.isBrowser) {
             return;
         }
-        this.window?.localStorage.removeItem(key);
+
+        try {
+            this.window?.localStorage.removeItem(key);
+        } catch (error) {
+            this.logger.warn(`Failed to remove localStorage value for key "${key}"`, error);
+        }
     }
 
     /**
