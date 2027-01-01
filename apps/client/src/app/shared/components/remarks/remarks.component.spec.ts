@@ -325,6 +325,16 @@ describe('RemarksComponent', () => {
             expect(spectator.query(BAR_WORDS)).toBeTruthy();
         });
 
+        it('should take the offer to write back with the right to', async () => {
+            await create();
+            choose(quoteOf('сгорел весной'));
+            remarkService.getList.mockReturnValue(of(createRemarkList({ canAdd: false })));
+
+            spectator.setInput('approved', ApprovalStatus.Approved);
+
+            expect(spectator.query(BAR_WORDS)).toBeNull();
+        });
+
         it('should let nobody choose words who may not write', async () => {
             await create(of(createRemarkList({ canAdd: false })));
 

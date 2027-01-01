@@ -72,8 +72,13 @@ export function rangeInPage({ text, chunks }: PageText, range: Range): TextRange
     for (const chunk of chunks.filter(({ node }) => range.intersectsNode(node))) {
         const start = chunk.node === range.startContainer ? range.startOffset : 0;
         const end = chunk.node === range.endContainer ? range.endOffset : chunk.node.length;
-        from = Math.min(from, chunk.from + clamp(start - chunk.offset, chunk.length));
-        to = Math.max(to, chunk.from + clamp(end - chunk.offset, chunk.length));
+        const startInChunk = clamp(start - chunk.offset, chunk.length);
+        const endInChunk = clamp(end - chunk.offset, chunk.length);
+        // A node of several lines has a chunk for each, and the range may run through one of them alone.
+        if (startInChunk < endInChunk) {
+            from = Math.min(from, chunk.from + startInChunk);
+            to = Math.max(to, chunk.from + endInChunk);
+        }
     }
 
     const words = text.slice(from, to);

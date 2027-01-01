@@ -122,7 +122,7 @@
 }
 
 <app-remark-bar
-    [words]="chosen()?.text"
+    [words]="store.canAdd() ? chosen()?.text : undefined"
     [shown]="jumpedText()"
     (pointerdown)="holdWords()"
     (written)="writeAboutWords()"

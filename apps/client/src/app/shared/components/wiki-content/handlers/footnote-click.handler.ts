@@ -6,7 +6,8 @@ import { LoggerService } from '@drevo-web/core';
 import { ModalService } from '@drevo-web/ui/modal';
 
 const FOOTNOTE_MARKER_CLASS = 'link-note';
-const FOOTNOTE_BACKLINK_SELECTOR = '.link-source';
+/** The link back, and what the page itself has put into the text, as the badge of a remark: a copy of it has no handler. */
+const NOT_COPIED_SELECTOR = '.link-source, button';
 
 @Injectable()
 export class FootnoteClickHandler implements WikiClickHandler {
@@ -48,13 +49,13 @@ export class FootnoteClickHandler implements WikiClickHandler {
     }
 
     /**
-     * Returns the footnote body HTML with the back-reference link (`.link-source`)
-     * removed: inside the modal the back-link is redundant and would scroll the
+     * Returns the footnote body HTML without buttons and with the back-reference link
+     * (`.link-source`) removed: inside the modal the back-link is redundant and would scroll the
      * article behind the backdrop instead of doing anything useful.
      */
     private extractContent(footnote: HTMLElement): string {
         const clone = footnote.cloneNode(true) as HTMLElement;
-        clone.querySelectorAll(FOOTNOTE_BACKLINK_SELECTOR).forEach(link => link.remove());
+        clone.querySelectorAll(NOT_COPIED_SELECTOR).forEach(element => element.remove());
         return clone.innerHTML;
     }
 }

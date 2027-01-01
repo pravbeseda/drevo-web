@@ -104,8 +104,11 @@ export class RemarkTextComponent {
 
     private readSelection(): RemarkQuote | undefined {
         const selection = this.document.getSelection();
-        const range = selection?.rangeCount ? selection.getRangeAt(0) : undefined;
-        if (!range || range.collapsed || !this.text().contains(range.commonAncestorContainer)) {
+        if (!selection || selection.isCollapsed) {
+            return undefined;
+        }
+        const range = selection.getRangeAt(0);
+        if (!this.text().contains(range.commonAncestorContainer)) {
             return undefined;
         }
 
@@ -116,7 +119,8 @@ export class RemarkTextComponent {
         }
         const inMarkup = this.joinPlaces(pageText.text).toMarkup(onPage);
         return {
-            text: shorten(pageText.text.slice(onPage.from, onPage.to).replace(/\s+/g, ' ')),
+            // Not out of the page's text, which has the folded comments and translations as well.
+            text: shorten(selection.toString().trim().replace(/\s+/g, ' ')),
             place: inMarkup && { versionId: this.versionId(), from: inMarkup.from, to: inMarkup.to },
         };
     }

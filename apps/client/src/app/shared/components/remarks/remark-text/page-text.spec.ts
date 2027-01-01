@@ -63,6 +63,9 @@ describe('rangeInPage', () => {
         ['within one node', '<p>Он |сгорел весной| 1842 года.</p>', 'сгорел весной'],
         ['through a link and bold', '<p>храм в |селе <a>Дубр</a>овка, <b>при|ход</b></p>', 'селе Дубровка, при'],
         ['over two paragraphs', '<p>в 1842 |году.</p><p>Каменный| храм</p>', 'году.\nКаменный'],
+        ['in a later line of one node', '<p>Имя: Иван\nГод: 1900\nМесто: |Курск|\nСан: иерей</p>', 'Курск'],
+        ['in the first line of one node', '<p>|Храм| Спаса\nстоит на горе.</p>', 'Храм'],
+        ['after a node that is a line break', '<p>Он <b>сгорел</b>\nвесной |1842| года.</p>', '1842'],
         ['without the spaces around it', '<p>Он| сгорел |весной</p>', 'сгорел'],
     ])('should find the words %s', (_case, html, expected) => {
         expect(chosen(html)).toBe(expected);

@@ -85,10 +85,16 @@ test.describe('Remarks on words of the text', () => {
         ]);
     });
 
-    for (const [what, first, last, inMarkup] of [
-        ['bold and a link', 'Троицкий', 'Дубровке', 'Троицкий храм* в селе ((Дубровка=Дубровке'],
-        ['a heading and the text under it', 'История', 'Первый', 'История ==\n\nПервый'],
-        ['a footnote', 'Летопись', 'с. 14', 'Летопись прихода, с. 14'],
+    for (const [what, first, last, inMarkup, words] of [
+        [
+            'bold and a link',
+            'Троицкий',
+            'Дубровке',
+            'Троицкий храм* в селе ((Дубровка=Дубровке',
+            'Троицкий храм в селе Дубровке',
+        ],
+        ['a heading and the text under it', 'История', 'Первый', 'История ==\n\nПервый', 'История Первый'],
+        ['a footnote', 'Летопись', 'с. 14', 'Летопись прихода, с. 14', 'Летопись прихода, с. 14'],
     ] as const) {
         test(`words come out as chosen with ${what}`, async ({ authenticatedPage: page }) => {
             const requests = await mockRemarks(page, createRemarkListDto());
@@ -104,8 +110,27 @@ test.describe('Remarks on words of the text', () => {
 
             const place = requests.written[0].quote?.place;
             expect(markup.slice(place?.from, place?.to)).toBe(inMarkup);
+            expect(requests.written[0].quote?.text).toBe(words);
         });
     }
+
+    test('words that are folded away are not in the quote', async ({ authenticatedPage: page }) => {
+        const folded = {
+            markup: 'Он сгорел весной.\n\nЗачало 5.\n\nЕго отстроили.',
+            html: '<p>Он сгорел весной.</p><div class="cmnt" style="display: none">Зачало 5.</div><p>Его отстроили.</p>',
+        };
+        await mockArticleVersion(page, VERSION, {
+            ...createArticleVersionDto({ articleId: ARTICLE, versionId: VERSION, moderation: 'pending' }),
+            ...folded,
+        });
+        await mockRemarks(page, createRemarkListDto());
+        await page.goto(VERSION_URL);
+        await remarks.waitForReady();
+
+        await remarks.chooseWords('весной', 'Его');
+
+        await expect(remarks.chosenWords).toHaveText('Выделено: «весной. Его»');
+    });
 
     test('words without a place stay in the remark, which is said beforehand', async ({ authenticatedPage: page }) => {
         const requests = await mockRemarks(page, createRemarkListDto());

@@ -1,5 +1,4 @@
 import { RemarkTextComponent, TextMark } from './remark-text.component';
-import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { RemarkQuote } from '@drevo-web/shared';
 import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
 
@@ -16,10 +15,7 @@ describe('RemarkTextComponent', () => {
     const chosen = jest.fn<undefined, [RemarkQuote | undefined]>();
     const pressed = jest.fn();
 
-    const createComponent = createComponentFactory({
-        component: RemarkTextComponent,
-        providers: [mockLoggerProvider()],
-    });
+    const createComponent = createComponentFactory(RemarkTextComponent);
 
     const mark = (words: string, overrides: Partial<TextMark> = {}): TextMark => {
         const from = MARKUP.indexOf(words);
@@ -61,6 +57,7 @@ describe('RemarkTextComponent', () => {
     });
 
     afterEach(() => {
+        jest.restoreAllMocks();
         getSelection()?.removeAllRanges();
         jest.useRealTimers();
     });
@@ -132,13 +129,15 @@ describe('RemarkTextComponent', () => {
             expect(MARKUP.slice(from, to)).toBe('весной)) 1842');
         });
 
-        it('should put words of two paragraphs into one line', () => {
+        it('should take the words from the browser, which knows what is shown, in one line', () => {
             create();
+            jest.spyOn(Selection.prototype, 'toString').mockReturnValue(' года[1].\n\nКаменный ');
 
-            select('Каменный');
             select('года', 'Каменный');
 
             expect(quote()?.text).toBe('года[1]. Каменный');
+            const { from, to } = quote()!.place!;
+            expect(MARKUP.slice(from, to)).toBe('года*[[Летопись, с. 14]].\n\nКаменный');
         });
 
         it('should give words that stand in no markup without a place', () => {
