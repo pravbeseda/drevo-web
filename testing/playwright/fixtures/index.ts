@@ -3,6 +3,7 @@ export { expect } from '@playwright/test';
 export {
     ARTICLES_LIST_RE,
     mockAuthApi,
+    holdSessionCheck,
     mockEditCheck,
     mockLoginSuccess,
     mockLoginError,
@@ -35,6 +36,7 @@ export {
     mockArticlesApi,
     mockArticlesEmpty,
     mockArticleShow,
+    holdArticleShow,
     mockNewsCreate,
     mockArticleNewsApi,
     mockArticleCounts,

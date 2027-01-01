@@ -149,6 +149,11 @@ export async function mockUnauthenticatedApi(page: Page): Promise<void> {
     );
 }
 
+/** Hold back the check of the session until `release`; register after the mock that answers it then */
+export function holdSessionCheck(page: Page): Promise<HeldRequests> {
+    return holdRequests(page, /\/api\/auth\/me$/);
+}
+
 /** Mock POST /api/auth/login — successful login returning the given user */
 export async function mockLoginSuccess(page: Page, user: User = mockUsers.authenticated): Promise<void> {
     await page.route('**/api/auth/login', route =>
@@ -447,6 +452,11 @@ export async function mockArticleShow(
     data: OpenedPageDto = mockArticleViewData.single,
 ): Promise<void> {
     await page.route(`**/api/v2/articles/${id}`, route => route.fulfill({ json: data }));
+}
+
+/** Hold back an article until `release`; register after the mock that answers it then */
+export function holdArticleShow(page: Page, id: number): Promise<HeldRequests> {
+    return holdRequests(page, new RegExp(`/api/v2/articles/${id}$`));
 }
 
 /** Mock GET /api/v2/articles/:id — 404 not found */

@@ -1,6 +1,8 @@
-import { expect, test } from '../../fixtures';
+import { bypassSsr, expect, holdSessionCheck, mockArticlesApi, test } from '../../fixtures';
 import { getNotification } from '../../helpers/notification';
 import { LayoutPage } from '../../pages/layout.page';
+import { LoginPage } from '../../pages/login.page';
+import { SearchPage } from '../../pages/search.page';
 
 test.describe('Auth guard', () => {
     test.describe('Unauthenticated user', () => {
@@ -18,6 +20,19 @@ test.describe('Auth guard', () => {
             await expect(page).toHaveURL(/\/login/);
             const returnUrl = new URL(page.url()).searchParams.get('returnUrl');
             expect(returnUrl).toBe('/articles/5');
+        });
+
+        test('takes the search opened meanwhile away with the header', async ({ unauthenticatedPage: page }) => {
+            await mockArticlesApi(page);
+            await bypassSsr(page, '/');
+            const session = await holdSessionCheck(page);
+            await page.goto('/');
+            await new LayoutPage(page).openSearch();
+
+            await session.release();
+
+            await new LoginPage(page).waitForReady();
+            await expect(new SearchPage(page).container).toBeHidden();
         });
     });
 

@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { signal } from '@angular/core';
+import { DestroyRef, signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { Spectator, createComponentFactory } from '@ngneat/spectator/jest';
 import { MockProvider } from 'ng-mocks';
@@ -31,6 +31,7 @@ describe('HeaderComponent', () => {
     const tabTitleSignal = signal<string | undefined>(undefined);
     const pageTitleSignal = signal('Древо');
     const pageSubtitleSignal = signal<PageSubtitle | undefined>(undefined);
+    const openModalMock = jest.fn();
     const renameArticleMock = jest.fn();
     const successMock = jest.fn();
     const errorMock = jest.fn();
@@ -40,7 +41,7 @@ describe('HeaderComponent', () => {
         providers: [
             provideRouter([]),
             mockLoggerProvider(),
-            MockProvider(ModalService),
+            MockProvider(ModalService, { open: openModalMock }),
             MockProvider(LogExportService),
             MockProvider(PageTitleStrategy, {
                 pageTitle: pageTitleSignal,
@@ -76,6 +77,7 @@ describe('HeaderComponent', () => {
         pageTitleSignal.set('Древо');
         pageSubtitleSignal.set(undefined);
         mockWindowObj.getSelection.mockReturnValue({ isCollapsed: true });
+        openModalMock.mockClear();
         renameArticleMock.mockClear();
         successMock.mockClear();
         errorMock.mockClear();
@@ -100,6 +102,19 @@ describe('HeaderComponent', () => {
         spectator = createComponent();
 
         expect(spectator.query('[data-testid="page-title"]')?.textContent?.trim()).toBe('Древо');
+    });
+
+    it('should open the search as its own dialog, which goes when the header goes', () => {
+        spectator = createComponent();
+        const ownerGone = jest.fn();
+
+        spectator.click('[data-testid="search-button"]');
+        const [, { owner }] = openModalMock.mock.calls[0] as [unknown, { readonly owner: DestroyRef }];
+        owner.onDestroy(ownerGone);
+        expect(ownerGone).not.toHaveBeenCalled();
+        spectator.fixture.destroy();
+
+        expect(ownerGone).toHaveBeenCalled();
     });
 
     describe('back link', () => {

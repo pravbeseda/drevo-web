@@ -1,9 +1,18 @@
-import { Component } from '@angular/core';
+import { Component, createEnvironmentInjector, DestroyRef, EnvironmentInjector, inject } from '@angular/core';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { NavigationEnd, NavigationSkipped, NavigationSkippedCode, NavigationStart, Router } from '@angular/router';
+import {
+    NavigationSkipped,
+    NavigationSkippedCode,
+    NavigationStart,
+    provideRouter,
+    RedirectCommand,
+    ResolveStart,
+    Router,
+    RouterOutlet,
+} from '@angular/router';
 import { expectObjectLike } from '@drevo-web/shared/testing';
-import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
-import { Subject } from 'rxjs';
+import { createComponentFactory, createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
+import { filter, firstValueFrom, NEVER, Subject } from 'rxjs';
 import { ModalContainerComponent } from '../components/modal-container.component';
 import { ModalConfig } from '../models/modal.types';
 import { ModalService } from './modal.service';
@@ -34,7 +43,8 @@ describe('ModalService', () => {
             close: jest.fn(),
         } as unknown as jest.Mocked<MatDialogRef<ModalContainerComponent>>;
 
-        spectator = createService({ providers: [{ provide: Router, useValue: { events: routerEvents } }] });
+        const router = { events: routerEvents, currentNavigation: () => null };
+        spectator = createService({ providers: [{ provide: Router, useValue: router }] });
         dialogMock = spectator.inject(MatDialog);
         dialogMock.open.mockReturnValue(dialogRefMock);
     });
@@ -296,14 +306,6 @@ describe('ModalService', () => {
             expect(dialogRefMock.close).toHaveBeenCalledWith();
         });
 
-        it('should stay open through the end of the navigation it was opened in', () => {
-            spectator.service.open(mockLoader);
-
-            routerEvents.next(new NavigationEnd(1, '/articles/42', '/articles/42'));
-
-            expect(dialogRefMock.close).not.toHaveBeenCalled();
-        });
-
         it('should keep the result of a dialog that has begun to close', () => {
             spectator.service.open(mockLoader);
 
@@ -335,5 +337,165 @@ describe('ModalService', () => {
                 }),
             );
         });
+    });
+});
+
+const loadTestModal = () => Promise.resolve(TestModalComponent);
+
+@Component({ selector: 'ui-test-root', imports: [RouterOutlet], template: '<router-outlet />' })
+class TestRootComponent {}
+
+@Component({ selector: 'ui-test-page', template: '' })
+class TestPageComponent {}
+
+@Component({ selector: 'ui-test-asking-page', template: '' })
+class TestAskingPageComponent {
+    constructor() {
+        inject(ModalService).open(loadTestModal);
+    }
+}
+
+describe('ModalService while the router loads a page', () => {
+    let modal: ModalService;
+    let router: Router;
+    let close: jest.Mock;
+    let beforeClosed: Subject<void>;
+    /** Stands for a part of the layout that opens a dialog of its own. */
+    let owner: EnvironmentInjector;
+    /** What the page being loaded waits for. */
+    let answer: Subject<string | RedirectCommand>;
+
+    const createRoot = createComponentFactory({
+        component: TestRootComponent,
+        providers: [
+            provideRouter([
+                { path: 'first', component: TestPageComponent },
+                { path: 'moved-to', component: TestPageComponent },
+                { path: 'next', component: TestPageComponent, resolve: { page: () => answer } },
+                { path: 'asking', component: TestAskingPageComponent, resolve: { page: () => answer } },
+            ]),
+        ],
+    });
+
+    beforeEach(async () => {
+        answer = new Subject();
+        close = jest.fn();
+        beforeClosed = new Subject();
+        const dialogRef = { afterClosed: () => NEVER, beforeClosed: () => beforeClosed, close };
+        const spectator = createRoot({
+            providers: [{ provide: MatDialog, useValue: { open: () => dialogRef } }],
+        });
+        modal = spectator.inject(ModalService);
+        router = spectator.inject(Router);
+        owner = createEnvironmentInjector([], spectator.inject(EnvironmentInjector));
+        await router.navigateByUrl('/first');
+    });
+
+    /** Leaves the first page for another one, which then waits for `answer`. */
+    async function startLoading(url: string): Promise<{ readonly settled: Promise<unknown> }> {
+        const waiting = firstValueFrom(router.events.pipe(filter(event => event instanceof ResolveStart)));
+        const settled = router.navigateByUrl(url).catch((error: unknown) => error);
+        await waiting;
+        return { settled };
+    }
+
+    it('should close a dialog of the page being left once the next one takes its place', async () => {
+        const { settled } = await startLoading('/next');
+        modal.open(loadTestModal);
+        expect(close).not.toHaveBeenCalled();
+
+        answer.next('page');
+        await settled;
+
+        expect(router.url).toBe('/next');
+        expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ['fails to load', () => answer.error(new Error('timeout'))],
+        ['is given up', () => answer.complete()],
+    ])('should keep the dialog when the next page %s, as its own page stays', async (_case, end) => {
+        const { settled } = await startLoading('/next');
+        modal.open(loadTestModal);
+
+        end();
+        await settled;
+
+        expect(router.url).toBe('/first');
+        expect(close).not.toHaveBeenCalled();
+    });
+
+    it('should close the dialog once the page the next one redirects to takes its place', async () => {
+        const { settled } = await startLoading('/next');
+        modal.open(loadTestModal);
+
+        answer.next(new RedirectCommand(router.parseUrl('/moved-to')));
+        await settled;
+
+        expect(router.url).toBe('/moved-to');
+        expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it('should keep the dialog when the next page redirects to the one on screen', async () => {
+        const { settled } = await startLoading('/next');
+        modal.open(loadTestModal);
+
+        answer.next(new RedirectCommand(router.parseUrl('/first')));
+        await settled;
+
+        expect(router.url).toBe('/first');
+        expect(close).not.toHaveBeenCalled();
+    });
+
+    it('should keep a dialog the next page opens as it is put up', async () => {
+        const { settled } = await startLoading('/asking');
+
+        answer.next('page');
+        await settled;
+
+        expect(router.url).toBe('/asking');
+        expect(close).not.toHaveBeenCalled();
+    });
+
+    it('should keep a dialog with an owner as the page arrives through a redirect', async () => {
+        const { settled } = await startLoading('/next');
+        modal.open(loadTestModal, { owner: owner.get(DestroyRef) });
+
+        answer.next(new RedirectCommand(router.parseUrl('/moved-to')));
+        await settled;
+
+        expect(router.url).toBe('/moved-to');
+        expect(close).not.toHaveBeenCalled();
+    });
+
+    it('should keep a dialog with an owner as the page arrives, and close it on the next navigation', async () => {
+        const { settled } = await startLoading('/next');
+        modal.open(loadTestModal, { owner: owner.get(DestroyRef) });
+
+        answer.next('page');
+        await settled;
+        expect(router.url).toBe('/next');
+        expect(close).not.toHaveBeenCalled();
+
+        await router.navigateByUrl('/first');
+        expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it('should close a dialog with an owner once the owner is gone', () => {
+        modal.open(loadTestModal, { owner: owner.get(DestroyRef) });
+        expect(close).not.toHaveBeenCalled();
+
+        owner.destroy();
+
+        expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it('should keep the result of a dialog that has begun to close when its owner goes', () => {
+        modal.open(loadTestModal, { owner: owner.get(DestroyRef) });
+
+        beforeClosed.next();
+        owner.destroy();
+
+        expect(close).not.toHaveBeenCalled();
     });
 });
