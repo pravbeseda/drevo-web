@@ -101,6 +101,7 @@ export {
     mockVersionPairs,
     mockVersionPairsNoHistory,
     mockVersionPairsServerError,
+    holdVersionPairs,
     mockUserProfile,
     mockUserProfileNotFound,
     mockLoginUnavailableOnce,

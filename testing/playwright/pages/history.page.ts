@@ -30,6 +30,11 @@ export class HistoryPage extends BasePage {
             .filter({ has: this.page.getByTestId('title').filter({ hasText: title }) });
     }
 
+    /** The icon of a history row that opens the diff of its version. */
+    diffLink(row: Locator): Locator {
+        return row.getByTestId('diff-link');
+    }
+
     /** The author's name in a history row, which opens their profile. */
     authorLink(row: Locator): Locator {
         return row.getByTestId('user-link');

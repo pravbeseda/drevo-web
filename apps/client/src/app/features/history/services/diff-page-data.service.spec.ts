@@ -4,7 +4,7 @@ import { LoggerService } from '@drevo-web/core';
 import { mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
 import { ApprovalStatus, VersionPairs } from '@drevo-web/shared';
 import { createServiceFactory, SpectatorService } from '@ngneat/spectator/jest';
-import { of, throwError } from 'rxjs';
+import { first, of, Subject, Subscription, throwError } from 'rxjs';
 import { ArticleService } from '../../../services/articles/article.service';
 import { DiffPageDataService } from './diff-page-data.service';
 
@@ -73,7 +73,6 @@ describe('DiffPageDataService', () => {
             spectator.service.load(createRouteSnapshot({ id: '10' })).subscribe();
 
             expect(articleService.getVersionPairs).toHaveBeenCalledWith(10, undefined, 'articles');
-            expect(spectator.service.isLoading()).toBe(false);
             expect(spectator.service.error()).toBeUndefined();
             expect(spectator.service.versionPairs()).toEqual(MOCK_VERSION_PAIRS);
         });
@@ -101,7 +100,6 @@ describe('DiffPageDataService', () => {
             spectator.service.load(createRouteSnapshot({ id1: '10', id2: '5' })).subscribe();
 
             expect(articleService.getVersionPairs).toHaveBeenCalledWith(10, 5, 'articles');
-            expect(spectator.service.isLoading()).toBe(false);
         });
 
         it('should sort IDs correctly when id1 < id2', () => {
@@ -123,7 +121,6 @@ describe('DiffPageDataService', () => {
             spectator.service.load(createRouteSnapshot({ id: 'abc' })).subscribe();
 
             expect(spectator.service.error()).toBe('Неверный ID версии');
-            expect(spectator.service.isLoading()).toBe(false);
         });
 
         it('should set error for zero id', () => {
@@ -132,7 +129,6 @@ describe('DiffPageDataService', () => {
             spectator.service.load(createRouteSnapshot({ id: '0' })).subscribe();
 
             expect(spectator.service.error()).toBe('Неверный ID версии');
-            expect(spectator.service.isLoading()).toBe(false);
         });
 
         it('should set error for negative id', () => {
@@ -141,7 +137,6 @@ describe('DiffPageDataService', () => {
             spectator.service.load(createRouteSnapshot({ id: '-5' })).subscribe();
 
             expect(spectator.service.error()).toBe('Неверный ID версии');
-            expect(spectator.service.isLoading()).toBe(false);
         });
 
         it('should set error for missing id params', () => {
@@ -150,7 +145,6 @@ describe('DiffPageDataService', () => {
             spectator.service.load(createRouteSnapshot({})).subscribe();
 
             expect(spectator.service.error()).toBe('Неверный ID версии');
-            expect(spectator.service.isLoading()).toBe(false);
         });
 
         it('should set error for invalid id2 when id1 is valid', () => {
@@ -159,7 +153,6 @@ describe('DiffPageDataService', () => {
             spectator.service.load(createRouteSnapshot({ id1: '10', id2: 'abc' })).subscribe();
 
             expect(spectator.service.error()).toBe('Неверный ID версии');
-            expect(spectator.service.isLoading()).toBe(false);
         });
 
         it('should set error for zero id2', () => {
@@ -168,7 +161,6 @@ describe('DiffPageDataService', () => {
             spectator.service.load(createRouteSnapshot({ id1: '10', id2: '0' })).subscribe();
 
             expect(spectator.service.error()).toBe('Неверный ID версии');
-            expect(spectator.service.isLoading()).toBe(false);
         });
 
         // parseInt() read a prefix and dropped the rest, so the first two once
@@ -189,7 +181,6 @@ describe('DiffPageDataService', () => {
             spectator.service.load(createRouteSnapshot({ id1 })).subscribe();
 
             expect(spectator.service.error()).toBe('Неверный ID версии');
-            expect(spectator.service.isLoading()).toBe(false);
             expect(articleService.getVersionPairs).not.toHaveBeenCalled();
         });
 
@@ -202,7 +193,6 @@ describe('DiffPageDataService', () => {
             spectator.service.load(createRouteSnapshot({ id1: '10', id2 })).subscribe();
 
             expect(spectator.service.error()).toBe('Неверный ID версии');
-            expect(spectator.service.isLoading()).toBe(false);
             expect(articleService.getVersionPairs).not.toHaveBeenCalled();
         });
     });
@@ -221,7 +211,6 @@ describe('DiffPageDataService', () => {
                 .subscribe();
 
             expect(spectator.service.error()).toBe('Неверный ID версии');
-            expect(spectator.service.isLoading()).toBe(false);
             expect(articleService.getVersionPairs).not.toHaveBeenCalled();
         });
 
@@ -241,14 +230,10 @@ describe('DiffPageDataService', () => {
                 .subscribe();
 
             expect(spectator.service.error()).toBe('Неверный ID версии');
-            expect(spectator.service.isLoading()).toBe(false);
             expect(articleService.getVersionPairs).not.toHaveBeenCalled();
         });
 
-        it('should not serve a matrix address from the cache of the id it shadows', () => {
-            // The matrix `;id1=10` and the plain `10` produce the same raw
-            // paramMap, so a cache key built from `paramMap` would hand the
-            // rejected address the pairs the accepted one loaded.
+        it('should not leave the comparison of the id it shadows under a matrix address', () => {
             const articleService = { getVersionPairs: jest.fn().mockReturnValue(of(MOCK_VERSION_PAIRS)) };
             spectator = createService({
                 providers: [{ provide: ArticleService, useValue: articleService }],
@@ -293,7 +278,6 @@ describe('DiffPageDataService', () => {
             spectator.service.load(createRouteSnapshot({ id: '10' })).subscribe();
 
             expect(spectator.service.error()).toBe('Ошибка загрузки данных');
-            expect(spectator.service.isLoading()).toBe(false);
         });
 
         it('should say so when the version has nothing before it, and compare nothing', () => {
@@ -310,7 +294,6 @@ describe('DiffPageDataService', () => {
             expect(pairs).toBeUndefined();
             expect(spectator.service.error()).toBe('Предыдущая версия не найдена');
             expect(spectator.service.versionPairs()).toBeUndefined();
-            expect(spectator.service.isLoading()).toBe(false);
             const loggerService = spectator.inject(LoggerService) as unknown as MockLoggerService;
             expect(loggerService.mockLogger.error).not.toHaveBeenCalled();
         });
@@ -332,12 +315,6 @@ describe('DiffPageDataService', () => {
     });
 
     describe('initial state', () => {
-        it('should start with isLoading true', () => {
-            spectator = createService();
-
-            expect(spectator.service.isLoading()).toBe(true);
-        });
-
         it('should start with no error', () => {
             spectator = createService();
 
@@ -364,21 +341,148 @@ describe('DiffPageDataService', () => {
         });
     });
 
-    describe('shareReplay deduplication', () => {
-        it('should return the same observable on multiple calls', () => {
-            const articleService = { getVersionPairs: jest.fn().mockReturnValue(of(MOCK_VERSION_PAIRS)) };
-            spectator = createService({
-                providers: [{ provide: ArticleService, useValue: articleService }],
+    describe('a comparison left before it loaded', () => {
+        /** The requests sent for each version, the oldest first. */
+        let requests: Map<number, Subject<VersionPairs>[]>;
+
+        beforeEach(() => {
+            requests = new Map();
+            const getVersionPairs = jest.fn((versionId: number) => {
+                const answer = new Subject<VersionPairs>();
+                requests.set(versionId, [...(requests.get(versionId) ?? []), answer]);
+                return answer;
             });
+            spectator = createService({ providers: [{ provide: ArticleService, useValue: { getVersionPairs } }] });
+        });
+
+        /** Reads the load as the router reads a resolver; unsubscribing is a cancelled navigation. */
+        function open(versionId: number): Subscription {
+            return spectator.service
+                .load(createRouteSnapshot({ id: String(versionId) }))
+                .pipe(first())
+                .subscribe();
+        }
+
+        function request(versionId: number, attempt = 0): Subject<VersionPairs> {
+            const answer = requests.get(versionId)?.[attempt];
+            if (!answer) throw new Error(`Version ${versionId} was not asked for ${attempt + 1} time(s)`);
+            return answer;
+        }
+
+        function pairsOf(versionId: number): VersionPairs {
+            return { ...MOCK_VERSION_PAIRS, current: { ...MOCK_VERSION_PAIRS.current, versionId } };
+        }
+
+        function expectShown(versionId: number): void {
+            expect(spectator.service.versionPairs()?.current.versionId).toBe(versionId);
+            expect(spectator.service.error()).toBeUndefined();
+        }
+
+        it('should keep the comparison opened after it when it answers last', () => {
+            open(10).unsubscribe();
+            open(20);
+
+            request(20).next(pairsOf(20));
+            request(10).next(pairsOf(10));
+
+            expectShown(20);
+        });
+
+        it('should leave no error over the comparison opened after it when it fails', () => {
+            open(10).unsubscribe();
+            open(20);
+
+            request(10).error(new Error('timeout'));
+            request(20).next(pairsOf(20));
+
+            expectShown(20);
+        });
+
+        it('should leave no error over the comparison opened after it when it has nothing before it', () => {
+            open(10).unsubscribe();
+            open(20);
+
+            request(10).next({ current: pairsOf(10).current });
+            request(20).next(pairsOf(20));
+
+            expectShown(20);
+        });
+
+        it('should show the comparison the reader came back to, whatever its first request answers', () => {
+            open(10).unsubscribe();
+            open(20).unsubscribe();
+            open(10);
+
+            request(10).error(new Error('timeout'));
+            request(10, 1).next(pairsOf(10));
+
+            expectShown(10);
+        });
+
+        it('should give the page back the comparison it took away', () => {
+            open(10);
+            request(10).next(pairsOf(10));
+
+            open(20).unsubscribe();
+
+            expectShown(10);
+        });
+    });
+
+    describe('a comparison opened from another one', () => {
+        it('should take the one on screen away while the next one loads', () => {
+            const next = new Subject<VersionPairs>();
+            const getVersionPairs = jest.fn().mockReturnValueOnce(of(MOCK_VERSION_PAIRS)).mockReturnValueOnce(next);
+            spectator = createService({ providers: [{ provide: ArticleService, useValue: { getVersionPairs } }] });
+            spectator.service
+                .load(createRouteSnapshot({ id: '10' }))
+                .pipe(first())
+                .subscribe();
+
+            spectator.service
+                .load(createRouteSnapshot({ id: '20' }))
+                .pipe(first())
+                .subscribe();
+
+            expect(spectator.service.versionPairs()).toBeUndefined();
+        });
+
+        it.each([
+            ['fails', throwError(() => new Error('timeout')), 'Ошибка загрузки данных'],
+            ['has nothing before it', of({ current: MOCK_VERSION_PAIRS.current }), 'Предыдущая версия не найдена'],
+        ])('should not leave the one on screen under the error of one that %s', (_case, answer, error) => {
+            const getVersionPairs = jest.fn().mockReturnValueOnce(of(MOCK_VERSION_PAIRS)).mockReturnValueOnce(answer);
+            spectator = createService({ providers: [{ provide: ArticleService, useValue: { getVersionPairs } }] });
+            spectator.service
+                .load(createRouteSnapshot({ id: '10' }))
+                .pipe(first())
+                .subscribe();
+
+            spectator.service
+                .load(createRouteSnapshot({ id: '20' }))
+                .pipe(first())
+                .subscribe();
+
+            expect(spectator.service.versionPairs()).toBeUndefined();
+            expect(spectator.service.error()).toBe(error);
+        });
+    });
+
+    describe('opening the same comparison again', () => {
+        it('should load it anew, clearing the error of the time it failed', () => {
+            const getVersionPairs = jest
+                .fn()
+                .mockReturnValueOnce(throwError(() => new Error('timeout')))
+                .mockReturnValueOnce(of(MOCK_VERSION_PAIRS));
+            spectator = createService({ providers: [{ provide: ArticleService, useValue: { getVersionPairs } }] });
             const snapshot = createRouteSnapshot({ id: '10' });
 
-            const obs1 = spectator.service.load(snapshot);
-            const obs2 = spectator.service.load(snapshot);
+            spectator.service.load(snapshot).subscribe();
+            expect(spectator.service.error()).toBe('Ошибка загрузки данных');
+            spectator.service.load(snapshot).subscribe();
 
-            expect(obs1).toBe(obs2);
-            obs1.subscribe();
-            obs2.subscribe();
-            expect(articleService.getVersionPairs).toHaveBeenCalledTimes(1);
+            expect(spectator.service.error()).toBeUndefined();
+            expect(spectator.service.versionPairs()).toEqual(MOCK_VERSION_PAIRS);
         });
     });
 

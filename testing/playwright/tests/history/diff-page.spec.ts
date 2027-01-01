@@ -4,18 +4,40 @@ import {
     mockVersionPairs,
     mockVersionPairsNoHistory,
     mockVersionPairsServerError,
+    holdVersionPairs,
+    mockGlobalHistory,
+    mockReviewsList,
+    mockReviewsSummary,
     bypassSsr,
 } from '../../fixtures';
 import { contrastRatio } from '../../helpers/contrast';
-import { createVersionComparisonDto } from '../../mocks/articles';
+import {
+    createArticleHistoryItemDto,
+    createArticleHistoryResponse,
+    createVersionComparisonDto,
+} from '../../mocks/articles';
 import { DiffPage } from '../../pages/diff.page';
+import { HistoryPage } from '../../pages/history.page';
 import { LayoutPage } from '../../pages/layout.page';
+import { Page } from '@playwright/test';
 
 const VERSION1 = 200;
 const TRANSPARENT = 'rgba(0, 0, 0, 0)';
 const WCAG_AA_TEXT = 4.5;
 const OLD_THREE_LINES = 'Первая строка\nВторая строка\nТретья строка';
 const DIFF_URL_PATTERN = '**/history/articles/diff/**';
+
+const FIRST_EDIT = { versionId: 1, title: 'Первая правка' };
+const SECOND_EDIT = { versionId: 2, title: 'Вторая правка' };
+
+async function mockHistoryOfTwoEdits(page: Page): Promise<void> {
+    await mockReviewsSummary(page);
+    await mockReviewsList(page);
+    await mockGlobalHistory(
+        page,
+        createArticleHistoryResponse([FIRST_EDIT, SECOND_EDIT].map(edit => createArticleHistoryItemDto(edit))),
+    );
+}
 
 test.describe('Diff page', () => {
     test('shows version meta for single-version diff', async ({ authenticatedPage: page }) => {
@@ -158,6 +180,57 @@ test.describe('Diff page', () => {
 
         await expect(diff.error).toBeVisible();
         await expect(diff.meta).toBeHidden();
+    });
+
+    test('shows the comparison opened last, whatever the one left before it loaded answers', async ({
+        authenticatedPage: page,
+    }) => {
+        await mockHistoryOfTwoEdits(page);
+        await mockVersionPairsNoHistory(page, FIRST_EDIT.versionId);
+        await mockVersionPairs(page, SECOND_EDIT.versionId);
+        const left = await holdVersionPairs(page, FIRST_EDIT.versionId);
+        const opened = await holdVersionPairs(page, SECOND_EDIT.versionId);
+        const history = new HistoryPage(page);
+        const diff = new DiffPage(page);
+        await page.goto('/history/articles');
+        await history.waitForReady();
+
+        await history.diffLink(history.historyItemByTitle(FIRST_EDIT.title)).click();
+        await expect.poll(() => left.heldCount()).toBe(1);
+        await history.diffLink(history.historyItemByTitle(SECOND_EDIT.title)).click();
+        await expect.poll(() => opened.heldCount()).toBe(1);
+        await left.release();
+        await opened.release();
+        await diff.waitForReady();
+
+        await expect(diff.meta).toBeVisible();
+        await expect(diff.error).toBeHidden();
+    });
+
+    test('stays on the comparison when the reader goes back and at once forward', async ({
+        authenticatedPage: page,
+        isMobile,
+    }) => {
+        await mockHistoryOfTwoEdits(page);
+        await mockVersionPairs(page, FIRST_EDIT.versionId, createVersionComparisonDto({ summary: 'К первой' }));
+        await mockVersionPairs(page, SECOND_EDIT.versionId, createVersionComparisonDto({ summary: 'Ко второй' }));
+        const layout = new LayoutPage(page);
+        const history = new HistoryPage(page);
+        const diff = new DiffPage(page);
+        await page.goto(`/history/articles/diff/${FIRST_EDIT.versionId}`);
+        await diff.waitForReady();
+        await layout.openSidebarOnMobile(isMobile);
+        await layout.navItem('Изменения').click();
+        await history.diffLink(history.historyItemByTitle(SECOND_EDIT.title)).click();
+        await expect(diff.meta).toContainText('Ко второй');
+        const first = await holdVersionPairs(page, FIRST_EDIT.versionId);
+
+        await page.evaluate(() => window.history.go(-2));
+        await expect.poll(() => first.heldCount()).toBe(1);
+        await page.evaluate(() => window.history.go(2));
+
+        await expect(page).toHaveURL(`/history/articles/diff/${SECOND_EDIT.versionId}`);
+        await expect(diff.meta).toContainText('Ко второй');
     });
 
     test('shows error for invalid (non-numeric) version ID', async ({ authenticatedPage: page }) => {

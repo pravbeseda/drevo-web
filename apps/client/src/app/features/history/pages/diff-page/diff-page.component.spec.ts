@@ -44,7 +44,6 @@ function createMockDataService(
 ): Partial<DiffPageDataService> {
     return {
         kind: signal(kind).asReadonly(),
-        isLoading: signal(false).asReadonly(),
         error: signal(error).asReadonly(),
         versionPairs: signal(pairs).asReadonly(),
         updateCurrentApproval: jest.fn(),
