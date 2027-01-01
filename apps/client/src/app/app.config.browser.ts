@@ -1,5 +1,6 @@
 import { environment } from '../environments/environment';
 import { DELEGATE_ERROR_HANDLER } from './services/app-update/chunk-error-handler';
+import { RemarksFlagService } from './services/remarks/remarks-flag.service';
 import { ApplicationConfig, inject, provideAppInitializer } from '@angular/core';
 import { Router } from '@angular/router';
 import * as Sentry from '@sentry/angular';
@@ -10,6 +11,8 @@ import * as Sentry from '@sentry/angular';
  */
 export const browserConfig: ApplicationConfig = {
     providers: [
+        // Before the router reads the address, so that neither it nor the login form's return URL carries the parameter.
+        provideAppInitializer(() => inject(RemarksFlagService).followAddress()),
         // Sentry's ErrorHandler reports to Sentry and logs to the console; ChunkErrorHandler hands
         // every error to it. Only enabled when Sentry DSN is configured
         ...(environment.sentryDsn

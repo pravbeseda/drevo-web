@@ -13,6 +13,7 @@ export * from './moderation';
 export * from './news';
 export * from './page-kind';
 export * from './picture';
+export * from './remark';
 export * from './review';
 export * from './sidebar';
 export * from './topic';

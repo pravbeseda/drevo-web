@@ -12,6 +12,7 @@ export * from './moderation.dto';
 export * from './news.dto';
 export * from './page.dto';
 export * from './picture.dto';
+export * from './remark.dto';
 export * from './review.dto';
 export * from './user-profile.dto';
 export * from './wiki.dto';

@@ -20,3 +20,8 @@
     max-width: rem($article-max-width);
     margin: 0 auto;
 }
+
+// The list of remarks stands beside the text, which keeps its own width.
+:host:has(app-remarks) .news {
+    max-width: rem($article-max-width + $remarks-column-gap + $remarks-width);
+}

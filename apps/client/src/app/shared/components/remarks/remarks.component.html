@@ -1,0 +1,102 @@
+<section
+    class="remarks"
+    aria-label="Замечания к правке"
+    data-testid="remarks"
+    uiScrollbar
+>
+    <div class="remarks-content">
+        <h2 class="remarks-title">Замечания к правке</h2>
+
+        @if (store.loadFailed()) {
+            <p
+                class="remarks-error"
+                role="alert"
+                data-testid="remarks-error"
+            >
+                Не удалось загрузить замечания
+            </p>
+            <ui-button
+                testId="remarks-retry"
+                variant="outlined"
+                (click)="store.reload()"
+            >
+                Попробовать ещё раз
+            </ui-button>
+        } @else if (store.list(); as list) {
+            <p
+                class="remarks-note"
+                role="status"
+                data-testid="remarks-count"
+            >
+                {{ countLabel() }}
+            </p>
+
+            @if (store.canAdd()) {
+                <ui-button
+                    testId="remarks-add"
+                    accent="primary"
+                    (click)="addDraft()"
+                >
+                    Написать замечание
+                </ui-button>
+                <p
+                    class="remarks-note"
+                    data-testid="remarks-hint"
+                >
+                    Можно написать и ко всей правке
+                </p>
+            }
+
+            @if (store.drafts().length > 0) {
+                <div
+                    class="remarks-drafts"
+                    data-testid="remark-drafts"
+                >
+                    <p class="remarks-drafts-title">Черновики: {{ store.drafts().length }}. Их видите только вы</p>
+                    <div class="remarks-drafts-actions">
+                        @if (store.canAdd() && store.drafts().length > 1) {
+                            <ui-button
+                                testId="remark-drafts-publish"
+                                accent="primary"
+                                [disabled]="store.readyCount() === 0"
+                                [loading]="store.isPublishing()"
+                                (click)="store.publishAll()"
+                            >
+                                Опубликовать все: {{ store.readyCount() }}
+                            </ui-button>
+                        }
+                        <ui-button
+                            testId="remark-drafts-remove"
+                            variant="text"
+                            [disabled]="store.isPublishing()"
+                            (click)="store.removeAllDrafts()"
+                        >
+                            Удалить все черновики
+                        </ui-button>
+                    </div>
+                    @for (draft of store.drafts(); track draft.id) {
+                        <app-remark-draft
+                            data-testid="remark-draft"
+                            [draft]="draft"
+                            [canPublish]="store.canAdd()"
+                            (textChanged)="store.editDraft(draft.id, $event)"
+                            (published)="store.publish(draft.id)"
+                            (removed)="store.removeDraft(draft.id)"
+                        />
+                    }
+                </div>
+            }
+
+            @for (remark of list.remarks; track remark.id) {
+                <app-remark-card
+                    data-testid="remark-card"
+                    [remark]="remark"
+                    [deletion]="store.deletions().get(remark.id)"
+                    (deleteConfirmed)="store.deleteRemark(remark.id)"
+                />
+            }
+        } @else {
+            <ui-spinner />
+        }
+    </div>
+</section>

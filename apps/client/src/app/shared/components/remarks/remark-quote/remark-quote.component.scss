@@ -1,0 +1,13 @@
+@use 'index' as *;
+
+:host {
+    display: block;
+}
+
+.remark-quote {
+    @include quote-block(var(--themed-border-color));
+
+    margin: 0;
+    color: var(--themed-text-secondary);
+    overflow-wrap: anywhere;
+}

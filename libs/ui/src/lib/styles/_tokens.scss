@@ -152,6 +152,17 @@ $forum-form-label-width: 64px;
 // to read — so the panes stack instead.
 $forum-panes-min-width: 800px;
 
+// Remarks on an edit
+$remarks-width: 360px;
+$remarks-column-gap: 20px;
+
+// Below this the list beside a text would squeeze it — so the list goes above it.
+$remarks-beside-min-width: 880px;
+$remarks-padding: 14px;
+$remark-gap: 8px;
+$remark-padding-v: 10px;
+$remark-padding-h: 14px;
+
 // News list
 $news-row-padding-v: 8px;
 

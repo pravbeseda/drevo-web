@@ -1,0 +1,60 @@
+@use 'index' as *;
+
+:host {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.remarks {
+    min-height: 0;
+    border: 1px solid var(--themed-border-color);
+    border-radius: $panel-border-radius;
+    background: var(--themed-secondary-bg);
+    overflow-y: auto;
+}
+
+.remarks-content {
+    display: flex;
+    flex-direction: column;
+    gap: $remark-gap;
+    padding: $remarks-padding;
+}
+
+.remarks-title {
+    margin: 0;
+    font-size: $font-size-lg;
+    font-weight: 500;
+}
+
+.remarks-note {
+    margin: 0;
+    font-size: $font-size-sm;
+    color: var(--themed-text-secondary);
+}
+
+.remarks-error {
+    margin: 0;
+    color: var(--themed-text-error);
+}
+
+.remarks-drafts {
+    display: flex;
+    flex-direction: column;
+    gap: $remark-gap;
+    padding: $remark-padding-v;
+    border: 1px solid var(--themed-border-color);
+    border-radius: $panel-border-radius;
+    background: var(--themed-selected-bg);
+}
+
+.remarks-drafts-title {
+    margin: 0;
+    font-weight: 500;
+}
+
+.remarks-drafts-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $remark-gap;
+}

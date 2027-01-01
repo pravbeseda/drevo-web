@@ -13,3 +13,9 @@ export const REVIEW_TARGET: Readonly<Record<PageKind, ReviewTarget>> = {
     articles: 'article',
     news: 'news',
 };
+
+/** The route segment of the versions of each page kind in `/api/v2/`. */
+export const VERSIONS_SEGMENT: Readonly<Record<PageKind, string>> = {
+    articles: 'article-versions',
+    news: 'news-versions',
+};

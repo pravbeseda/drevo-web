@@ -14,50 +14,60 @@
         (moderated)="onModerated($event)"
         (topicsChanged)="onTopicsChanged($event)"
     />
-    <ui-banner
-        data-testid="version-banner"
-        [tone]="isOutdated() ? 'warning' : 'neutral'"
-    >
-        @if (isOutdated()) {
-            <div
-                class="banner-warning"
-                data-testid="version-outdated"
+    <div class="version">
+        <div class="version-head">
+            <ui-banner
+                data-testid="version-banner"
+                [tone]="isOutdated() ? 'warning' : 'neutral'"
             >
-                <ui-icon
-                    name="warning"
-                    size="small"
-                    tone="warning"
-                />
-                <span>Внимание, эта версия текста устарела!</span>
-            </div>
-        }
-        <div class="banner-header">
-            <app-user-link [name]="version.author" />
-            <ui-status-icon [status]="version.approved" />
-            <span>{{ labels.version }} от {{ version.date | formatDate }}</span>
+                @if (isOutdated()) {
+                    <div
+                        class="banner-warning"
+                        data-testid="version-outdated"
+                    >
+                        <ui-icon
+                            name="warning"
+                            size="small"
+                            tone="warning"
+                        />
+                        <span>Внимание, эта версия текста устарела!</span>
+                    </div>
+                }
+                <div class="banner-header">
+                    <app-user-link [name]="version.author" />
+                    <ui-status-icon [status]="version.approved" />
+                    <span>{{ labels.version }} от {{ version.date | formatDate }}</span>
+                </div>
+                @if (version.info) {
+                    <div class="banner-meta">
+                        {{ version.info }}
+                    </div>
+                }
+                @if (version.approved === ApprovalStatus.Cancelled) {
+                    <div class="banner-meta">Версия отменена автором</div>
+                }
+                @if (articleUrl(); as url) {
+                    <a [routerLink]="url">{{ labels.current }}</a>
+                }
+            </ui-banner>
+
+            <app-review-block
+                [type]="reviewTarget"
+                [versionId]="version.versionId"
+                [author]="version.author"
+                [approved]="version.approved"
+            />
         </div>
-        @if (version.info) {
-            <div class="banner-meta">
-                {{ version.info }}
+
+        @if (remarks(); as remarks) {
+            <div class="version-remarks">
+                <ng-container *ngComponentOutlet="remarks; inputs: { kind: kind, versionId: version.versionId }" />
             </div>
         }
-        @if (version.approved === ApprovalStatus.Cancelled) {
-            <div class="banner-meta">Версия отменена автором</div>
-        }
-        @if (articleUrl(); as url) {
-            <a [routerLink]="url">{{ labels.current }}</a>
-        }
-    </ui-banner>
 
-    <app-review-block
-        [type]="reviewTarget"
-        [versionId]="version.versionId"
-        [author]="version.author"
-        [approved]="version.approved"
-    />
-
-    <app-wiki-content
-        class="article-content"
-        [content]="version.content"
-    />
+        <app-wiki-content
+            class="article-content"
+            [content]="version.content"
+        />
+    </div>
 }

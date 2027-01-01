@@ -1,0 +1,41 @@
+@use 'index' as *;
+
+:host {
+    display: flex;
+    flex-direction: column;
+    gap: $remark-gap;
+    padding: $remark-padding-v $remark-padding-h;
+    border: 1px solid var(--themed-border-color);
+    border-radius: $panel-border-radius;
+    background: var(--themed-primary-bg);
+}
+
+.remark-card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 $remark-gap;
+    font-size: $font-size-sm;
+    color: var(--themed-text-secondary);
+}
+
+.remark-card-number {
+    font-size: $font-size-base;
+    font-weight: 500;
+    color: var(--themed-text-primary);
+}
+
+.remark-card-question,
+.remark-card-refusal {
+    margin: 0;
+}
+
+.remark-card-refusal {
+    color: var(--themed-text-error);
+}
+
+.remark-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $remark-gap;
+}
