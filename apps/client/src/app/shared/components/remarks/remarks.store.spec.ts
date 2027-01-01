@@ -261,6 +261,19 @@ describe('RemarksStore', () => {
         expect(store.list()).toBe(decided);
     });
 
+    it('should not let a late first answer bring back what a decision has taken away', () => {
+        const first$ = new Subject<RemarkList>();
+        const decided = createRemarkList({ canAdd: false });
+        remarkService.getList.mockReturnValueOnce(first$).mockReturnValueOnce(of(decided));
+        open();
+
+        store.refresh();
+        first$.next(list);
+        first$.complete();
+
+        expect(store.list()).toBe(decided);
+    });
+
     describe('deleting a remark', () => {
         it('should show the remarks left', () => {
             open();

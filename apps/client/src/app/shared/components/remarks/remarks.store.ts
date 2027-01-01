@@ -38,8 +38,8 @@ export class RemarksStore {
 
     /** The version on the screen, set by `open`. */
     private version!: { readonly kind: PageKind; readonly id: number };
-    /** Every write answers the whole list, so they go one at a time: the last answer is then the latest list. */
-    private readonly writeSubject = new Subject<Observable<unknown>>();
+    /** Every request answers the whole list, so they go one at a time: the last answer is then the latest list. */
+    private readonly requestSubject = new Subject<Observable<unknown>>();
 
     private readonly _list = signal<RemarkList | undefined>(undefined);
     readonly list = this._list.asReadonly();
@@ -57,7 +57,7 @@ export class RemarksStore {
     readonly isPublishing = computed(() => this._drafts().some(draft => draft.isSending));
 
     constructor() {
-        this.writeSubject.pipe(concatMap(write$ => write$)).subscribe();
+        this.requestSubject.pipe(concatMap(request$ => request$)).subscribe();
     }
 
     open(kind: PageKind, versionId: number): void {
@@ -67,21 +67,12 @@ export class RemarksStore {
 
     reload(): void {
         this._loadFailed.set(false);
-        this.remarkService.getList(this.version.kind, this.version.id).subscribe({
-            next: list => {
-                this._list.set(list);
-                this.loadDrafts(list);
-            },
-            error: (error: unknown) => {
-                this._loadFailed.set(true);
-                this.logger.error('Failed to load the remarks', { versionId: this.version.id, error });
-            },
-        });
+        this.requestSubject.next(defer(() => this.loadList()));
     }
 
-    /** Asks again what may be done with the remarks, after the writes on their way. */
+    /** Asks again what may be done with the remarks, after the requests on their way. */
     refresh(): void {
-        this.writeSubject.next(defer(() => this.refreshList()));
+        this.requestSubject.next(defer(() => this.refreshList()));
     }
 
     /** Opens one more form, and answers the id of its draft. */
@@ -128,7 +119,7 @@ export class RemarksStore {
         }
         this.patchDraft(id, { isSending: true, refusal: undefined });
         const login = this.authService.currentUser?.login;
-        this.writeSubject.next(
+        this.requestSubject.next(
             defer(() => {
                 if (this.authService.currentUser?.login === login) {
                     return this.sendDraft(draft);
@@ -150,7 +141,21 @@ export class RemarksStore {
             return;
         }
         this.setDeletion(id, { isSending: true, refusal: undefined });
-        this.writeSubject.next(defer(() => this.sendDeletion(id)));
+        this.requestSubject.next(defer(() => this.sendDeletion(id)));
+    }
+
+    private loadList(): Observable<unknown> {
+        return this.remarkService.getList(this.version.kind, this.version.id).pipe(
+            tap(list => {
+                this._list.set(list);
+                this.loadDrafts(list);
+            }),
+            catchError((error: unknown) => {
+                this._loadFailed.set(true);
+                this.logger.error('Failed to load the remarks', { versionId: this.version.id, error });
+                return EMPTY;
+            }),
+        );
     }
 
     private sendDraft(draft: RemarkDraft): Observable<unknown> {
