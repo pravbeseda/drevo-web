@@ -274,6 +274,19 @@ describe('RemarksStore', () => {
         expect(store.list()).toBe(decided);
     });
 
+    it('should refresh nothing while there is no list, and let the next try go at once', () => {
+        remarkService.getList.mockReturnValueOnce(throwError(() => new Error('offline')));
+        open();
+
+        store.refresh();
+        expect(remarkService.getList).toHaveBeenCalledTimes(1);
+        expect(store.loadFailed()).toBe(true);
+        store.reload();
+
+        expect(store.list()).toBe(list);
+        expect(store.loadFailed()).toBe(false);
+    });
+
     describe('deleting a remark', () => {
         it('should show the remarks left', () => {
             open();

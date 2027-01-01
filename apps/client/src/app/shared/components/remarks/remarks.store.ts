@@ -70,9 +70,9 @@ export class RemarksStore {
         this.requestSubject.next(defer(() => this.loadList()));
     }
 
-    /** Asks again what may be done with the remarks, after the requests on their way. */
+    /** Asks again what may be done with the remarks, after the requests on their way; a list that did not load is for `reload`. */
     refresh(): void {
-        this.requestSubject.next(defer(() => this.refreshList()));
+        this.requestSubject.next(defer(() => (this._list() ? this.refreshList() : EMPTY)));
     }
 
     /** Opens one more form, and answers the id of its draft. */
