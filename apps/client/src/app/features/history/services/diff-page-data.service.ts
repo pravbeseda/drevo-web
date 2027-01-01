@@ -44,6 +44,7 @@ export class DiffPageDataService {
 
         const leftPairs = this._versionPairs();
         const leftError = this._error();
+        // Left on screen, the page would carry its moderation sheet, reviews and scroll over to the next comparison.
         this._error.set(undefined);
         this._versionPairs.set(undefined);
 

@@ -192,7 +192,7 @@ test.describe('Diff page', () => {
         const opened = await holdVersionPairs(page, SECOND_EDIT.versionId);
         const history = new HistoryPage(page);
         const diff = new DiffPage(page);
-        await page.goto('/history/articles');
+        await history.gotoArticles();
         await history.waitForReady();
 
         await history.diffLink(history.historyItemByTitle(FIRST_EDIT.title)).click();
