@@ -70,7 +70,13 @@ export class StorageService {
         if (!this.isBrowser) {
             return undefined;
         }
-        return this.window?.localStorage.getItem(key) ?? undefined;
+
+        try {
+            return this.window?.localStorage.getItem(key) ?? undefined;
+        } catch (error) {
+            this.logger.warn(`Failed to read localStorage value for key "${key}"`, error);
+            return undefined;
+        }
     }
 
     /**

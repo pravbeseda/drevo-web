@@ -74,6 +74,14 @@ describe('StorageService', () => {
         it('should return undefined for non-existent key', () => {
             expect(spectator.service.getString('nonexistent')).toBeUndefined();
         });
+
+        it('should return undefined where the browser keeps the storage closed', () => {
+            jest.spyOn(Storage.prototype, 'getItem').mockImplementationOnce(() => {
+                throw new DOMException('Access is denied', 'SecurityError');
+            });
+
+            expect(spectator.service.getString('raw')).toBeUndefined();
+        });
     });
 
     describe('remove', () => {
