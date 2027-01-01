@@ -25,8 +25,23 @@
         </aside>
     </div>
 
-    <footer class="disclaimer">
-        <app-wiki-content [content]="year.disclaimer" />
+    <footer
+        class="disclaimer"
+        data-testid="calendar-disclaimer"
+    >
+        <b>Внимание!</b>
+        <i>
+            Этот церковный календарь может содержать неточности. Просьба по возможности сверяться с
+            <a
+                class="disclaimer-link"
+                href="http://www.mospat.ru/calendar/"
+                target="_blank"
+                rel="nofollow noopener"
+            >
+                официальным церковным календарем
+            </a>
+            и сообщать нам о найденных ошибках.
+        </i>
     </footer>
 } @else if (isLoadError()) {
     <app-error

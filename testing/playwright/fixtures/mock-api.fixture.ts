@@ -1016,12 +1016,12 @@ export async function mockReviewsSummaryFeatureOff(page: Page): Promise<void> {
 // Counts
 // ---------------------------------------------------------------------------
 
-/** Mock GET /api/counts — returns history counts for moderators */
+/** Mock GET /api/v2/moderation-counts — what waits for a moderator */
 export async function mockHistoryCounts(
     page: Page,
-    counts: HistoryCountsDto = { pendingArticles: 0, pendingNews: 0, pendingPictures: 0 },
+    counts: HistoryCountsDto = { articles: 0, news: 0, pictures: 0 },
 ): Promise<void> {
-    await page.route('**/api/counts', route => route.fulfill({ json: apiSuccess(counts) }));
+    await page.route('**/api/v2/moderation-counts', route => route.fulfill({ json: counts }));
 }
 
 /** Mock GET /api/v2/forum/unread-count — the total behind the forum badge in the sidebar; v2 has no envelope */
@@ -1033,25 +1033,21 @@ export async function mockForumUnreadCount(page: Page, unreadCount: number): Pro
 // Calendar
 // ---------------------------------------------------------------------------
 
-/** Mock GET /api/calendar/year/:year — returns the year as data */
+/** Mock GET /api/v2/calendar/:year — returns the year as data */
 export async function mockCalendarYear(page: Page, year: number, dto?: CalendarYearDto): Promise<void> {
-    await page.route(`**/api/calendar/year/${year}`, route =>
-        route.fulfill({ json: apiSuccess(dto ?? createCalendarYearDto({ year })) }),
+    await page.route(`**/api/v2/calendar/${year}`, route =>
+        route.fulfill({ json: dto ?? createCalendarYearDto({ year }) }),
     );
 }
 
-/** Mock GET /api/calendar/year/:year — the range check the backend applies */
+/** Mock GET /api/v2/calendar/:year — the range check the backend applies */
 export async function mockCalendarYearOutOfRange(page: Page, year: number): Promise<void> {
-    await page.route(`**/api/calendar/year/${year}`, route =>
-        route.fulfill({ status: 400, json: apiError('Year out of range', 'INVALID_YEAR') }),
-    );
+    await page.route(`**/api/v2/calendar/${year}`, route => fulfillProblem(route, 404, 'Not Found'));
 }
 
-/** Mock GET /api/calendar/year/:year — a server failure */
+/** Mock GET /api/v2/calendar/:year — a server failure */
 export async function mockCalendarYearError(page: Page, year: number): Promise<void> {
-    await page.route(`**/api/calendar/year/${year}`, route =>
-        route.fulfill({ status: 500, json: apiError('Server error') }),
-    );
+    await page.route(`**/api/v2/calendar/${year}`, route => fulfillProblem(route, 500, 'Internal Server Error'));
 }
 
 // ---------------------------------------------------------------------------

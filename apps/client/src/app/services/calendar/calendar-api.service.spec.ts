@@ -16,11 +16,10 @@ describe('CalendarApiService', () => {
 
     const yearDto: CalendarYearDto = {
         year: 2026,
-        prev: 2025,
-        next: 2027,
+        previousYear: 2025,
+        nextYear: 2027,
         months: [],
         legend: '<legend>',
-        disclaimer: '<disclaimer>',
     };
 
     beforeEach(() => {
@@ -32,19 +31,19 @@ describe('CalendarApiService', () => {
         httpController.verify();
     });
 
-    it('should call GET /api/calendar/year/<year> and return data', () => {
+    it('should call GET /api/v2/calendar/<year> and return the year', () => {
         let result: CalendarYearDto | undefined;
         spectator.service.getYear(2026).subscribe(dto => (result = dto));
 
-        const req = httpController.expectOne('/api/calendar/year/2026');
+        const req = httpController.expectOne('/api/v2/calendar/2026');
         expect(req.request.method).toBe('GET');
         expect(req.request.withCredentials).toBe(true);
-        req.flush({ success: true, data: yearDto });
+        req.flush(yearDto);
 
         expect(result).toEqual(yearDto);
     });
 
-    it('should let a 400 through without a global error notification', () => {
+    it('should let a 404 through without a global error notification', () => {
         // An out-of-range year is a routing outcome, not a failure worth a toast:
         // the page answers it with the error component.
         let status: number | undefined;
@@ -52,10 +51,10 @@ describe('CalendarApiService', () => {
             .getYear(1800)
             .subscribe({ error: (err: unknown) => (status = (err as { status: number }).status) });
 
-        const req = httpController.expectOne('/api/calendar/year/1800');
-        expect(req.request.context.get(SKIP_ERROR_FOR_STATUSES)).toContain(400);
-        req.flush({ success: false }, { status: 400, statusText: 'Bad Request' });
+        const req = httpController.expectOne('/api/v2/calendar/1800');
+        expect(req.request.context.get(SKIP_ERROR_FOR_STATUSES)).toContain(404);
+        req.flush({ type: 'about:blank', status: 404 }, { status: 404, statusText: 'Not Found' });
 
-        expect(status).toBe(400);
+        expect(status).toBe(404);
     });
 });

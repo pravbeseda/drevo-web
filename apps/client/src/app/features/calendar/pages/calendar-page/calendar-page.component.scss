@@ -44,4 +44,14 @@
     margin-top: $gap-lg;
     color: var(--themed-text-secondary);
     font-size: $font-size-sm;
+    line-height: 1.6;
+}
+
+.disclaimer-link {
+    color: var(--themed-link-color);
+    text-decoration: none;
+
+    &:hover {
+        text-decoration: underline;
+    }
 }

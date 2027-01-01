@@ -33,7 +33,7 @@ test.describe('Calendar page', () => {
             await expect(calendar.pageHeadings).toHaveCount(0);
         });
 
-        test('renders the legend and the disclaimer the API sent', async () => {
+        test('renders the legend the API sent and the disclaimer', async () => {
             await expect(calendar.legendHeading).toBeVisible();
             await expect(calendar.disclaimer).toBeVisible();
         });

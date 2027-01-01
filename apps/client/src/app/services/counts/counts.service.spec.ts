@@ -19,7 +19,7 @@ const reader = createMockUser({
     login: 'reader',
     permissions: { canEdit: true, canModerate: false, canAdmin: false },
 });
-const pending: HistoryCountsDto = { pendingArticles: 3, pendingNews: 1, pendingPictures: 2 };
+const pending: HistoryCountsDto = { articles: 3, news: 1, pictures: 2 };
 
 describe('CountsService', () => {
     let spectator: SpectatorService<CountsService>;
@@ -83,7 +83,11 @@ describe('CountsService', () => {
             start(moderator);
 
             expect(spectator.service.forumUnread()).toBe(7);
-            expect(spectator.service.historyCounts()).toEqual(pending);
+            expect(spectator.service.historyCounts()).toEqual({
+                pendingArticles: 3,
+                pendingNews: 1,
+                pendingPictures: 2,
+            });
             expect(spectator.service.pendingTotal()).toBe(6);
         });
     });
@@ -189,7 +193,11 @@ describe('CountsService', () => {
             jest.advanceTimersByTime(COUNTS_NAVIGATION_THROTTLE_MS);
             navigate();
 
-            expect(spectator.service.historyCounts()).toEqual(pending);
+            expect(spectator.service.historyCounts()).toEqual({
+                pendingArticles: 3,
+                pendingNews: 1,
+                pendingPictures: 2,
+            });
         });
 
         it('should keep the last known forum count when a reload fails', () => {
