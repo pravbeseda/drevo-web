@@ -460,7 +460,7 @@ export class ArticleHistoryService {
     /** Under «Непроверенные» the server drops the decided versions, so the rows after them move up onto loaded pages. */
     private nextPage(): number {
         const dropped = this._activeFilter() === 'unchecked' ? this.pendingAtLastPage - this.countPending() : 0;
-        return this._currentPage() + 1 - Math.ceil(dropped / this._pageSize());
+        return Math.max(1, this._currentPage() + 1 - Math.ceil(dropped / this._pageSize()));
     }
 
     private countPending(): number {

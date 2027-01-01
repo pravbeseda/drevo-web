@@ -994,6 +994,7 @@ describe('ArticleHistoryService', () => {
 
         const servePage = ({ page = 1, articleId }: ArticleHistoryParams = {}): Observable<ArticleHistoryResponse> => {
             if (articleId !== undefined) return NEVER;
+            if (page < 1) return throwError(() => new HttpErrorResponse({ status: 400 }));
             return of({
                 items: pendingIds
                     .slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
@@ -1048,6 +1049,19 @@ describe('ArticleHistoryService', () => {
             loadToTheEnd();
 
             expect(shownIds()).toEqual([6, 5, 4, 3, 2, 1]);
+        });
+
+        it('never asks for a page before the first, which the API refuses', () => {
+            spectator.service.onLoadMore();
+            approve(6, 5, 4);
+            // Two versions saved meanwhile fill the first page, so more rows are pending than one page holds.
+            pendingIds = [8, 7, ...pendingIds];
+            spectator.service.onLoadMore();
+            approve(8, 7, 3);
+
+            loadToTheEnd();
+
+            expect([...shownIds()].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
         });
 
         it('still shows every pending version after a page that failed to load', () => {
