@@ -9,6 +9,7 @@
 
     @if (multiline()) {
         <textarea
+            #field
             matInput
             [cdkTextareaAutosize]="autoHeight()"
             [cdkAutosizeMinRows]="rows()"
@@ -26,6 +27,7 @@
         ></textarea>
     } @else {
         <input
+            #field
             matInput
             [type]="type()"
             [value]="displayValue()"

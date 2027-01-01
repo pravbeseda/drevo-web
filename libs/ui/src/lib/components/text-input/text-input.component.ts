@@ -6,10 +6,12 @@ import {
     computed,
     contentChild,
     effect,
+    ElementRef,
     input,
     output,
     forwardRef,
     signal,
+    viewChild,
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR, ReactiveFormsModule } from '@angular/forms';
 import { MatFormFieldAppearance, MatFormFieldModule } from '@angular/material/form-field';
@@ -58,6 +60,7 @@ export class TextInputComponent implements ControlValueAccessor {
     valueChanged = output<string>();
 
     protected suffix = contentChild(TextInputSuffixDirective);
+    private readonly field = viewChild.required<ElementRef<HTMLInputElement | HTMLTextAreaElement>>('field');
 
     protected matAppearance = computed<MatFormFieldAppearance>(() =>
         this.appearance() === 'outline' ? 'outline' : 'fill',
@@ -81,6 +84,10 @@ export class TextInputComponent implements ControlValueAccessor {
     private onTouched: () => void = () => {
         /* empty */
     };
+
+    focus(): void {
+        this.field().nativeElement.focus();
+    }
 
     writeValue(value: string | undefined): void {
         this.displayValue.set(value ?? '');
