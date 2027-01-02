@@ -1,6 +1,8 @@
 import { ComparedTexts, findCompared, quoteOfCompared } from './compared-places';
-import { TextChange } from '../../../helpers/align-diff';
+import { alignDiff, TextChange } from '../../../helpers/align-diff';
 import { RemarkQuote } from '@drevo-web/shared';
+import type { DiffChange } from '@drevo-web/shared/diff';
+import { TextRange } from '@drevo-web/shared/places';
 
 const OLDER = 'Храм сгорел весной 1911 года, восстановлен в 1913.';
 const NEWER = 'Каменный храм сгорел весной 1911 года.';
@@ -127,32 +129,136 @@ describe('quoteOfCompared', () => {
         );
     });
 
-    // CodeMirror compares by letters: of 1850 and 1852 it draws «185», the removed «0» and the added «2».
-    it('should quote a word of the newer text whole when a removed letter of it is chosen', () => {
-        const texts: ComparedTexts = {
-            older: { versionId: 690, text: 'в 1850 году' },
-            newer: { versionId: 700, text: 'в 1852 году' },
+    describe('with removed letters among the chosen ones', () => {
+        type DrawnPiece = readonly [type: DiffChange['type'], text: string, isChosen?: 'chosen'];
+
+        const chosenIn = (drawn: readonly DrawnPiece[], isOlder: boolean): TextRange | undefined => {
+            const ranges: TextRange[] = [];
+            let at = 0;
+            for (const [type, text, isChosen] of drawn.filter(([type]) => type !== (isOlder ? 'insert' : 'delete'))) {
+                if (isChosen && isOlder === (type === 'delete')) {
+                    ranges.push({ from: at, to: at + text.length });
+                }
+                at += text.length;
+            }
+            return ranges.length > 0 ? { from: ranges[0].from, to: ranges[ranges.length - 1].to } : undefined;
+        };
+        const textWithout = (drawn: readonly DrawnPiece[], left: DiffChange['type']): string =>
+            drawn.map(([type, text]) => (type === left ? '' : text)).join('');
+        const quoteIn = (drawn: readonly DrawnPiece[]): string | undefined => {
+            const older = textWithout(drawn, 'insert');
+            const newer = textWithout(drawn, 'delete');
+            const pieces = drawn.map(([type, text]) => ({ type, text }));
+            return quoteOfCompared(
+                { older: chosenIn(drawn, true), newer: chosenIn(drawn, false) },
+                { older: { versionId: 690, text: older }, newer: { versionId: 700, text: newer } },
+                alignDiff(older, newer, pieces)?.changes ?? [],
+            )?.text;
         };
 
-        const changes = [{ fromA: 5, toA: 6, fromB: 5, toB: 6 }];
-
-        expect(quoteOfCompared({ older: { from: 5, to: 6 }, newer: { from: 2, to: 5 } }, texts, changes)).toEqual({
-            text: '1852',
-            place: { versionId: 700, from: 2, to: 6 },
+        // CodeMirror compares by letters, and so a letter may be gone out of a word that is still there.
+        it.each<readonly [words: string, drawn: readonly DrawnPiece[]]>([
+            [
+                '1852',
+                [
+                    ['equal', 'в '],
+                    ['equal', '185', 'chosen'],
+                    ['delete', '0', 'chosen'],
+                    ['insert', '2'],
+                ],
+            ],
+            [
+                '1852',
+                [
+                    ['equal', 'в 18'],
+                    ['equal', '5', 'chosen'],
+                    ['delete', '0', 'chosen'],
+                    ['insert', '2'],
+                ],
+            ],
+            [
+                '1852',
+                [
+                    ['equal', 'в 185'],
+                    ['delete', '0', 'chosen'],
+                    ['insert', '2', 'chosen'],
+                ],
+            ],
+            [
+                'предверии',
+                [
+                    ['equal', 'в пр'],
+                    ['equal', 'ед', 'chosen'],
+                    ['delete', 'д', 'chosen'],
+                    ['equal', 'верии'],
+                ],
+            ],
+            [
+                'предверии',
+                [
+                    ['equal', 'в пред'],
+                    ['delete', 'д', 'chosen'],
+                    ['equal', 'ве', 'chosen'],
+                    ['equal', 'рии'],
+                ],
+            ],
+            [
+                'храм сто',
+                [
+                    ['equal', 'два храм'],
+                    ['delete', 'ы', 'chosen'],
+                    ['equal', ' сто', 'chosen'],
+                    ['equal', 'ят'],
+                ],
+            ],
+        ])('should quote whole a word that lost a letter: %s', (words, drawn) => {
+            expect(quoteIn(drawn)).toBe(words);
         });
-        expect(quoteOfCompared({ newer: { from: 2, to: 5 } }, texts, changes)?.text).toBe('185');
-    });
 
-    it('should leave the ends alone when the removed word is not theirs', () => {
-        const texts: ComparedTexts = {
-            older: { versionId: 690, text: 'built near the old river' },
-            newer: { versionId: 700, text: 'built near the river' },
-        };
-        const changes = [{ fromA: 15, toA: 19, fromB: 15, toB: 15 }];
-
-        const chosen = quoteOfCompared({ older: { from: 15, to: 19 }, newer: { from: 7, to: 18 } }, texts, changes);
-
-        expect(chosen?.text).toBe('ear the riv');
+        it.each<readonly [words: string, drawn: readonly DrawnPiece[]]>([
+            [
+                'ear the riv',
+                [
+                    ['equal', 'built n'],
+                    ['equal', 'ear the ', 'chosen'],
+                    ['delete', 'old ', 'chosen'],
+                    ['equal', 'riv', 'chosen'],
+                    ['equal', 'er'],
+                ],
+            ],
+            [
+                'won',
+                [
+                    ['equal', 'was '],
+                    ['delete', 'great', 'chosen'],
+                    ['insert', 'won', 'chosen'],
+                    ['insert', 'derful'],
+                ],
+            ],
+            [
+                'as',
+                [
+                    ['equal', 'w'],
+                    ['equal', 'as ', 'chosen'],
+                    ['delete', 'great', 'chosen'],
+                    ['insert', 'wonderful'],
+                ],
+            ],
+            [
+                'ду',
+                [
+                    ['equal', 'в 185'],
+                    ['delete', '0'],
+                    ['insert', '2'],
+                    ['equal', ' го'],
+                    ['equal', 'ду ', 'chosen'],
+                    ['delete', 'старом', 'chosen'],
+                    ['insert', 'новом'],
+                ],
+            ],
+        ])('should leave the ends alone where a whole word gave way: %s', (words, drawn) => {
+            expect(quoteIn(drawn)).toBe(words);
+        });
     });
 
     it('should quote the older text when nothing but blanks are chosen in the newer', () => {

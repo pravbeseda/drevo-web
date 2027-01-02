@@ -47,14 +47,19 @@ function isSameMark(a: TextMark, b: TextMark | undefined): boolean {
         a.from === b.from &&
         a.to === b.to &&
         a.isOlder === b.isOlder &&
+        a.order === b.order &&
         isSameLeft(a.unchanged ?? [], b.unchanged ?? [])
     );
 }
 
-/** Each view of a comparison finds the changes in its own way, and leaves other stretches of the same words. */
+/** Each view of a comparison finds the changes in its own way: it leaves other stretches of the same words, or pairs them with another place. */
 function isSameLeft(a: readonly TextChange[], b: readonly TextChange[]): boolean {
     return (
-        a.length === b.length && a.every(({ fromA, toA }, index) => fromA === b[index].fromA && toA === b[index].toA)
+        a.length === b.length &&
+        a.every(({ fromA, toA, fromB, toB }, index) => {
+            const other = b[index];
+            return fromA === other.fromA && toA === other.toA && fromB === other.fromB && toB === other.toB;
+        })
     );
 }
 

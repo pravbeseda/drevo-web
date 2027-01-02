@@ -128,6 +128,37 @@ describe('DiffSurface', () => {
         expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
     });
 
+    it('should unfold the rest of a quote that has nothing but marks of the markup in it', () => {
+        const texts = { older: 'old\n---\n===', newer: 'new\n---\n===' };
+        spectator.setInput({ oldText: texts.older, newText: texts.newer });
+        spectator.detectChanges();
+        surface = new DiffSurface(spectator.component, {
+            older: { versionId: OLDER_ID, text: texts.older },
+            newer: { versionId: NEWER_ID, text: texts.newer },
+        });
+        const place = { versionId: NEWER_ID, from: 0, to: texts.newer.length };
+        surface.paint([mark('remark-1', { text: 'new --- ===', place })], pressed);
+
+        surface.show('remark-1');
+
+        expect(spectator.component.collapsed()).toBe(false);
+    });
+
+    it('should bring up at once a quote with a mark the engine does not draw', () => {
+        const text = 'а ́кот новый';
+        spectator.setInput({ oldText: 'а ́кот старый', newText: text });
+        unfold();
+        surface = new DiffSurface(spectator.component, {
+            older: { versionId: OLDER_ID, text: 'а ́кот старый' },
+            newer: { versionId: NEWER_ID, text },
+        });
+        surface.paint([mark('remark-1', { text, place: { versionId: NEWER_ID, from: 0, to: text.length } })], pressed);
+
+        surface.show('remark-1');
+
+        expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
+    });
+
     it('should leave the text as it was', () => {
         const before = content().innerHTML;
         surface.paint([mark('remark-1', quote(NEWER_ID, 'в 1852 году'))], pressed);

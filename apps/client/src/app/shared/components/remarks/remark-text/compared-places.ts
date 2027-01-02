@@ -1,5 +1,5 @@
 import { TextChange } from '../../../helpers/align-diff';
-import { hasWords, quoteWords, toWholeWords, trimToWords } from './quote-words';
+import { hasWords, isWithinWord, quoteWords, trimToWords, wordAround } from './quote-words';
 import { FoundWords } from './remark-surface';
 import { RemarkQuote } from '@drevo-web/shared';
 import { TextRange } from '@drevo-web/shared/places';
@@ -54,9 +54,11 @@ export function quoteOfCompared(
     { older, newer }: ComparedTexts,
     changes: readonly TextChange[],
 ): RemarkQuote | undefined {
-    const inNewer = selected.newer && trimToWords(newer.text, selected.newer);
+    const { newer: chosen } = selected;
+    const inNewer = chosen && trimToWords(newer.text, chosen);
     if (inNewer) {
-        return quoteOf(newer, selected.older ? mendWords(newer.text, inNewer, changes) : inNewer);
+        const broken = selected.older ? brokenWords(selected.older, older.text, newer.text, changes) : [];
+        return quoteOf(newer, broken.filter(word => isTouching(word, chosen)).reduce(unite, inNewer));
     }
     const inOlder = selected.older && trimToWords(older.text, selected.older);
     if (!inOlder) {
@@ -66,12 +68,30 @@ export function quoteOfCompared(
     return unchanged ? quoteOf(newer, unchanged) : quoteOf(older, inOlder);
 }
 
-/** A letter removed out of a word breaks it in two, and a reader who chose one half with that letter means the word. */
-function mendWords(text: string, { from, to }: TextRange, changes: readonly TextChange[]): TextRange {
-    const isBrokenAt = (at: number): boolean =>
-        changes.some(({ fromA, toA, fromB, toB }) => fromA < toA && fromB <= at && at <= toB);
-    const whole = toWholeWords(text, { from, to });
-    return { from: isBrokenAt(from) ? whole.from : from, to: isBrokenAt(to) ? whole.to : to };
+/**
+ * The words of the newer text that lost a letter of the selection: a reader who chose it with a piece of
+ * such a word means the word. A word that gave way as a whole left nothing in the newer text.
+ */
+function brokenWords(
+    selected: TextRange,
+    older: string,
+    newer: string,
+    changes: readonly TextChange[],
+): readonly TextRange[] {
+    return changes
+        .filter(({ fromA, toA }) => fromA < selected.to && selected.from < toA)
+        .flatMap(({ fromA, toA, fromB, toB }) => [
+            ...(isWithinWord(older, fromA) ? [wordAround(newer, fromB)] : []),
+            ...(isWithinWord(older, toA) ? [wordAround(newer, toB)] : []),
+        ]);
+}
+
+function isTouching(a: TextRange, b: TextRange): boolean {
+    return a.from <= b.to && b.from <= a.to;
+}
+
+function unite(a: TextRange, b: TextRange): TextRange {
+    return { from: Math.min(a.from, b.from), to: Math.max(a.to, b.to) };
 }
 
 function quoteOf({ versionId, text }: ComparedText, { from, to }: TextRange): RemarkQuote {

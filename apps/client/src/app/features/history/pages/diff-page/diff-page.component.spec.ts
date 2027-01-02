@@ -13,6 +13,8 @@ import { ModerationSidebarActionComponent } from '../../../../shared/components/
 import { DiffViewComponent } from '../../../../shared/components/diff-view/diff-view.component';
 import { ComparisonRemarksComponent } from '../../../../shared/components/remarks/comparison-remarks/comparison-remarks.component';
 import { createRemark, createRemarkList } from '../../../../shared/components/remarks/remarks.testing';
+import { RemarkSurface } from '../../../../shared/components/remarks/remark-text/remark-surface';
+import { RemarksComponent } from '../../../../shared/components/remarks/remarks.component';
 import { RemarkService } from '../../../../services/remarks/remark.service';
 import { RemarksFlagService } from '../../../../services/remarks/remarks-flag.service';
 import { VersionPairComponent } from '../../../../shared/components/version-pair/version-pair.component';
@@ -538,5 +540,47 @@ describe('DiffPageComponent with the remarks on an edit', () => {
         spectator.detectChanges();
         await spectator.fixture.whenStable();
         expect(marked()).toEqual(['в 185', '0', ' году']);
+    });
+
+    it('should mark the words anew when the other engine pairs them with another place', async () => {
+        isOn.set(true);
+        const quote = { text: 'реки кот', place: { versionId: 199, from: 4, to: 12 } };
+        const pairs: ComparedVersions = {
+            current: { ...mockVersionPairs.current, content: 'кот кот кот сад реки у у кот' },
+            previous: { ...mockVersionPairs.previous, content: 'кот реки кот кот кот сад дом дом там' },
+        };
+        const spectator = await open(
+            of(createRemarkList({ remarks: [createRemark({ versionId: 199, quote })] })),
+            createMockDataService(pairs),
+        );
+        spectator.component.toggleDiffType();
+        spectator.detectChanges();
+        await spectator.fixture.whenStable();
+        const surface = (): RemarkSurface | undefined => spectator.query(RemarksComponent)?.surface();
+        const markedInNewer = (): readonly number[] =>
+            spectator
+                .queryAll('[data-testid="remark-mark"]')
+                .filter(mark => !mark.closest('.diff-delete'))
+                .map(mark => {
+                    const before = document.createRange();
+                    before.setStart(spectator.query('[data-testid="diff-js"] pre')!, 0);
+                    before.setEndBefore(mark);
+                    const fragment = before.cloneContents();
+                    fragment.querySelectorAll('.diff-delete').forEach(removed => removed.remove());
+                    return fragment.textContent.length;
+                });
+        const expected = (): readonly number[] =>
+            surface()
+                ?.find(quote)
+                ?.unchanged?.map(({ fromB }) => fromB) ?? [];
+        const before = markedInNewer();
+        expect(before).toEqual(expected());
+
+        spectator.query(DiffViewComponent)?.toggleEngine();
+        spectator.detectChanges();
+        await spectator.fixture.whenStable();
+
+        expect(expected()).not.toEqual(before);
+        expect(markedInNewer()).toEqual(expected());
     });
 });

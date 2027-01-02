@@ -2,7 +2,7 @@ import { DiffViewComponent, DrawnItem, DrawnPiece } from '../../diff-view/diff-v
 import { ComparedTexts, findCompared, quoteOfCompared } from './compared-places';
 import { clearMarks, findMarks, frameMarks, NO_BADGE, paintMark } from './page-marks';
 import { selectedOf, TextChunk } from './page-text';
-import { hasWords, quoteWords } from './quote-words';
+import { quoteWords } from './quote-words';
 import { FoundWords, RemarkSurface, TextMark } from './remark-surface';
 import { RemarkQuote } from '@drevo-web/shared';
 import { TextRange } from '@drevo-web/shared/places';
@@ -101,8 +101,11 @@ export class DiffSurface implements RemarkSurface {
         mark?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
-    /** Whether a word of the mark stands in the folded lines; those did not change, so they are of the newer text. */
+    /** Whether any of the mark stands in the folded lines; those did not change, so they are of the newer text. */
     private isFolded(mark: TextMark): boolean {
+        if (!this.view.collapsed()) {
+            return false;
+        }
         const { text } = this.texts.newer;
         const drawn = this.view
             .items()
@@ -114,13 +117,13 @@ export class DiffSurface implements RemarkSurface {
                 const start = piece.from ?? Infinity;
                 const end = start + piece.text.length;
                 if (read < end && start < to) {
-                    if (hasWords(text.slice(read, start))) {
+                    if (text.slice(read, start).trim()) {
                         return true;
                     }
                     read = end;
                 }
             }
-            return hasWords(text.slice(read, to));
+            return text.slice(read, to).trim() !== '';
         });
     }
 }

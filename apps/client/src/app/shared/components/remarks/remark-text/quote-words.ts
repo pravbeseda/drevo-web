@@ -19,17 +19,26 @@ export function hasWords(text: string): boolean {
     return LETTER.test(text);
 }
 
-/** The range with the words at its ends made whole. */
-export function toWholeWords(text: string, range: TextRange): TextRange {
-    const isInWord = (at: number): boolean => WORD_CHARACTER.test(text.charAt(at));
-    let { from, to } = range;
-    while (isInWord(from) && isInWord(from - 1)) {
+/** Whether a word goes on from one side of the offset to the other. */
+export function isWithinWord(text: string, at: number): boolean {
+    return isWordCharacter(text, at - 1) && isWordCharacter(text, at);
+}
+
+/** The word that stands at the offset, or ends or begins there. */
+export function wordAround(text: string, at: number): TextRange {
+    let from = at;
+    let to = at;
+    while (isWordCharacter(text, from - 1)) {
         from -= 1;
     }
-    while (isInWord(to - 1) && isInWord(to)) {
+    while (isWordCharacter(text, to)) {
         to += 1;
     }
     return { from, to };
+}
+
+function isWordCharacter(text: string, at: number): boolean {
+    return WORD_CHARACTER.test(text.charAt(at));
 }
 
 /** The range without the blanks around its words; undefined when it holds none. */
