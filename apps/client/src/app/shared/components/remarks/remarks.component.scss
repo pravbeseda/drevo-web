@@ -1,17 +1,45 @@
 @use 'index' as *;
 
 :host {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
+    display: contents;
 }
 
 .remarks {
-    min-height: 0;
+    grid-area: remarks;
+    margin-bottom: $gap-md;
     border: 1px solid var(--themed-border-color);
     border-radius: $panel-border-radius;
     background: var(--themed-secondary-bg);
     overflow-y: auto;
+}
+
+// Beside the text the list stays in sight and scrolls by itself.
+@container (min-width: #{rem($remarks-beside-min-width)}) {
+    .remarks {
+        align-self: start;
+        position: sticky;
+        top: $gap-md;
+        max-height: calc(100dvh - #{$header-height} - 2 * #{$gap-md});
+        margin-bottom: 0;
+    }
+}
+
+// Spans the whole grid, so that it can stick to the bottom of the window all the way along the text.
+app-remark-bar {
+    grid-area: 1 / 1 / -1 / -1;
+    align-self: end;
+    position: sticky;
+    bottom: 0;
+    z-index: $z-remark-bar;
+    min-width: 0;
+    margin: 0 (-$gap-md) (-$gap-md);
+}
+
+@media print {
+    .remarks,
+    app-remark-bar {
+        display: none;
+    }
 }
 
 .remarks-content {

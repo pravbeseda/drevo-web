@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { RemarkQuote } from '@drevo-web/shared';
 
 /** What a remark is about: words of the text, or the whole edit. */
@@ -10,4 +10,8 @@ import { RemarkQuote } from '@drevo-web/shared';
 })
 export class RemarkQuoteComponent {
     readonly quote = input.required<RemarkQuote | undefined>();
+    /** Whether the words stand in the text on the screen, and a press leads to them. */
+    readonly canShow = input<boolean>(false);
+
+    readonly shown = output();
 }

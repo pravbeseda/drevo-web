@@ -21,6 +21,8 @@ const PAGE_LINKS = [
 ];
 const CALENDAR_DAYS = ['--themed-calendar-feast', '--themed-calendar-weekend'];
 const OWN_BUBBLE_TEXT = ['--themed-link-color', '--themed-wiki-external-link', '--themed-forum-bubble-own-meta'];
+const REMARK_MARKS = ['--themed-remark-mark-bg', '--themed-remark-draft-bg'];
+const REMARK_BADGES = ['--themed-remark-mark-line', '--themed-remark-draft-line'];
 const AVATAR_TONES = 7;
 const AVATAR_BACKGROUNDS = Array.from({ length: AVATAR_TONES }, (_, i) => `--themed-avatar-bg-${i + 1}`);
 // Material components paint from these, so they must agree with the app's own tokens.
@@ -37,6 +39,34 @@ async function expectAvatarInitialsLegible(layout: LayoutPage): Promise<void> {
 
     for (const background of AVATAR_BACKGROUNDS) {
         expect(contrastRatio(colors['--themed-avatar-text'], colors[background]), background).toBeGreaterThanOrEqual(
+            WCAG_AA_TEXT,
+        );
+    }
+}
+
+/** The words a remark is about are text and links of the article, on a mark of their own. */
+async function expectMarkedWordsLegible(layout: LayoutPage): Promise<void> {
+    // A footnote's number takes the colour of the text on a mark.
+    const words = ['--themed-text-primary', ...PAGE_LINKS.filter(link => link !== '--themed-wiki-note-link')];
+    const colors = await layout.readColors([
+        ...words,
+        ...REMARK_MARKS,
+        ...REMARK_BADGES,
+        '--themed-remark-badge-text',
+        '--themed-primary-bg',
+    ]);
+
+    for (const mark of REMARK_MARKS) {
+        const background = composite(colors[mark], colors['--themed-primary-bg']);
+        expect(contrastRatio(background, colors['--themed-primary-bg']), mark).toBeGreaterThanOrEqual(
+            MIN_TINT_CONTRAST,
+        );
+        for (const word of words) {
+            expect(contrastRatio(colors[word], background), `${word} on ${mark}`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+        }
+    }
+    for (const badge of REMARK_BADGES) {
+        expect(contrastRatio(colors['--themed-remark-badge-text'], colors[badge]), badge).toBeGreaterThanOrEqual(
             WCAG_AA_TEXT,
         );
     }
@@ -129,6 +159,10 @@ test.describe('Light theme palette', () => {
         );
     });
 
+    test('words a remark is about meet WCAG AA on their mark', async () => {
+        await expectMarkedWordsLegible(layout);
+    });
+
     test('avatar initials meet WCAG AA on every tone', async () => {
         await expectAvatarInitialsLegible(layout);
     });
@@ -153,6 +187,10 @@ test.describe('Dark theme palette', () => {
         await page.goto('/');
         await layout.waitForReady();
         await layout.expectDarkTheme();
+    });
+
+    test('words a remark is about meet WCAG AA on their mark', async () => {
+        await expectMarkedWordsLegible(layout);
     });
 
     test('avatar initials meet WCAG AA on every tone', async () => {

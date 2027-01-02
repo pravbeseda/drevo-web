@@ -6,12 +6,26 @@
     <span>{{ remark().writtenAt | formatDate }}</span>
 </div>
 
-<app-remark-quote [quote]="remark().quote" />
+<app-remark-quote
+    [quote]="remark().quote"
+    [canShow]="canShow()"
+    (shown)="shown.emit()"
+/>
 
 <app-comment-text
     data-testid="remark-text"
     [text]="remark().text"
 />
+
+@if (versionUrl(); as url) {
+    <a
+        class="remark-card-version"
+        data-testid="remark-version-link"
+        [routerLink]="url"
+    >
+        Открыть версию, к которой написано замечание
+    </a>
+}
 
 @if (canDelete()) {
     @if (isAsking()) {

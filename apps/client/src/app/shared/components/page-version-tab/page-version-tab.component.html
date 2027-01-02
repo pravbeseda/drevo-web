@@ -60,19 +60,25 @@
         </div>
 
         @if (remarks(); as remarks) {
-            <div class="version-remarks">
-                <ng-container
-                    *ngComponentOutlet="
-                        remarks;
-                        inputs: { kind: kind, versionId: version.versionId, approved: version.approved }
-                    "
-                />
-            </div>
+            <ng-container
+                *ngComponentOutlet="
+                    remarks;
+                    inputs: {
+                        kind: kind,
+                        versionId: version.versionId,
+                        approved: version.approved,
+                        markup: version.markup,
+                        text: text,
+                    }
+                "
+            />
         }
 
-        <app-wiki-content
-            class="article-content"
-            [content]="version.content"
-        />
+        <div
+            #text
+            class="version-text"
+        >
+            <app-wiki-content [content]="version.content" />
+        </div>
     </div>
 }

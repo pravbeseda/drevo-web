@@ -11,3 +11,20 @@
     color: var(--themed-text-secondary);
     overflow-wrap: anywhere;
 }
+
+.remark-quote--link {
+    width: 100%;
+    border-width: 0 0 0 $forum-quote-bar-width;
+    border-left-color: var(--themed-remark-mark-line);
+    font-family: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+// The whole of it stands in the text, a press away.
+.remark-quote-words {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+}

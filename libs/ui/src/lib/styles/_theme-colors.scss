@@ -621,6 +621,28 @@ $theme-colors: (
         dark: $md-blue-300,
     ),
 
+    /* Remarks on an edit: the words they are about, in the text of the article*/
+    remark-mark-bg: (
+        light: $md-amber-300,
+        dark: rgba($md-amber-400, 0.15),
+    ),
+    remark-mark-line: (
+        light: $md-brown-600,
+        dark: $md-amber-400,
+    ),
+    remark-draft-bg: (
+        light: $md-blue-100,
+        dark: rgba($md-blue-400, 0.2),
+    ),
+    remark-draft-line: (
+        light: $ink-700,
+        dark: $md-blue-300,
+    ),
+    remark-badge-text: (
+        light: white,
+        dark: $md-grey-900,
+    ),
+
     /* Diff colors*/
     diff-insert-bg: (
         light: $md-green-100,

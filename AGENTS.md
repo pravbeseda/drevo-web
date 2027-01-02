@@ -134,6 +134,7 @@ import { ... } from '@drevo-web/core/testing';    // test mocks
 import { ... } from '@drevo-web/shared';
 import { ... } from '@drevo-web/shared/testing';  // createMockUser, expectAny, expectObjectLike, fastestRunMs
 import { ... } from '@drevo-web/shared/diff';     // diff engines — lazy pages only
+import { ... } from '@drevo-web/shared/places';   // places of a formatted page in its wiki markup — lazy only
 import { ... } from '@drevo-web/ui/button';       // one entry point per libs/ui folder, no root barrel
 import { ... } from '@drevo-web/editor';
 ```

@@ -17,6 +17,7 @@ import {
     PageVersionDto,
     RenameArticleResponseDto,
     SaveArticleVersionResponseDto,
+    ShownVersion,
     VersionComparisonDto,
     VersionPairs,
 } from '@drevo-web/shared';
@@ -150,14 +151,21 @@ describe('ArticleService', () => {
     });
 
     describe('getVersionShow', () => {
-        it('should answer the version with its text as HTML', () => {
+        it('should answer the version with its text as HTML, and the markup beside it', () => {
             articleApiService.getVersion.mockReturnValue(of(articleVersionDto));
-            let result: ArticleVersion | undefined;
+            let result: ShownVersion | undefined;
 
             spectator.service.getVersionShow(789, 'news').subscribe(version => (result = version));
 
             expect(articleApiService.getVersion).toHaveBeenCalledWith(789, 'news');
-            expect(result).toEqual(expectObjectLike({ articleId: 123, versionId: 789, content: '<p>Текст</p>' }));
+            expect(result).toEqual(
+                expectObjectLike({
+                    articleId: 123,
+                    versionId: 789,
+                    content: '<p>Текст</p>',
+                    markup: "'''Текст'''",
+                }),
+            );
         });
     });
 

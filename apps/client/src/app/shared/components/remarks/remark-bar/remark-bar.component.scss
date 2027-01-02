@@ -1,0 +1,28 @@
+@use 'index' as *;
+
+.remark-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: $remark-gap;
+    padding: $remark-padding-v $remark-padding-h;
+    border-top: 2px solid var(--themed-link-color);
+    background: var(--themed-primary-bg);
+    box-shadow: 0 -4px 12px var(--themed-shadow-color);
+}
+
+.remark-bar-text {
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+// With the list beside the text the remark is in sight already.
+@container (min-width: #{rem($remarks-beside-min-width)}) {
+    .remark-bar--shown {
+        display: none;
+    }
+}

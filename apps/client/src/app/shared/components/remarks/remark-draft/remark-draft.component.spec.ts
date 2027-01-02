@@ -4,6 +4,7 @@ import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
 
 const TEXT = '[data-testid="remark-draft-text"] textarea';
 const PUBLISH = '[data-testid="remark-draft-publish"]';
+const NO_PLACE = '[data-testid="remark-draft-no-place"]';
 const REMOVE = '[data-testid="remark-draft-remove"]';
 
 describe('RemarkDraftComponent', () => {
@@ -29,6 +30,26 @@ describe('RemarkDraftComponent', () => {
 
         expect(spectator.element).toContainText('сгорел весной');
         expect(spectator.query(TEXT)).toHaveValue('Нужен источник');
+    });
+
+    it('should lead to its words where they stand in the text', () => {
+        create({ quote: { text: 'сгорел весной', place: { versionId: 700, from: 1, to: 14 } } });
+        const shown = jest.fn();
+        spectator.output('shown').subscribe(shown);
+        expect(spectator.query(NO_PLACE)).toBeNull();
+
+        spectator.setInput('canShow', true);
+        spectator.click('[data-testid="remark-quote"]');
+
+        expect(shown).toHaveBeenCalledTimes(1);
+    });
+
+    it('should say beforehand that the words will have no place', () => {
+        create({ quote: { text: 'Портрет' } });
+
+        expect(spectator.query(NO_PLACE)).toHaveExactTrimmedText(
+            'Отметить место не получится, но слова останутся в замечании',
+        );
     });
 
     it('should hand over what is typed and pressed', () => {

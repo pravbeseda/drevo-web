@@ -9,36 +9,26 @@
     container-type: inline-size;
 }
 
-// One above another as they stand, and two columns where the list fits beside the text.
-@container (min-width: #{rem($remarks-beside-min-width)}) {
-    :host(.with-remarks) .version {
-        display: grid;
-        grid-template: 'head remarks' auto 'text remarks' 1fr / minmax(0, 1fr) rem($remarks-width);
-        column-gap: rem($remarks-column-gap);
+// The list of remarks goes between the head and the text, and beside both where it fits.
+:host(.with-remarks) .version {
+    display: grid;
+    grid-template: 'head' auto 'remarks' auto 'text' 1fr / minmax(0, 1fr);
 
-        .version-head {
-            grid-area: head;
-        }
+    .version-head {
+        grid-area: head;
+    }
 
-        .article-content {
-            grid-area: text;
-        }
-
-        .version-remarks {
-            grid-area: remarks;
-            align-self: start;
-            position: sticky;
-            top: $gap-md;
-            max-height: calc(100dvh - #{$header-height} - 2 * #{$gap-md});
-            margin-bottom: 0;
-        }
+    .version-text {
+        grid-area: text;
+        padding-bottom: $remark-bar-room;
     }
 }
 
-.version-remarks {
-    display: flex;
-    flex-direction: column;
-    margin-bottom: $gap-md;
+@container (min-width: #{rem($remarks-beside-min-width)}) {
+    :host(.with-remarks) .version {
+        grid-template: 'head remarks' auto 'text remarks' 1fr / minmax(0, 1fr) rem($remarks-width);
+        column-gap: rem($remarks-column-gap);
+    }
 }
 
 .loading-container {

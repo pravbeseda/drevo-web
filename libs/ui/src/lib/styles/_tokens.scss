@@ -20,6 +20,9 @@ $sidebar-collapse-duration: 0.3s;
 $z-fab: 300;
 $action-button-size: 56px;
 
+// The line at the bottom of a version's text, which must lie over the FAB
+$z-remark-bar: 301;
+
 // Side panel (right overlay panel, must be above FAB)
 $side-panel-width: 420px;
 $z-side-panel-backdrop: 400;
@@ -159,9 +162,16 @@ $remarks-column-gap: 20px;
 // Below this the list beside a text would squeeze it — so the list goes above it.
 $remarks-beside-min-width: 880px;
 $remarks-padding: 14px;
+
+// Left free under the text for the line that sticks to the bottom of the window
+$remark-bar-room: 72px;
 $remark-gap: 8px;
 $remark-padding-v: 10px;
 $remark-padding-h: 14px;
+$remark-mark-line-width: 2px;
+$remark-badge-size: 18px;
+$remark-badge-gap: 3px;
+$remark-badge-padding: 5px;
 
 // News list
 $news-row-padding-v: 8px;

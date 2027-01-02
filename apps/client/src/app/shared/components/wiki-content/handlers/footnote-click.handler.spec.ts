@@ -68,6 +68,18 @@ describe('FootnoteClickHandler', () => {
         expect(modalService.open).not.toHaveBeenCalled();
     });
 
+    it('should leave a button the page has put into the footnote out of the copy, where it would do nothing', () => {
+        host.innerHTML =
+            '<a class="link-note" href="/articles/1#fn1">[1]</a>' +
+            '<div class="footnote" id="fn1"><p><mark>Footnote</mark><button>3</button> text</p></div>';
+
+        spectator.service.handleClick(new MouseEvent('click'), host.querySelector('a') as HTMLElement, host);
+
+        const { html } = modalService.open.mock.calls[0][1]?.data as { html: string };
+        expect(html).toBe('<p><mark>Footnote</mark> text</p>');
+        expect(host.querySelector('button')).toBeTruthy();
+    });
+
     it('should open a bottom-sheet modal with the footnote content on marker click', () => {
         host.innerHTML =
             '<a class="link-note" id="fnref1" href="/articles/1#fn1">[1]</a>' +

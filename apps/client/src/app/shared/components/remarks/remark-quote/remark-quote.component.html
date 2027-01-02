@@ -1,6 +1,27 @@
-<p
-    class="remark-quote"
-    data-testid="remark-quote"
->
-    {{ quote()?.text ?? 'Ко всей правке' }}
-</p>
+@if (quote(); as quote) {
+    @if (canShow()) {
+        <button
+            type="button"
+            class="remark-quote remark-quote--link"
+            data-testid="remark-quote"
+            [attr.aria-label]="'Показать в тексте: ' + quote.text"
+            (click)="shown.emit()"
+        >
+            <span class="remark-quote-words">{{ quote.text }}</span>
+        </button>
+    } @else {
+        <p
+            class="remark-quote"
+            data-testid="remark-quote"
+        >
+            {{ quote.text }}
+        </p>
+    }
+} @else {
+    <p
+        class="remark-quote"
+        data-testid="remark-quote"
+    >
+        Ко всей правке
+    </p>
+}
