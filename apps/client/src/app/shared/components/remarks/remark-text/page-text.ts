@@ -1,3 +1,4 @@
+import { trimToWords } from './quote-words';
 import { TextRange } from '@drevo-web/shared/places';
 
 /** Elements that begin and end a line of their own for the reader. */
@@ -5,10 +6,9 @@ const BLOCK_SELECTOR =
     'section,article,div,table,tr,figure,figcaption,iframe,ul,ol,li,blockquote,h1,h2,h3,h4,h5,h6,p,pre,br,hr';
 const UNSEEN_SELECTOR = 'script,style';
 const LINE = /[^\n]+\n?|\n/g;
-const LETTER = /[\p{L}\p{N}]/u;
 
 /** A run of characters that stand in one text node as they stand in the text. */
-interface TextChunk {
+export interface TextChunk {
     readonly node: Text;
     /** Where the run begins in the node. */
     readonly offset: number;
@@ -67,8 +67,13 @@ export function readPageText(root: HTMLElement): PageText {
 
 /** Where the words of a browser range stand in the text, without the blanks around them; undefined when it holds none. */
 export function rangeInPage({ text, chunks }: PageText, range: Range): TextRange | undefined {
-    let from = text.length;
-    let to = 0;
+    const selected = selectedOf(chunks, range);
+    return selected && trimToWords(text, selected);
+}
+
+/** What of the text these chunks are of a browser range holds. */
+export function selectedOf(chunks: readonly TextChunk[], range: Range): TextRange | undefined {
+    let selected: TextRange | undefined;
     for (const chunk of chunks.filter(({ node }) => range.intersectsNode(node))) {
         const start = chunk.node === range.startContainer ? range.startOffset : 0;
         const end = chunk.node === range.endContainer ? range.endOffset : chunk.node.length;
@@ -76,16 +81,13 @@ export function rangeInPage({ text, chunks }: PageText, range: Range): TextRange
         const endInChunk = clamp(end - chunk.offset, chunk.length);
         // A node of several lines has a chunk for each, and the range may run through one of them alone.
         if (startInChunk < endInChunk) {
-            from = Math.min(from, chunk.from + startInChunk);
-            to = Math.max(to, chunk.from + endInChunk);
+            selected = {
+                from: Math.min(selected?.from ?? Infinity, chunk.from + startInChunk),
+                to: Math.max(selected?.to ?? 0, chunk.from + endInChunk),
+            };
         }
     }
-
-    const words = text.slice(from, to);
-    if (!LETTER.test(words)) {
-        return undefined;
-    }
-    return { from: to - words.trimStart().length, to: from + words.trimEnd().length };
+    return selected;
 }
 
 function clamp(offset: number, length: number): number {

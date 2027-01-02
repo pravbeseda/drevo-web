@@ -17,6 +17,13 @@ app-remark-text {
     color: var(--themed-text-primary);
 }
 
+// So are the colours a comparison gives the words that changed. The tint around the mark still tells of them,
+// and the line through the removed ones.
+app-cm-diff-view .remark-mark,
+app-diff-view .remark-mark {
+    color: var(--themed-text-primary);
+}
+
 // Told from a published one by the dashed line and by its badge, not by the colour alone.
 .remark-mark--draft {
     border-bottom: $remark-mark-line-width dashed var(--themed-remark-draft-line);
@@ -56,6 +63,13 @@ app-remark-text {
 
 .remark-badge--draft {
     background: var(--themed-remark-draft-line);
+}
+
+// CodeMirror dresses every button among its old lines as one of its own.
+.cm-deletedChunk .cm-deletedLine .remark-badge {
+    margin: 0 0 0 $remark-badge-gap;
+    border-radius: math.div($remark-badge-size, 2);
+    color: var(--themed-remark-badge-text);
 }
 
 @media print {

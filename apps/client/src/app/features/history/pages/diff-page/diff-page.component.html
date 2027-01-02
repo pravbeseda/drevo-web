@@ -41,32 +41,53 @@
         }
     </div>
 
-    <div class="diff-page-body">
-        <app-review-block
-            class="px-md"
-            [type]="reviewTarget()"
-            [versionId]="pairs.current.versionId"
-            [author]="pairs.current.author"
-            [approved]="pairs.current.approved"
-        />
+    <div
+        class="diff-page-body"
+        data-testid="diff-body"
+    >
+        <div class="diff-page-columns">
+            <app-review-block
+                class="diff-page-review"
+                [type]="reviewTarget()"
+                [versionId]="pairs.current.versionId"
+                [author]="pairs.current.author"
+                [approved]="pairs.current.approved"
+            />
 
-        @switch (diffType()) {
-            @case ('cm') {
-                <app-cm-diff-view
-                    data-testid="diff-cm"
-                    [oldText]="pairs.previous.content"
-                    [newText]="pairs.current.content"
-                    [autoHeight]="true"
+            @if (remarks(); as remarks) {
+                <ng-container
+                    *ngComponentOutlet="
+                        remarks;
+                        inputs: {
+                            kind: kind(),
+                            approved: pairs.current.approved,
+                            texts: comparedTexts(),
+                            view: comparisonView(),
+                        }
+                    "
                 />
             }
-            @case ('jsdiff') {
-                <app-diff-view
-                    data-testid="diff-js"
-                    [oldText]="pairs.previous.content"
-                    [newText]="pairs.current.content"
-                    [autoHeight]="true"
-                />
-            }
-        }
+
+            <div class="diff-page-texts">
+                @switch (diffType()) {
+                    @case ('cm') {
+                        <app-cm-diff-view
+                            data-testid="diff-cm"
+                            [oldText]="pairs.previous.content"
+                            [newText]="pairs.current.content"
+                            [autoHeight]="true"
+                        />
+                    }
+                    @case ('jsdiff') {
+                        <app-diff-view
+                            data-testid="diff-js"
+                            [oldText]="pairs.previous.content"
+                            [newText]="pairs.current.content"
+                            [autoHeight]="true"
+                        />
+                    }
+                }
+            </div>
+        </div>
     </div>
 }

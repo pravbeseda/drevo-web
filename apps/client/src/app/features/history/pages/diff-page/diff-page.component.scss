@@ -1,4 +1,4 @@
-@use 'tokens' as *;
+@use 'index' as *;
 
 :host {
     display: flex;
@@ -37,4 +37,41 @@
 .diff-page-body {
     flex: 1;
     overflow-y: auto;
+}
+
+.diff-page-review {
+    padding: 0 $gap-md;
+}
+
+// The list of remarks goes between the reviews and the texts, and beside both where it fits.
+:host(.with-remarks) {
+    // Of both sizes: the list beside the texts is as high as what scrolls them.
+    .diff-page-body {
+        container-type: size;
+    }
+
+    .diff-page-columns {
+        display: grid;
+        grid-template: 'reviews' auto 'remarks' auto 'texts' 1fr / minmax(0, 1fr);
+        min-height: 100%;
+        box-sizing: border-box;
+        padding: $gap-md;
+    }
+
+    .diff-page-review {
+        grid-area: reviews;
+        padding: 0;
+    }
+
+    .diff-page-texts {
+        grid-area: texts;
+        padding-bottom: $remark-bar-room;
+    }
+}
+
+@include remarks-beside {
+    .diff-page-columns {
+        grid-template: 'reviews remarks' auto 'texts remarks' 1fr / minmax(0, 1fr) rem($remarks-width);
+        column-gap: rem($remarks-column-gap);
+    }
 }

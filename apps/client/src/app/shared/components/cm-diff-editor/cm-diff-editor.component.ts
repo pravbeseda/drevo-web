@@ -9,6 +9,7 @@ import {
     input,
     OnDestroy,
     PLATFORM_ID,
+    signal,
     untracked,
     viewChild,
 } from '@angular/core';
@@ -25,6 +26,14 @@ export type CmDiffMode = 'unified' | 'side-by-side' | 'source';
 export interface CmMark {
     readonly from: number;
     readonly to: number;
+}
+
+/** The editors on the screen. */
+export interface CmPanes {
+    /** Shows the new text, and in the unified mode what was removed from the old one as well. */
+    readonly newer: EditorView;
+    /** Shows the old text, side by side only. */
+    readonly older?: EditorView;
 }
 
 interface MarkState {
@@ -147,6 +156,10 @@ export class CmDiffEditorComponent implements OnDestroy {
     private singleView?: EditorView;
     private mergeView?: MergeView;
 
+    private readonly _panes = signal<CmPanes | undefined>(undefined);
+    /** Others once the texts, the mode or the engine change; none before the editor is made. */
+    readonly panes = this._panes.asReadonly();
+
     constructor() {
         effect(() => {
             const container = this.editorContainer();
@@ -259,6 +272,8 @@ export class CmDiffEditorComponent implements OnDestroy {
             });
         }
 
+        const newer = this.markedView();
+        this._panes.set(newer && { newer, older: this.mergeView?.a });
         if (initialMarks.focused) {
             this.markedView()?.dispatch({ effects: this.scrollTo(initialMarks.focused) });
         }

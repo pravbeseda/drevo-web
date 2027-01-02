@@ -13,13 +13,15 @@
     overflow-y: auto;
 }
 
-// Beside the text the list stays in sight and scrolls by itself.
-@container (min-width: #{rem($remarks-beside-min-width)}) {
+// Beside the text the list stays in sight and scrolls by itself. The comparison scrolls in a box of its own,
+// whose height is the container's; where the container has none, `cqh` is that of the window, and the first
+// of the two heights is the smaller.
+@include remarks-beside {
     .remarks {
         align-self: start;
         position: sticky;
         top: $gap-md;
-        max-height: calc(100dvh - #{$header-height} - 2 * #{$gap-md});
+        max-height: min(100dvh - #{$header-height} - 2 * #{$gap-md}, 100cqh - 2 * #{$gap-md});
         margin-bottom: 0;
     }
 }

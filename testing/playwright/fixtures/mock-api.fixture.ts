@@ -1135,9 +1135,9 @@ export async function mockCalendarYearError(page: Page, year: number): Promise<v
 // Diff (version pairs)
 // ---------------------------------------------------------------------------
 
-/** Matches GET /api/v2/article-versions/:id/comparison, whatever the version is compared with */
+/** Matches GET /api/v2/{article|news}-versions/:id/comparison, whatever the version is compared with */
 function comparisonRe(versionId: number): RegExp {
-    return new RegExp(`/api/v2/article-versions/${versionId}/comparison(\\?.*)?$`);
+    return new RegExp(`/api/v2/(?:article|news)-versions/${versionId}/comparison(\\?.*)?$`);
 }
 
 /** Mock GET /api/v2/article-versions/:id/comparison — a version beside the one it is compared with */

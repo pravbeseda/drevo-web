@@ -1,13 +1,13 @@
-import { Remark, RemarkPlace, RemarkQuote } from '@drevo-web/shared';
+import { FoundWords } from './remark-text/remark-surface';
+import { Remark, RemarkQuote } from '@drevo-web/shared';
 
-/** The place of the words in the markup of a version; undefined when they were chosen in another one, or stand in no markup. */
-export function placeIn(quote: RemarkQuote | undefined, versionId: number): RemarkPlace | undefined {
-    return quote?.place?.versionId === versionId ? quote.place : undefined;
-}
-
-/** In the order of the text: those on the whole edit, those with a place in the version, and the rest. */
-export function sortByPlace(remarks: readonly Remark[], versionId: number): readonly Remark[] {
-    const rank = ({ quote }: Remark): number => (quote ? (placeIn(quote, versionId)?.from ?? Infinity) : -1);
+/** In the order of the text: those on the whole edit, those whose words are found in what is on the screen, and the rest. */
+export function sortByPlace(
+    remarks: readonly Remark[],
+    find: (quote: RemarkQuote) => FoundWords | undefined,
+): readonly Remark[] {
+    const ranks = new Map(remarks.map(({ id, quote }) => [id, quote ? (find(quote)?.order ?? Infinity) : -1]));
+    const rank = ({ id }: Remark): number => ranks.get(id) ?? Infinity;
 
     return [...remarks].sort((a, b) => {
         const [first, second] = [rank(a), rank(b)];

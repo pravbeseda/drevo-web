@@ -72,6 +72,30 @@ async function expectMarkedWordsLegible(layout: LayoutPage): Promise<void> {
     }
 }
 
+/** A comparison tints the words that changed, and the mark of a remark lies on that tint. */
+async function expectMarkedChangesLegible(layout: LayoutPage): Promise<void> {
+    const tints = [
+        ['--themed-diff-insert-bg'],
+        ['--themed-diff-delete-bg'],
+        ['--themed-diff-delete-line-bg', '--themed-diff-delete-bg'],
+    ];
+    const word = '--themed-text-primary';
+    const colors = await layout.readColors([...new Set(tints.flat()), ...REMARK_MARKS, word, '--themed-primary-bg']);
+
+    for (const layers of tints) {
+        for (const mark of REMARK_MARKS) {
+            const background = [...layers, mark].reduce(
+                (below, layer) => composite(colors[layer], below),
+                colors['--themed-primary-bg'],
+            );
+            expect(
+                contrastRatio(colors[word], background),
+                `${word} on ${mark} on ${layers.join(' on ')}`,
+            ).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+        }
+    }
+}
+
 test.describe('Light theme palette', () => {
     let layout: LayoutPage;
 
@@ -161,6 +185,7 @@ test.describe('Light theme palette', () => {
 
     test('words a remark is about meet WCAG AA on their mark', async () => {
         await expectMarkedWordsLegible(layout);
+        await expectMarkedChangesLegible(layout);
     });
 
     test('avatar initials meet WCAG AA on every tone', async () => {
@@ -191,6 +216,7 @@ test.describe('Dark theme palette', () => {
 
     test('words a remark is about meet WCAG AA on their mark', async () => {
         await expectMarkedWordsLegible(layout);
+        await expectMarkedChangesLegible(layout);
     });
 
     test('avatar initials meet WCAG AA on every tone', async () => {

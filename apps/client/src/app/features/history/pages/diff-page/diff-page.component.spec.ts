@@ -1,15 +1,20 @@
 import { ComparedVersions, DiffPageDataService } from '../../services/diff-page-data.service';
 import { createReviewBlockStubs } from '../../../../shared/components/review-block/review-block.testing';
 import { LoggerService, StorageService } from '@drevo-web/core';
-import { mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
-import { ApprovalStatus, PageKind, Review, ReviewStatus } from '@drevo-web/shared';
+import { mockDraftStorageProvider, mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
+import { ApprovalStatus, PageKind, RemarkList, Review, ReviewStatus } from '@drevo-web/shared';
 import { createMockUser } from '@drevo-web/shared/testing';
 import { createComponentFactory, mockProvider, Spectator } from '@ngneat/spectator/jest';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { NEVER, Observable, of } from 'rxjs';
 import { DiffPageComponent } from './diff-page.component';
 import { ModerationSidebarActionComponent } from '../../../../shared/components/moderation-sidebar-action/moderation-sidebar-action.component';
+import { DiffViewComponent } from '../../../../shared/components/diff-view/diff-view.component';
+import { ComparisonRemarksComponent } from '../../../../shared/components/remarks/comparison-remarks/comparison-remarks.component';
+import { createRemark, createRemarkList } from '../../../../shared/components/remarks/remarks.testing';
+import { RemarkService } from '../../../../services/remarks/remark.service';
+import { RemarksFlagService } from '../../../../services/remarks/remarks-flag.service';
 import { VersionPairComponent } from '../../../../shared/components/version-pair/version-pair.component';
 
 const mockVersionPairs: ComparedVersions = {
@@ -420,5 +425,149 @@ describe('DiffPageComponent', () => {
 
             expect(spectator.query(ModerationSidebarActionComponent)?.kind()).toBe('news');
         });
+    });
+});
+
+describe('DiffPageComponent with the remarks on an edit', () => {
+    const isOn = signal(false);
+    const remarkService = { getList: jest.fn() };
+
+    const createComponent = createComponentFactory({
+        component: DiffPageComponent,
+        providers: [
+            provideRouter([]),
+            mockLoggerProvider(),
+            mockProvider(StorageService),
+            ...reviewBlockStubs.providers,
+            { provide: RemarksFlagService, useValue: { isOn } },
+            { provide: RemarkService, useValue: remarkService },
+            mockDraftStorageProvider(),
+        ],
+    });
+
+    const open = async (
+        list$: Observable<RemarkList> = NEVER,
+        data = createMockDataService(mockVersionPairs, undefined, 'news'),
+    ): Promise<Spectator<DiffPageComponent>> => {
+        remarkService.getList.mockReturnValue(list$);
+        const spectator = createComponent({ providers: [{ provide: DiffPageDataService, useValue: data }] });
+        // The code of the remarks comes by a dynamic import, and the editor is made by an effect.
+        await new Promise(resolve => setTimeout(resolve, 50));
+        spectator.detectChanges();
+        return spectator;
+    };
+
+    beforeEach(() => jest.clearAllMocks());
+
+    it('should ask for nothing and show nothing while they are off', async () => {
+        isOn.set(false);
+
+        const spectator = await open();
+
+        expect(spectator.query(ComparisonRemarksComponent)).toBeNull();
+        expect(spectator.element).not.toHaveClass('with-remarks');
+        expect(remarkService.getList).not.toHaveBeenCalled();
+    });
+
+    it('should show those of the newer version once they are on', async () => {
+        isOn.set(true);
+
+        const spectator = await open();
+
+        expect(remarkService.getList).toHaveBeenCalledWith('news', 200);
+        expect(spectator.element).toHaveClass('with-remarks');
+        expect(spectator.query(ComparisonRemarksComponent)?.texts()).toEqual({
+            older: { versionId: 199, text: 'old content' },
+            newer: { versionId: 200, text: 'new content' },
+        });
+    });
+
+    it('should keep the list as the reader goes from one view to the other', async () => {
+        isOn.set(true);
+        const spectator = await open();
+
+        spectator.component.toggleDiffType();
+        spectator.detectChanges();
+        await spectator.fixture.whenStable();
+
+        expect(spectator.query(ComparisonRemarksComponent)?.view()).toBe(spectator.query(DiffViewComponent));
+        expect(remarkService.getList).toHaveBeenCalledTimes(1);
+    });
+
+    it('should mark the words of a remark in each view the reader goes to', async () => {
+        isOn.set(true);
+        const quote = { text: 'content', place: { versionId: 200, from: 4, to: 11 } };
+        const remarks = [createRemark({ versionId: 200, quote })];
+        const spectator = await open(of(createRemarkList({ remarks })));
+        expect(spectator.query('[data-testid="diff-cm"] [data-testid="remark-mark"]')).toHaveExactText('content');
+
+        spectator.component.toggleDiffType();
+        spectator.detectChanges();
+        await spectator.fixture.whenStable();
+        expect(spectator.query('[data-testid="diff-js"] [data-testid="remark-mark"]')).toHaveExactText('content');
+
+        spectator.component.toggleDiffType();
+        spectator.detectChanges();
+        await spectator.fixture.whenStable();
+        expect(spectator.query('[data-testid="diff-cm"] [data-testid="remark-mark"]')).toHaveExactText('content');
+    });
+
+    it('should mark what is left of removed words by the changes of the view on the screen', async () => {
+        isOn.set(true);
+        const older = 'Храм построен в 1850 году у реки.';
+        const from = older.indexOf('в 1850');
+        const quote = { text: 'в 1850 году', place: { versionId: 199, from, to: from + 11 } };
+        const pairs: ComparedVersions = {
+            current: { ...mockVersionPairs.current, content: older.replace('1850', '1852') },
+            previous: { ...mockVersionPairs.previous, content: older },
+        };
+        const spectator = await open(
+            of(createRemarkList({ remarks: [createRemark({ versionId: 199, quote })] })),
+            createMockDataService(pairs),
+        );
+        const marked = (): readonly (string | null)[] =>
+            spectator.queryAll('[data-testid="remark-mark"]').map(mark => mark.textContent);
+        expect(marked()).toEqual(['в 185', '0', ' году']);
+
+        spectator.component.toggleDiffType();
+        spectator.detectChanges();
+        await spectator.fixture.whenStable();
+        expect(marked()).toEqual(['в ', '1850', ' году']);
+
+        spectator.component.toggleDiffType();
+        spectator.detectChanges();
+        await spectator.fixture.whenStable();
+        expect(marked()).toEqual(['в 185', '0', ' году']);
+    });
+
+    it('should mark the words anew when the other engine pairs them with another place', async () => {
+        isOn.set(true);
+        const quote = { text: 'реки кот', place: { versionId: 199, from: 4, to: 12 } };
+        const pairs: ComparedVersions = {
+            current: { ...mockVersionPairs.current, content: 'кот кот кот сад реки у у кот' },
+            previous: { ...mockVersionPairs.previous, content: 'кот реки кот кот кот сад дом дом там' },
+        };
+        const spectator = await open(
+            of(createRemarkList({ remarks: [createRemark({ versionId: 199, quote })] })),
+            createMockDataService(pairs),
+        );
+        spectator.component.toggleDiffType();
+        spectator.detectChanges();
+        await spectator.fixture.whenStable();
+        /** What is drawn before each mark, the removed words included. */
+        const drawnBeforeMarks = (): readonly string[] =>
+            spectator.queryAll('[data-testid="remark-mark"]').map(mark => {
+                const before = document.createRange();
+                before.setStart(spectator.query('[data-testid="diff-content"]')!, 0);
+                before.setEndBefore(mark);
+                return before.toString();
+            });
+        expect(drawnBeforeMarks()).toEqual(['кот ', 'кот реки ']);
+
+        spectator.query(DiffViewComponent)?.toggleEngine();
+        spectator.detectChanges();
+        await spectator.fixture.whenStable();
+
+        expect(drawnBeforeMarks()).toEqual(['кот ', 'кот реки ']);
     });
 });

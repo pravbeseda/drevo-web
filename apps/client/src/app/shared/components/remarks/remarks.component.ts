@@ -1,9 +1,11 @@
-import { versionUrl } from '../../helpers/page-kind';
+import type { TextChange } from '../../helpers/align-diff';
+import { diffUrl, versionUrl } from '../../helpers/page-kind';
 import { RemarkBarComponent } from './remark-bar/remark-bar.component';
-import { RemarkCardComponent } from './remark-card/remark-card.component';
+import { RemarkCardComponent, RemarkLink } from './remark-card/remark-card.component';
 import { RemarkDraftComponent } from './remark-draft/remark-draft.component';
-import { placeIn, sortByPlace } from './remark-places';
-import { RemarkTextComponent, TextMark } from './remark-text/remark-text.component';
+import { sortByPlace } from './remark-places';
+import { MarkLook, RemarkSurface, TextMark } from './remark-text/remark-surface';
+import { RemarkTextComponent } from './remark-text/remark-text.component';
 import { RemarksStore } from './remarks.store';
 import { DOCUMENT } from '@angular/common';
 import {
@@ -30,8 +32,8 @@ import { skip } from 'rxjs/operators';
 interface CardItem {
     readonly key: string;
     readonly remark: Remark;
-    /** Where its words stand, when they are of another version. */
-    readonly versionUrl?: string;
+    /** Where its words stand, when they are not on the screen. */
+    readonly elsewhere?: RemarkLink;
 }
 
 /** What marks the words of a remark in the text, and its card in the list: published remarks and drafts have ids of their own. */
@@ -39,15 +41,34 @@ const remarkKey = (id: number): string => `remark-${id}`;
 const draftKey = (id: number): string => `draft-${id}`;
 
 function isSameMark(a: TextMark, b: TextMark | undefined): boolean {
-    return a.key === b?.key && a.label === b.label && a.from === b.from && a.to === b.to;
+    return (
+        a.key === b?.key &&
+        a.label === b.label &&
+        a.from === b.from &&
+        a.to === b.to &&
+        a.isOlder === b.isOlder &&
+        a.order === b.order &&
+        isSameLeft(a.unchanged ?? [], b.unchanged ?? [])
+    );
+}
+
+/** Each view of a comparison finds the changes in its own way: it leaves other stretches of the same words, or pairs them with another place. */
+function isSameLeft(a: readonly TextChange[], b: readonly TextChange[]): boolean {
+    return (
+        a.length === b.length &&
+        a.every(({ fromA, toA, fromB, toB }, index) => {
+            const other = b[index];
+            return fromA === other.fromA && toA === other.toA && fromB === other.fromB && toB === other.toB;
+        })
+    );
 }
 
 /**
  * The remarks on the edit a version belongs to: the list beside the text, the reader's drafts of new
  * ones, the marks on the words in the text, and the way from each to the other.
  *
- * On trial: the version page loads it only for a reader who has turned `RemarksFlagService` on, and
- * builds it anew for every version, so that only `approved` changes. Its host makes no box: the list and
+ * On trial: a page loads it only for a reader who has turned `RemarksFlagService` on, and builds it anew
+ * for every version, so that only `approved` and the surface change. Its host makes no box: the list and
  * the bar take their places in the grid of the page.
  */
 @Component({
@@ -65,16 +86,17 @@ function isSameMark(a: TextMark, b: TextMark | undefined): boolean {
     templateUrl: './remarks.component.html',
     styleUrl: './remarks.component.scss',
     changeDetection: ChangeDetectionStrategy.OnPush,
+    host: { '[class.two-texts]': 'isByTwoTexts()' },
 })
 export class RemarksComponent implements OnInit {
     readonly kind = input.required<PageKind>();
     readonly versionId = input.required<number>();
     /** A decision on the version, which may be made on this very page, changes what may be done with the remarks. */
     readonly approved = input.required<ApprovalStatus>();
-    /** The markup the text was formatted from. */
-    readonly markup = input.required<string>();
-    /** The element that holds the formatted text. */
-    readonly text = input.required<HTMLElement>();
+    /** The text on the screen the remarks are marked in. */
+    readonly surface = input.required<RemarkSurface>();
+    /** Two texts side by side leave the list its place beside them on a wider page only. */
+    readonly isByTwoTexts = input<boolean>(false);
 
     protected readonly store = inject(RemarksStore);
     private readonly injector = inject(Injector);
@@ -99,14 +121,11 @@ export class RemarksComponent implements OnInit {
 
     protected readonly cardItems = computed<readonly CardItem[]>(() => {
         const list = this.store.list();
-        const versionId = this.versionId();
-        return sortByPlace(list?.remarks ?? [], versionId).map(remark => ({
+        const surface = this.surface();
+        return sortByPlace(list?.remarks ?? [], quote => surface.find(quote)).map(remark => ({
             key: remarkKey(remark.id),
             remark,
-            versionUrl:
-                list && remark.quote && remark.versionId !== versionId && !placeIn(remark.quote, versionId)
-                    ? versionUrl(this.kind(), list.edit.pageId, remark.versionId)
-                    : undefined,
+            elsewhere: list && this.findElsewhere(remark, list.edit.pageId),
         }));
     });
 
@@ -212,8 +231,28 @@ export class RemarksComponent implements OnInit {
             ?.focus();
     }
 
-    private toMarks(quote: RemarkQuote | undefined, look: Omit<TextMark, 'from' | 'to'>): readonly TextMark[] {
-        const place = placeIn(quote, this.versionId());
-        return place ? [{ ...look, from: place.from, to: place.to }] : [];
+    private toMarks(quote: RemarkQuote | undefined, look: MarkLook): readonly TextMark[] {
+        const found = quote && this.surface().find(quote);
+        return found ? [{ ...look, ...found }] : [];
+    }
+
+    /** The comparison and not the older version's page: that version may be of another edit, whose list lacks the remark. */
+    private findElsewhere({ quote, versionId }: Remark, pageId: number): RemarkLink | undefined {
+        if (!quote || this.surface().find(quote)) {
+            return undefined;
+        }
+        const quotedId = quote.place?.versionId ?? versionId;
+        if (quotedId !== versionId) {
+            return {
+                url: diffUrl(this.kind(), versionId, quotedId),
+                label: 'Открыть сравнение, где видны эти слова',
+            };
+        }
+        return versionId === this.versionId()
+            ? undefined
+            : {
+                  url: versionUrl(this.kind(), pageId, versionId),
+                  label: 'Открыть версию, к которой написано замечание',
+              };
     }
 }

@@ -9,6 +9,12 @@ import { Remark } from '@drevo-web/shared';
 import { ButtonComponent } from '@drevo-web/ui/button';
 import { FormatDatePipe } from '@drevo-web/ui/format-date';
 
+/** Where the words of a remark can be seen. */
+export interface RemarkLink {
+    readonly url: string;
+    readonly label: string;
+}
+
 /** One published remark, and the question before it is deleted. */
 @Component({
     selector: 'app-remark-card',
@@ -39,8 +45,8 @@ export class RemarkCardComponent {
     /** Whether its words stand in the text on the screen: the card then leads to them, and its quote does by the keyboard. */
     readonly canShow = input<boolean>(false);
     readonly isFocused = input<boolean>(false);
-    /** The version it was written to, where its words stand in that one and not in the text on the screen. */
-    readonly versionUrl = input<string>();
+    /** The page that shows its words, where the text on the screen does not. */
+    readonly elsewhere = input<RemarkLink>();
 
     readonly shown = output();
     readonly deleteConfirmed = output();

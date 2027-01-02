@@ -1,4 +1,5 @@
-import { placeIn, sortByPlace } from './remark-places';
+import { sortByPlace } from './remark-places';
+import { FoundWords } from './remark-text/remark-surface';
 import { createRemark } from './remarks.testing';
 import { RemarkQuote } from '@drevo-web/shared';
 
@@ -6,15 +7,8 @@ const quote = (from: number, versionId = 700): RemarkQuote => ({
     text: 'слова',
     place: { versionId, from, to: from + 5 },
 });
-
-describe('placeIn', () => {
-    it('should give the place in the version it was chosen in, and in no other', () => {
-        expect(placeIn(quote(10), 700)).toEqual({ versionId: 700, from: 10, to: 15 });
-        expect(placeIn(quote(10), 701)).toBeUndefined();
-        expect(placeIn({ text: 'Портрет' }, 700)).toBeUndefined();
-        expect(placeIn(undefined, 700)).toBeUndefined();
-    });
-});
+const find = ({ place }: RemarkQuote): FoundWords | undefined =>
+    place?.versionId === 700 ? { from: place.from, to: place.to, order: place.from } : undefined;
 
 describe('sortByPlace', () => {
     it('should go as the text goes, those on the whole edit first and those without a place here last', () => {
@@ -27,7 +21,7 @@ describe('sortByPlace', () => {
             createRemark({ id: 6 }),
         ];
 
-        expect(sortByPlace(remarks, 700).map(remark => remark.id)).toEqual([4, 6, 3, 1, 2, 5]);
+        expect(sortByPlace(remarks, find).map(remark => remark.id)).toEqual([4, 6, 3, 1, 2, 5]);
         expect(remarks[0].id).toBe(1);
     });
 });

@@ -21,12 +21,13 @@ export class RemarksPage extends BasePage {
     /** What a remark says, at the bottom of a narrow window after a jump to its words. */
     readonly jumpedTo: Locator;
     readonly toCardButton: Locator;
-    // The formatted text is HTML of the API and the marks are put into it, so neither carries a test id of ours.
+    // The formatted text is HTML of the API, which carries no test id of ours.
     private readonly text: Locator;
     readonly marks: Locator;
     readonly badges: Locator;
 
-    constructor(page: Page) {
+    /** `text` is what holds the text with the marks: that of a version's page unless another is given. */
+    constructor(page: Page, text: Locator = page.locator('app-wiki-content')) {
         super(page);
         this.list = page.getByTestId('remarks');
         this.count = page.getByTestId('remarks-count');
@@ -43,9 +44,9 @@ export class RemarksPage extends BasePage {
         this.letWordsGoButton = page.getByTestId('remark-bar-cancel');
         this.jumpedTo = page.getByTestId('remark-bar-shown');
         this.toCardButton = page.getByTestId('remark-bar-to-card');
-        this.text = page.locator('app-wiki-content');
-        this.marks = this.text.locator('mark');
-        this.badges = this.text.locator('.remark-badge');
+        this.text = text;
+        this.marks = this.text.getByTestId('remark-mark');
+        this.badges = this.text.getByTestId('remark-badge');
     }
 
     async waitForReady(): Promise<void> {

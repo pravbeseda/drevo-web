@@ -1,4 +1,5 @@
 import { mockLoggerProvider } from '@drevo-web/core/testing';
+import { JsDiffEngine } from '@drevo-web/shared/diff';
 import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
 import { DiffViewComponent } from './diff-view.component';
 
@@ -107,6 +108,68 @@ describe('DiffViewComponent', () => {
                 const html = spectator.component.diffHtml();
                 expect(html).not.toMatch(/<span class="diff-(insert|delete)">\s*<\/span>/);
             });
+        });
+    });
+
+    describe('for whoever marks words in it', () => {
+        const OLD_TEXT = 'Храм построен в 1850 году.\nПервая\nВторая\nТретья\nКонец';
+        const NEW_TEXT = 'Храм построен в 1852 году.\nПервая\nВторая\nТретья\nФинал';
+
+        const placed = (): readonly string[] =>
+            spectator.component
+                .items()
+                .flatMap(item => ('foldedLines' in item || item.from === undefined ? [] : [item]))
+                .map(({ type, text, from = 0 }) => {
+                    const source = type === 'delete' ? OLD_TEXT : NEW_TEXT;
+                    return source.slice(from, from + text.length) === text ? `${type}:${text}` : `misplaced:${text}`;
+                });
+
+        beforeEach(() => {
+            spectator.setInput({ oldText: OLD_TEXT, newText: NEW_TEXT });
+            spectator.detectChanges();
+        });
+
+        it('should say where each piece it draws stands, a removed one in the old text and the rest in the new', () => {
+            expect(placed()).toEqual([
+                'equal:Храм построен в ',
+                'delete:1850',
+                'insert:1852',
+                'equal: году.',
+                'delete:Конец',
+                'insert:Финал',
+            ]);
+            const from = NEW_TEXT.indexOf('Первая');
+            const to = NEW_TEXT.indexOf('Третья') + 'Третья'.length;
+            expect(spectator.component.items()).toContainEqual({ foldedLines: 3, from, to });
+        });
+
+        it('should say it of the unfolded lines as well, and draw them', () => {
+            spectator.component.unfold();
+            spectator.detectChanges();
+
+            expect(placed()).toContain('equal: году.\nПервая\nВторая\nТретья\n');
+            expect(spectator.component.content()?.textContent).toContain('Вторая');
+        });
+
+        // JsDiff passes over some blanks, and what it gives is what readers are used to see.
+        it.each([
+            ['old\n\none', 'new\none'],
+            ['один  два три', 'один два пять'],
+            ['а ́кот', 'а ́кит'],
+        ])('should draw %j against %j as the engine gives it', (oldText, newText) => {
+            spectator.setInput({ oldText, newText });
+            spectator.component.unfold();
+            spectator.detectChanges();
+
+            const given = new JsDiffEngine().computeDiff(oldText, newText);
+            expect(spectator.component.content()?.textContent).toBe(given.map(({ text }) => text).join(''));
+            expect(spectator.queryAll('[data-testid="diff-content"] > span')).toHaveLength(
+                given.filter(({ type }) => type !== 'equal').length,
+            );
+        });
+
+        it('should know what changed between the texts', () => {
+            expect(spectator.component.changes()).toContainEqual({ fromA: 16, toA: 20, fromB: 16, toB: 20 });
         });
     });
 });

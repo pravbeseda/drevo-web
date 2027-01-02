@@ -12,9 +12,15 @@ describe('the marks in the text', () => {
     const paint = (...words: readonly string[]): void => {
         const { text } = readPageText(root);
         const pieces = words.map(word => ({ from: text.indexOf(word), to: text.indexOf(word) + word.length }));
-        paintMark(root, pieces, { key: 'remark-17', label: '3', title: 'Замечание 3', isDraft: false }, pressed);
+        paintMark(
+            () => readPageText(root).chunks,
+            pieces,
+            { key: 'remark-17', label: '3', title: 'Замечание 3', isDraft: false },
+            pressed,
+        );
     };
-    const marked = (): readonly string[] => [...root.querySelectorAll('mark')].map(mark => mark.textContent ?? '');
+    const marked = (): readonly string[] =>
+        [...root.querySelectorAll('[data-testid="remark-mark"]')].map(mark => mark.textContent ?? '');
     const badge = (): HTMLButtonElement | null => root.querySelector('button');
 
     beforeEach(() => {
@@ -73,13 +79,15 @@ describe('the marks in the text', () => {
         const from = text.indexOf('весной');
 
         paintMark(
-            root,
+            () => readPageText(root).chunks,
             [{ from, to: from + 11 }],
             { key: 'draft-1', label: 'черновик', title: 'Черновик замечания', isDraft: true },
             pressed,
         );
 
-        const draft = [...root.querySelectorAll('mark[data-key="draft-1"]')].map(mark => mark.textContent);
+        const draft = [...root.querySelectorAll('[data-testid="remark-mark"][data-key="draft-1"]')].map(
+            mark => mark.textContent,
+        );
         expect(draft.join('')).toBe('весной 1842');
         expect(readPageText(root).text).toBe(text);
     });

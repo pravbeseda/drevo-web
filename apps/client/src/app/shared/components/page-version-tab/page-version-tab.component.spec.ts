@@ -5,7 +5,7 @@ import { createRouteSnapshot } from '../../testing/route-testing.helper';
 import { RemarksFlagService } from '../../../services/remarks/remarks-flag.service';
 import { RemarkService } from '../../../services/remarks/remark.service';
 import { createReviewBlockStubs } from '../review-block/review-block.testing';
-import { RemarksComponent } from '../remarks/remarks.component';
+import { PageRemarksComponent } from '../remarks/page-remarks/page-remarks.component';
 import { UserLinkComponent } from '../user-link/user-link.component';
 import { PageVersionTabComponent } from './page-version-tab.component';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -457,7 +457,7 @@ describe('PageVersionTabComponent with the remarks on an edit', () => {
 
         const spectator = await open();
 
-        expect(spectator.query(RemarksComponent)).toBeNull();
+        expect(spectator.query(PageRemarksComponent)).toBeNull();
         expect(remarkService.getList).not.toHaveBeenCalled();
     });
 
@@ -466,7 +466,7 @@ describe('PageVersionTabComponent with the remarks on an edit', () => {
 
         const spectator = await open();
 
-        const remarks = spectator.query(RemarksComponent);
+        const remarks = spectator.query(PageRemarksComponent);
         expect(remarks?.markup()).toBe('Version content');
         expect(remarks?.text().textContent).toContain('Version content');
         expect(remarkService.getList).toHaveBeenCalledWith('news', 789);

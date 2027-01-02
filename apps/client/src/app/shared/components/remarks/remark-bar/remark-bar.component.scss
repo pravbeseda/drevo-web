@@ -21,7 +21,7 @@
 }
 
 // With the list beside the text the remark is in sight already.
-@container (min-width: #{rem($remarks-beside-min-width)}) {
+@include remarks-beside {
     .remark-bar--shown {
         display: none;
     }
