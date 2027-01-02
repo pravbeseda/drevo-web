@@ -134,11 +134,25 @@ describe('quoteOfCompared', () => {
             newer: { versionId: 700, text: 'в 1852 году' },
         };
 
-        expect(quoteOf({ older: { from: 5, to: 6 }, newer: { from: 3, to: 5 } }, texts)).toEqual({
+        const changes = [{ fromA: 5, toA: 6, fromB: 5, toB: 6 }];
+
+        expect(quoteOfCompared({ older: { from: 5, to: 6 }, newer: { from: 2, to: 5 } }, texts, changes)).toEqual({
             text: '1852',
             place: { versionId: 700, from: 2, to: 6 },
         });
-        expect(quoteOf({ newer: { from: 3, to: 5 } }, texts)?.text).toBe('85');
+        expect(quoteOfCompared({ newer: { from: 2, to: 5 } }, texts, changes)?.text).toBe('185');
+    });
+
+    it('should leave the ends alone when the removed word is not theirs', () => {
+        const texts: ComparedTexts = {
+            older: { versionId: 690, text: 'built near the old river' },
+            newer: { versionId: 700, text: 'built near the river' },
+        };
+        const changes = [{ fromA: 15, toA: 19, fromB: 15, toB: 15 }];
+
+        const chosen = quoteOfCompared({ older: { from: 15, to: 19 }, newer: { from: 7, to: 18 } }, texts, changes);
+
+        expect(chosen?.text).toBe('ear the riv');
     });
 
     it('should quote the older text when nothing but blanks are chosen in the newer', () => {

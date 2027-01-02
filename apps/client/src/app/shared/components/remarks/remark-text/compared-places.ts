@@ -56,8 +56,7 @@ export function quoteOfCompared(
 ): RemarkQuote | undefined {
     const inNewer = selected.newer && trimToWords(newer.text, selected.newer);
     if (inNewer) {
-        // A letter removed out of a word breaks it in two, and the reader means the word.
-        return quoteOf(newer, selected.older ? toWholeWords(newer.text, inNewer) : inNewer);
+        return quoteOf(newer, selected.older ? mendWords(newer.text, inNewer, changes) : inNewer);
     }
     const inOlder = selected.older && trimToWords(older.text, selected.older);
     if (!inOlder) {
@@ -65,6 +64,14 @@ export function quoteOfCompared(
     }
     const unchanged = toNewer(inOlder, older.text, changes);
     return unchanged ? quoteOf(newer, unchanged) : quoteOf(older, inOlder);
+}
+
+/** A letter removed out of a word breaks it in two, and a reader who chose one half with that letter means the word. */
+function mendWords(text: string, { from, to }: TextRange, changes: readonly TextChange[]): TextRange {
+    const isBrokenAt = (at: number): boolean =>
+        changes.some(({ fromA, toA, fromB, toB }) => fromA < toA && fromB <= at && at <= toB);
+    const whole = toWholeWords(text, { from, to });
+    return { from: isBrokenAt(from) ? whole.from : from, to: isBrokenAt(to) ? whole.to : to };
 }
 
 function quoteOf({ versionId, text }: ComparedText, { from, to }: TextRange): RemarkQuote {

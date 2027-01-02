@@ -1,7 +1,16 @@
 import { TextChange } from '../../../helpers/align-diff';
 import { CmPanes } from '../../cm-diff-editor/cm-diff-editor.component';
 import { ComparedTexts, findCompared, quoteOfCompared } from './compared-places';
-import { clearMarks, createBadge, findMarks, frameMarks, markClasses, NO_BADGE, paintMark } from './page-marks';
+import {
+    clearMarks,
+    createBadge,
+    findMarks,
+    frameMarks,
+    MARK_TEST_ID,
+    markClasses,
+    NO_BADGE,
+    paintMark,
+} from './page-marks';
 import { selectedOf, TextChunk } from './page-text';
 import { FoundWords, MarkLook, RemarkSurface, TextMark } from './remark-surface';
 import { getChunks, uncollapseUnchanged } from '@codemirror/merge';
@@ -14,6 +23,7 @@ import { TextRange } from '@drevo-web/shared/places';
 // whole lines over the new ones, or the removed words within a line.
 const OLD_LINES_SELECTOR = '.cm-deletedChunk';
 const OLD_LINE_SELECTOR = '.cm-deletedLine';
+const OMITTED_LINES_SELECTOR = '.cm-collapsedLines';
 const REMOVED_SELECTOR = `${OLD_LINES_SELECTOR}, .cm-line .cm-deletedText`;
 
 /** A stretch of an editor's own text to mark. */
@@ -80,14 +90,18 @@ export class CmSurface implements RemarkSurface {
         if (!mark) {
             return;
         }
+        const { newer, older } = this.panes;
+        if (mark.isOlder && older) {
+            this.unfold(older, mark);
+            scrollTo(older, mark.from);
+            return;
+        }
+        this.partsIn(newer, mark).forEach(part => this.unfold(newer, part));
         if (!mark.isOlder) {
-            this.unfold(mark);
-            scrollTo(this.panes.newer, mark.from);
-        } else if (this.panes.older) {
-            scrollTo(this.panes.older, mark.from);
+            scrollTo(newer, mark.from);
         } else if (!this.scrollToRemoved(key)) {
             this.awaitedKey = key;
-            scrollTo(this.panes.newer, mark.order);
+            scrollTo(newer, mark.order);
         }
     }
 
@@ -162,7 +176,7 @@ export class CmSurface implements RemarkSurface {
 
     /** What is left of removed words in the newer text. Lines drawn over the new ones have all of the words in themselves. */
     private besideRemoved({ unchanged = [] }: TextMark): readonly TextChange[] {
-        return unchanged.filter(({ fromA, toA }) => !this.oldLines().some(({ from, to }) => from < toA && fromA < to));
+        return this.oldLines().reduce((left, lines) => left.flatMap(stretch => cutOut(stretch, lines)), unchanged);
     }
 
     private toDecorations(parts: readonly MarkPart[], length: number): DecorationSet {
@@ -172,7 +186,7 @@ export class CmSurface implements RemarkSurface {
                 Decoration.mark({
                     tagName: 'mark',
                     class: markClasses(mark, mark.key === this.focusedKey).join(' '),
-                    attributes: { 'data-key': mark.key },
+                    attributes: { 'data-key': mark.key, 'data-testid': MARK_TEST_ID },
                 }).range(from, to),
                 ...(hasBadge
                     ? [Decoration.widget({ widget: new BadgeWidget(mark, this.onBadgePressed), side: 1 }).range(to)]
@@ -235,18 +249,13 @@ export class CmSurface implements RemarkSurface {
             if (!chunk) {
                 return [];
             }
-            let from = chunk.fromA;
-            return [...element.querySelectorAll<HTMLElement>(OLD_LINE_SELECTOR)].flatMap(line => {
-                const chunks = readLine(line, from);
-                from += line.textContent.length + 1;
-                return chunks;
-            });
+            return readLines(element, chunk.fromA, chunk.endA);
         });
     }
 
     /** The folded lines stand in both columns in the same order, and have to go from both. */
-    private unfold(range: TextRange): void {
-        const folded = readFolded(this.panes.newer);
+    private unfold(pane: EditorView, range: TextRange): void {
+        const folded = readFolded(pane);
         const indexes = [...folded.keys()].filter(
             index => folded[index].from < range.to && range.from < folded[index].to,
         );
@@ -284,6 +293,19 @@ function isSameDrawing(before: readonly RemovedElement[], now: readonly RemovedE
         before.length === now.length &&
         before.every(({ element, at }, index) => element === now[index].element && at === now[index].at)
     );
+}
+
+/** What is left of a stretch outside the old lines. */
+function cutOut(stretch: TextChange, { from, to }: TextRange): readonly TextChange[] {
+    const { fromA, toA, fromB } = stretch;
+    if (to <= fromA || toA <= from) {
+        return [stretch];
+    }
+    const shift = fromB - fromA;
+    return [
+        { ...stretch, toA: from, toB: from + shift },
+        { ...stretch, fromA: to, fromB: to + shift },
+    ].filter(part => part.fromA < part.toA);
 }
 
 function scrollTo(view: EditorView, position: number): void {
@@ -342,6 +364,32 @@ function rangeInEditor(view: EditorView, range: Range): TextRange {
         from: view.posAtDOM(range.startContainer, range.startOffset),
         to: view.posAtDOM(range.endContainer, range.endOffset),
     };
+}
+
+/** The lines of an old text from `start` to `end`. Of a very long one the editor leaves the middle out, with a note of it. */
+function readLines(element: HTMLElement, start: number, end: number): readonly TextChunk[] {
+    const lines = [...element.querySelectorAll<HTMLElement>(OLD_LINE_SELECTOR)];
+    const note = element.querySelector(OMITTED_LINES_SELECTOR) ?? undefined;
+    const isAfterNote = (line: HTMLElement): boolean =>
+        note !== undefined && (note.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING) > 0;
+    const tail = lines.filter(isAfterNote);
+
+    const readFrom = (from: number, read: readonly HTMLElement[]): readonly TextChunk[] => {
+        let next = from;
+        return read.flatMap(line => {
+            const chunks = readLine(line, next);
+            next += line.textContent.length + 1;
+            return chunks;
+        });
+    };
+    const tailLength = tail.reduce((sum, line) => sum + line.textContent.length + 1, -1);
+    return [
+        ...readFrom(
+            start,
+            lines.filter(line => !isAfterNote(line)),
+        ),
+        ...readFrom(end - tailLength, tail),
+    ];
 }
 
 function readLine(element: HTMLElement, start: number): readonly TextChunk[] {

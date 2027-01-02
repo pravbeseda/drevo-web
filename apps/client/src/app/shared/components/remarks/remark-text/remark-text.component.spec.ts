@@ -38,7 +38,9 @@ describe('RemarkTextComponent', () => {
         spectator.output('badgePressed').subscribe(pressed);
     };
     const marked = (key = 'remark-17'): string =>
-        [...text.querySelectorAll(`mark[data-key="${key}"]`)].map(element => element.textContent).join('');
+        [...text.querySelectorAll(`[data-testid="remark-mark"][data-key="${key}"]`)]
+            .map(element => element.textContent)
+            .join('');
 
     /** Selects from the first to the last of the words, as a reader does, and waits until they have settled. */
     const select = (first: string, last = first): void => {
@@ -91,7 +93,7 @@ describe('RemarkTextComponent', () => {
 
     it('should bring the words up, and frame them while they are the ones looked at', () => {
         create([mark('сгорел весной')]);
-        const words = text.querySelector('mark');
+        const words = text.querySelector('[data-testid="remark-mark"]');
 
         spectator.component.show('remark-17');
         expect(words?.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
@@ -105,7 +107,7 @@ describe('RemarkTextComponent', () => {
     it('should hand over a press on a badge', () => {
         create([mark('сгорел весной')]);
 
-        text.querySelector<HTMLElement>('.remark-badge')?.click();
+        text.querySelector<HTMLElement>('[data-testid="remark-badge"]')?.click();
 
         expect(pressed).toHaveBeenCalledWith('remark-17');
     });

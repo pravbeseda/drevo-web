@@ -29,7 +29,9 @@ describe('DiffSurface', () => {
         ...surface.find({ text, place })!,
     });
     const marked = (key: string): readonly string[] =>
-        [...content().querySelectorAll(`mark[data-key="${key}"]`)].map(element => element.textContent ?? '');
+        [...content().querySelectorAll(`[data-testid="remark-mark"][data-key="${key}"]`)].map(
+            element => element.textContent ?? '',
+        );
     const unfold = (): void => {
         spectator.component.unfold();
         spectator.detectChanges();
@@ -67,7 +69,7 @@ describe('DiffSurface', () => {
 
         expect(marked('remark-1').join('')).toBe('в 1852 году &');
         expect(marked('remark-2')).toEqual(['1850']);
-        expect(content().querySelector('.diff-delete mark')?.textContent).toBe('1850');
+        expect(content().querySelector('.diff-delete [data-testid="remark-mark"]')?.textContent).toBe('1850');
         expect(keys).toEqual(new Set(['remark-1', 'remark-2']));
     });
 
@@ -75,18 +77,18 @@ describe('DiffSurface', () => {
         surface.paint([mark('remark-1', quote(OLDER_ID, 'в 1850 году'))], pressed);
 
         expect(marked('remark-1')).toEqual(['в ', '1850', ' году']);
-        expect(content().querySelectorAll('.remark-badge')).toHaveLength(1);
-        expect(content().querySelector('.remark-badge')?.previousSibling?.textContent).toBe(' году');
+        expect(content().querySelectorAll('[data-testid="remark-badge"]')).toHaveLength(1);
+        expect(content().querySelector('[data-testid="remark-badge"]')?.previousSibling?.textContent).toBe(' году');
     });
 
     it('should hand over a press on a badge, and frame the words looked at', () => {
         surface.paint([mark('remark-1', quote(NEWER_ID, 'построен'))], pressed);
 
-        content().querySelector<HTMLElement>('.remark-badge')?.click();
+        content().querySelector<HTMLElement>('[data-testid="remark-badge"]')?.click();
         surface.frame('remark-1');
 
         expect(pressed).toHaveBeenCalledWith('remark-1');
-        expect(content().querySelector('mark')).toHaveClass('remark-mark--focused');
+        expect(content().querySelector('[data-testid="remark-mark"]')).toHaveClass('remark-mark--focused');
     });
 
     it('should bring up words that are drawn', () => {
@@ -94,7 +96,7 @@ describe('DiffSurface', () => {
 
         surface.show('remark-1');
 
-        expect(content().querySelector('mark')?.scrollIntoView).toHaveBeenCalledTimes(1);
+        expect(content().querySelector('[data-testid="remark-mark"]')?.scrollIntoView).toHaveBeenCalledTimes(1);
         expect(spectator.component.collapsed()).toBe(true);
     });
 
@@ -110,6 +112,19 @@ describe('DiffSurface', () => {
         expect(marked('remark-1')).toEqual(['Вторая']);
         expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
         surface.paint(marks, pressed);
+        expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
+    });
+
+    it('should unfold the rest of a quote whose beginning is drawn', () => {
+        const marks = [mark('remark-1', quote(NEWER_ID, 'освящён.\nПервая строка'))];
+        surface.paint(marks, pressed);
+        expect(marked('remark-1')).toEqual(['освящён.']);
+
+        surface.show('remark-1');
+        spectator.detectChanges();
+        surface.paint(marks, pressed);
+
+        expect(marked('remark-1').join('')).toContain('Первая строка');
         expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
     });
 

@@ -21,7 +21,7 @@ export class RemarksPage extends BasePage {
     /** What a remark says, at the bottom of a narrow window after a jump to its words. */
     readonly jumpedTo: Locator;
     readonly toCardButton: Locator;
-    // The formatted text is HTML of the API and the marks are put into it, so neither carries a test id of ours.
+    // The formatted text is HTML of the API, which carries no test id of ours.
     private readonly text: Locator;
     readonly marks: Locator;
     readonly badges: Locator;
@@ -45,8 +45,8 @@ export class RemarksPage extends BasePage {
         this.jumpedTo = page.getByTestId('remark-bar-shown');
         this.toCardButton = page.getByTestId('remark-bar-to-card');
         this.text = text;
-        this.marks = this.text.locator('mark');
-        this.badges = this.text.locator('.remark-badge');
+        this.marks = this.text.getByTestId('remark-mark');
+        this.badges = this.text.getByTestId('remark-badge');
     }
 
     async waitForReady(): Promise<void> {

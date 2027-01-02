@@ -241,7 +241,9 @@ describe('RemarksComponent', () => {
         const placed = createRemark({ id: 17, number: 3, text: 'Нужен источник', quote: quoteOf('сгорел весной') });
 
         const marked = (key: string): string =>
-            [...text.querySelectorAll(`mark[data-key="${key}"]`)].map(mark => mark.textContent).join('');
+            [...text.querySelectorAll(`[data-testid="remark-mark"][data-key="${key}"]`)]
+                .map(mark => mark.textContent)
+                .join('');
         const choose = (quote: RemarkQuote | undefined): void => {
             spectator.query(RemarkTextComponent)?.chosen.emit(quote);
             spectator.detectChanges();
@@ -261,7 +263,7 @@ describe('RemarksComponent', () => {
 
             spectator.click('[data-testid="remark-quote"]');
 
-            const mark = text.querySelector('mark');
+            const mark = text.querySelector('[data-testid="remark-mark"]');
             expect(mark?.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
             expect(mark).toHaveClass('remark-mark--focused');
             expect(spectator.query(CARD)).toHaveClass('focused');
@@ -271,7 +273,7 @@ describe('RemarksComponent', () => {
         it('should go to the card from a badge, and from the line at the bottom', async () => {
             await create(of(createRemarkList({ remarks: [placed] })));
 
-            text.querySelector<HTMLElement>('.remark-badge')?.click();
+            text.querySelector<HTMLElement>('[data-testid="remark-badge"]')?.click();
             spectator.detectChanges();
             expect(spectator.query(CARD)).toBeFocused();
             expect(spectator.query(CARD)).toHaveClass('focused');
@@ -285,7 +287,7 @@ describe('RemarksComponent', () => {
         it('should go to the form of a draft from its badge', async () => {
             await create(undefined, [{ ...draft(1), quote: quoteOf('Каменный') }]);
 
-            text.querySelector<HTMLElement>('.remark-badge')?.click();
+            text.querySelector<HTMLElement>('[data-testid="remark-badge"]')?.click();
 
             expect(spectator.query(DRAFT_TEXT)).toBeFocused();
         });
@@ -351,7 +353,7 @@ describe('RemarksComponent', () => {
             const elsewhere = createRemark({ id: 18, versionId: 690, quote: quoteOf('сгорел весной', 690) });
             await create(of(createRemarkList({ remarks: [elsewhere] })));
 
-            expect(text.querySelector('mark')).toBeNull();
+            expect(text.querySelector('[data-testid="remark-mark"]')).toBeNull();
             expect(spectator.query('[data-testid="remark-version-link"]')).toHaveAttribute(
                 'href',
                 '/news/5/version/690',
@@ -390,11 +392,11 @@ describe('RemarksComponent', () => {
 
         it('should not paint the marks anew while a draft is typed', async () => {
             await create(undefined, [{ ...draft(1), quote: quoteOf('Каменный') }]);
-            const mark = text.querySelector('mark');
+            const mark = text.querySelector('[data-testid="remark-mark"]');
 
             spectator.typeInElement('Ещё', DRAFT_TEXT);
 
-            expect(text.querySelector('mark')).toBe(mark);
+            expect(text.querySelector('[data-testid="remark-mark"]')).toBe(mark);
         });
     });
 });

@@ -19,7 +19,8 @@ describe('the marks in the text', () => {
             pressed,
         );
     };
-    const marked = (): readonly string[] => [...root.querySelectorAll('mark')].map(mark => mark.textContent ?? '');
+    const marked = (): readonly string[] =>
+        [...root.querySelectorAll('[data-testid="remark-mark"]')].map(mark => mark.textContent ?? '');
     const badge = (): HTMLButtonElement | null => root.querySelector('button');
 
     beforeEach(() => {
@@ -84,7 +85,9 @@ describe('the marks in the text', () => {
             pressed,
         );
 
-        const draft = [...root.querySelectorAll('mark[data-key="draft-1"]')].map(mark => mark.textContent);
+        const draft = [...root.querySelectorAll('[data-testid="remark-mark"][data-key="draft-1"]')].map(
+            mark => mark.textContent,
+        );
         expect(draft.join('')).toBe('весной 1842');
         expect(readPageText(root).text).toBe(text);
     });

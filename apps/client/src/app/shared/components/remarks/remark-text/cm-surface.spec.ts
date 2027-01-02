@@ -46,7 +46,7 @@ describe('CmSurface', () => {
         ...surface.find(sought)!,
     });
     const marksOf = (key: string, root: Element = spectator.element): readonly HTMLElement[] => [
-        ...root.querySelectorAll<HTMLElement>(`mark[data-key="${key}"]`),
+        ...root.querySelectorAll<HTMLElement>(`[data-testid="remark-mark"][data-key="${key}"]`),
     ];
     const marked = (key: string, root?: Element): string =>
         marksOf(key, root)
@@ -83,7 +83,7 @@ describe('CmSurface', () => {
 
             expect(marked('remark-1')).toBe('1852 году');
             expect(keys).toEqual(new Set(['remark-1']));
-            const badge = spectator.query<HTMLElement>('.remark-badge');
+            const badge = spectator.query<HTMLElement>('[data-testid="remark-badge"]');
             expect(badge).toHaveAttribute('data-label', '1');
             badge?.click();
             expect(pressed).toHaveBeenCalledWith('remark-1');
@@ -96,7 +96,7 @@ describe('CmSurface', () => {
 
             expect(marked('remark-1')).toBe('старой');
             expect(marksOf('remark-1')[0].closest('.cm-deletedText')).toBeTruthy();
-            expect(spectator.queryAll('.remark-badge')).toHaveLength(1);
+            expect(spectator.queryAll('[data-testid="remark-badge"]')).toHaveLength(1);
         });
 
         // The editor compares by letters: of 1850 and 1852 it shows the last figure alone as removed.
@@ -106,10 +106,10 @@ describe('CmSurface', () => {
             surface.paint([mark('remark-1', quote(OLDER_ID, 'в 1850 году'))], pressed);
 
             expect(marksOf('remark-1').map(element => element.textContent)).toEqual(['в 185', '0', ' году']);
-            expect(spectator.queryAll('.remark-badge')).toHaveLength(1);
+            expect(spectator.queryAll('[data-testid="remark-badge"]')).toHaveLength(1);
             const upToBadge = document.createRange();
             upToBadge.setStart(spectator.query('.cm-line')!, 0);
-            upToBadge.setEndBefore(spectator.query('.remark-badge')!);
+            upToBadge.setEndBefore(spectator.query('[data-testid="remark-badge"]')!);
             expect(upToBadge.toString()).toMatch(/ году$/);
         });
 
@@ -120,7 +120,7 @@ describe('CmSurface', () => {
 
             expect(marked('remark-1')).toBe('Лишняя строкаСгорел');
             expect(marksOf('remark-1').every(element => element.closest('.cm-deletedChunk'))).toBe(true);
-            expect(spectator.queryAll('.remark-badge')).toHaveLength(1);
+            expect(spectator.queryAll('[data-testid="remark-badge"]')).toHaveLength(1);
         });
 
         it('should mark words of the older version that did not change in the newer text', () => {
@@ -143,7 +143,7 @@ describe('CmSurface', () => {
 
             expect(marked('remark-1')).toBe('старой');
             expect(marked('remark-2')).toBe('построен');
-            expect(spectator.queryAll('.remark-badge')).toHaveLength(2);
+            expect(spectator.queryAll('[data-testid="remark-badge"]')).toHaveLength(2);
         });
 
         // A selection that runs through them is lost with the elements it stands in.
@@ -236,6 +236,34 @@ describe('CmSurface', () => {
             expect(marksOf('remark-1')[0].closest('.cm-line')?.textContent).toContain('четыре');
         });
 
+        it('should read the end of a deletion so long that the editor leaves its middle out', () => {
+            const removed = Array.from({ length: 2500 }, (_, index) => `Удалённая строка ${index}`);
+            const older = ['Начало', ...removed, 'Конец'].join('\n');
+            create('unified', older, 'Начало\nКонец');
+
+            expect(read('Удалённая строка 2499')).toEqual(quote(OLDER_ID, 'Удалённая строка 2499', older));
+            expect(read('Удалённая строка 7')).toEqual(quote(OLDER_ID, 'Удалённая строка 7', older));
+        });
+
+        it('should mark words on both sides of the old lines as well as those in them', () => {
+            const older = 'Общее начало\nОбщий префикс удаленный хвост\nУдалённая строка\nОбщее окончание';
+            create('unified', older, 'Общее начало\nОбщий префикс\nОбщее окончание');
+
+            surface.paint([mark('remark-1', quote(OLDER_ID, older, older))], pressed);
+
+            expect(marked('remark-1')).toBe(older.replaceAll('\n', ''));
+            expect(spectator.queryAll('[data-testid="remark-badge"]')).toHaveLength(1);
+        });
+
+        it('should unfold the lines that removed words share a quote with', () => {
+            create('unified');
+            surface.paint([mark('remark-1', quote(OLDER_ID, 'номер 6\n' + OLDER.split('номер 6\n')[1]))], pressed);
+
+            surface.show('remark-1');
+
+            expect(spectator.query('.cm-collapsedLines')).toBeNull();
+        });
+
         it('should not read what is beside the text', () => {
             create('unified');
             const range = document.createRange();
@@ -254,8 +282,8 @@ describe('CmSurface', () => {
 
             surface.clear();
 
-            expect(spectator.query('mark')).toBeNull();
-            expect(spectator.query('.remark-badge')).toBeNull();
+            expect(spectator.query('[data-testid="remark-mark"]')).toBeNull();
+            expect(spectator.query('[data-testid="remark-badge"]')).toBeNull();
             expect(spectator.query('.cm-content')?.textContent).toBe(before);
         });
     });
@@ -281,6 +309,15 @@ describe('CmSurface', () => {
             expect(read('старой', 'реки', left)).toEqual(quote(OLDER_ID, 'старой реки'));
             expect(read('построен', 'построен', left)).toEqual(quote(NEWER_ID, 'построен'));
             expect(read('построен', 'построен', right)).toEqual(quote(NEWER_ID, 'построен'));
+        });
+
+        it('should unfold the lines a quote of the older text begins in', () => {
+            create('side-by-side');
+            surface.paint([mark('remark-1', quote(OLDER_ID, 'номер 6\n' + OLDER.split('номер 6\n')[1]))], pressed);
+
+            surface.show('remark-1');
+
+            expect(spectator.queryAll('.cm-collapsedLines')).toHaveLength(0);
         });
 
         it('should unfold both columns, or their lines would part', () => {

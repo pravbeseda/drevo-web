@@ -1,4 +1,5 @@
 import { mockLoggerProvider } from '@drevo-web/core/testing';
+import { JsDiffEngine } from '@drevo-web/shared/diff';
 import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
 import { DiffViewComponent } from './diff-view.component';
 
@@ -146,6 +147,23 @@ describe('DiffViewComponent', () => {
 
             expect(placed()).toContain('equal: году.\nПервая\nВторая\nТретья\n');
             expect(spectator.component.content()?.textContent).toContain('Вторая');
+        });
+
+        // JsDiff passes over some blanks, and what it gives is what readers are used to see.
+        it.each([
+            ['old\n\none', 'new\none'],
+            ['один  два три', 'один два пять'],
+            ['а ́кот', 'а ́кит'],
+        ])('should draw %j against %j as the engine gives it', (oldText, newText) => {
+            spectator.setInput({ oldText, newText });
+            spectator.component.unfold();
+            spectator.detectChanges();
+
+            const given = new JsDiffEngine().computeDiff(oldText, newText);
+            expect(spectator.component.content()?.textContent).toBe(given.map(({ text }) => text).join(''));
+            expect(spectator.queryAll('.diff-insert, .diff-delete')).toHaveLength(
+                given.filter(({ type }) => type !== 'equal').length,
+            );
         });
 
         it('should know what changed between the texts', () => {

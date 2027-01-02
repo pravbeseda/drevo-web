@@ -2,6 +2,8 @@ import { TextChunk } from './page-text';
 import { MarkLook } from './remark-surface';
 import { TextRange } from '@drevo-web/shared/places';
 
+export const MARK_TEST_ID = 'remark-mark';
+const BADGE_TEST_ID = 'remark-badge';
 const MARK_CLASS = 'remark-mark';
 const DRAFT_MARK_CLASS = 'remark-mark--draft';
 const BADGE_CLASS = 'remark-badge';
@@ -71,6 +73,7 @@ function wrap(node: Text, start: number, end: number, look: MarkLook): HTMLEleme
     const mark = node.ownerDocument.createElement('mark');
     mark.classList.add(...markClasses(look));
     mark.dataset['key'] = look.key;
+    mark.dataset['testid'] = MARK_TEST_ID;
 
     node.splitText(end);
     const words = node.splitText(start);
@@ -89,6 +92,7 @@ export function createBadge(
     badge.classList.add(BADGE_CLASS);
     badge.classList.toggle(DRAFT_BADGE_CLASS, isDraft);
     badge.dataset['label'] = label;
+    badge.dataset['testid'] = BADGE_TEST_ID;
     badge.setAttribute('aria-label', title);
     badge.addEventListener('click', event => {
         event.stopPropagation();

@@ -1,4 +1,4 @@
-import { alignDiff, TextChange } from '../../helpers/align-diff';
+import { AlignedRun, alignDiff, TextChange } from '../../helpers/align-diff';
 import { SidebarActionComponent } from '../sidebar-action/sidebar-action.component';
 import {
     ChangeDetectionStrategy,
@@ -84,20 +84,12 @@ export class DiffViewComponent implements OnInit {
     readonly items = computed<readonly DrawnItem[]>(() =>
         this._collapsed() ? this.foldUnchanged(this.pieces()) : this.pieces(),
     );
-    readonly diffHtml = computed(() => this.items().map(renderItem).join(''));
+    readonly diffHtml = computed(() => joinPieces(this.items()).map(renderItem).join(''));
 
-    /** Out of the texts and not as the engine gives them: JsDiff drops some marks. */
+    /** As the engine gives them, cut where it is not known where a stretch stands. */
     private readonly pieces = computed<readonly DrawnPiece[]>(() => {
-        const spans = this.aligned()?.spans;
-        return this.engineChanges().map((change, index) => {
-            const span = spans?.at(index);
-            if (!span) {
-                return change;
-            }
-            return change.type === 'delete'
-                ? { type: change.type, text: this.oldText().slice(span.fromA, span.toA), from: span.fromA }
-                : { type: change.type, text: this.newText().slice(span.fromB, span.toB), from: span.fromB };
-        });
+        const runs = this.aligned()?.runs;
+        return this.engineChanges().flatMap((change, index) => (runs ? cutByRuns(change, runs[index]) : [change]));
     });
 
     ngOnInit(): void {
@@ -191,6 +183,31 @@ export class DiffViewComponent implements OnInit {
             return line.map(({ text }) => ({ type: 'equal' as const, text }));
         });
     }
+}
+
+function cutByRuns({ type, text }: DiffChange, runs: readonly AlignedRun[]): readonly DrawnPiece[] {
+    const pieces: DrawnPiece[] = [];
+    let drawn = 0;
+    for (const { at, length, from } of runs) {
+        pieces.push({ type, text: text.slice(drawn, at) }, { type, text: text.slice(at, at + length), from });
+        drawn = at + length;
+    }
+    pieces.push({ type, text: text.slice(drawn) });
+    return pieces.filter(piece => piece.text);
+}
+
+/** One element for what the reader sees as one piece. */
+function joinPieces(items: readonly DrawnItem[]): readonly DrawnItem[] {
+    const joined: DrawnItem[] = [];
+    for (const item of items) {
+        const last = joined.at(-1);
+        if (last && !('foldedLines' in last) && !('foldedLines' in item) && last.type === item.type) {
+            joined[joined.length - 1] = { type: last.type, text: last.text + item.text };
+        } else {
+            joined.push(item);
+        }
+    }
+    return joined;
 }
 
 function renderItem(item: DrawnItem): string {

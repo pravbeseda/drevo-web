@@ -2,9 +2,10 @@ import { DiffViewComponent, DrawnItem, DrawnPiece } from '../../diff-view/diff-v
 import { ComparedTexts, findCompared, quoteOfCompared } from './compared-places';
 import { clearMarks, findMarks, frameMarks, NO_BADGE, paintMark } from './page-marks';
 import { selectedOf, TextChunk } from './page-text';
-import { quoteWords } from './quote-words';
+import { hasWords, quoteWords } from './quote-words';
 import { FoundWords, RemarkSurface, TextMark } from './remark-surface';
 import { RemarkQuote } from '@drevo-web/shared';
+import { TextRange } from '@drevo-web/shared/places';
 
 const FOLDED_SELECTOR = '.diff-collapsed-lines';
 
@@ -15,6 +16,7 @@ interface DrawnChunk extends TextChunk {
 
 /** The comparison as `app-diff-view` draws it: one text, with what was removed from the older among the words of the newer. */
 export class DiffSurface implements RemarkSurface {
+    private marks: readonly TextMark[] = [];
     /** Its words are to be brought up once the lines they stand in are drawn. */
     private awaitedKey: string | undefined;
 
@@ -30,12 +32,13 @@ export class DiffSurface implements RemarkSurface {
     paint(marks: readonly TextMark[], onBadgePressed: (key: string) => void): ReadonlySet<string> {
         const items = this.view.items();
         const content = this.view.content();
+        this.marks = marks;
         if (!content) {
             return new Set();
         }
         clearMarks(content);
         for (const mark of marks) {
-            const unchanged = (mark.unchanged ?? []).map(({ fromB, toB }) => ({ from: fromB, to: toB }));
+            const unchanged = mark.isOlder ? newerPartsOf(mark) : [];
             const endsUnchanged = mark.unchanged?.at(-1)?.toA === mark.to;
             const readOf = (isOlder: boolean) => () => readDrawn(content, items, isOlder);
             paintMark(readOf(mark.isOlder ?? false), [mark], mark, onBadgePressed, endsUnchanged ? NO_BADGE : 0);
@@ -57,9 +60,12 @@ export class DiffSurface implements RemarkSurface {
     }
 
     show(key: string): void {
-        if (!this.scrollTo(key)) {
+        const mark = this.marks.find(one => one.key === key);
+        if (mark && this.isFolded(mark)) {
             this.awaitedKey = key;
             this.view.unfold();
+        } else {
+            this.scrollTo(key);
         }
     }
 
@@ -89,12 +95,39 @@ export class DiffSurface implements RemarkSurface {
         }
     }
 
-    private scrollTo(key: string): boolean {
+    private scrollTo(key: string): void {
         const content = this.view.content();
         const mark = content && findMarks(content, key).at(0);
         mark?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        return mark !== undefined;
     }
+
+    /** Whether a word of the mark stands in the folded lines; those did not change, so they are of the newer text. */
+    private isFolded(mark: TextMark): boolean {
+        const { text } = this.texts.newer;
+        const drawn = this.view
+            .items()
+            .filter(isPiece)
+            .filter(({ type }) => type !== 'delete');
+        return newerPartsOf(mark).some(({ from, to }) => {
+            let read = from;
+            for (const piece of drawn) {
+                const start = piece.from ?? Infinity;
+                const end = start + piece.text.length;
+                if (read < end && start < to) {
+                    if (hasWords(text.slice(read, start))) {
+                        return true;
+                    }
+                    read = end;
+                }
+            }
+            return hasWords(text.slice(read, to));
+        });
+    }
+}
+
+/** What of a mark stands in the newer text. */
+function newerPartsOf({ from, to, isOlder, unchanged = [] }: TextMark): readonly TextRange[] {
+    return isOlder ? unchanged.map(({ fromB, toB }) => ({ from: fromB, to: toB })) : [{ from, to }];
 }
 
 /** Where the letters of one of the texts stand on the page. The text nodes hold the drawn pieces one after another. */

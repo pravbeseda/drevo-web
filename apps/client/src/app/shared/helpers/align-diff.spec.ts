@@ -5,7 +5,7 @@ describe('alignDiff', () => {
     const piecesOf = (older: string, newer: string): readonly DiffChange[] =>
         new JsDiffEngine().computeDiff(older, newer);
 
-    it('should say where each piece of the engine stands in both texts', () => {
+    it('should say where the letters of each piece stand in its text', () => {
         const pieces: readonly DiffChange[] = [
             { type: 'equal', text: 'было ' },
             { type: 'delete', text: 'старое' },
@@ -13,25 +13,28 @@ describe('alignDiff', () => {
             { type: 'equal', text: ' слово' },
         ];
 
-        expect(alignDiff('было старое слово', 'было новое слово', pieces)?.spans).toEqual([
-            { fromA: 0, toA: 5, fromB: 0, toB: 5 },
-            { fromA: 5, toA: 11, fromB: 5, toB: 5 },
-            { fromA: 11, toA: 11, fromB: 5, toB: 10 },
-            { fromA: 11, toA: 17, fromB: 10, toB: 16 },
+        expect(alignDiff('было старое слово', 'было новое слово', pieces)?.runs).toEqual([
+            [{ at: 0, length: 5, from: 0 }],
+            [{ at: 0, length: 6, from: 5 }],
+            [{ at: 0, length: 5, from: 5 }],
+            [{ at: 0, length: 6, from: 10 }],
         ]);
     });
 
-    it('should not let a whitespace or a mark the engine dropped shift what follows', () => {
+    it('should not let a blank or a mark the engine passes over shift what follows', () => {
         const older = 'один  два ́три четыре';
         const newer = 'один два ́три пять';
         const pieces = piecesOf(older, newer);
 
-        const { spans = [] } = alignDiff(older, newer, pieces) ?? {};
+        const { runs = [] } = alignDiff(older, newer, pieces) ?? {};
 
-        const removed = spans[pieces.findIndex(({ type }) => type === 'delete')];
-        const added = spans[pieces.findIndex(({ type }) => type === 'insert')];
-        expect(older.slice(removed.fromA, removed.toA)).toBe('четыре');
-        expect(newer.slice(added.fromB, added.toB)).toBe('пять');
+        for (const [index, { type, text }] of pieces.entries()) {
+            const source = type === 'delete' ? older : newer;
+            for (const { at, length, from } of runs[index]) {
+                expect(source.slice(from, from + length)).toBe(text.slice(at, at + length));
+            }
+        }
+        expect(runs.flat().reduce((sum, { length }) => sum + length, 0)).toBeGreaterThan(newer.length - 3);
     });
 
     it('should join what was removed and added side by side into one change', () => {

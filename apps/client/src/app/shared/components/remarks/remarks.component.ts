@@ -1,3 +1,4 @@
+import type { TextChange } from '../../helpers/align-diff';
 import { diffUrl, versionUrl } from '../../helpers/page-kind';
 import { RemarkBarComponent } from './remark-bar/remark-bar.component';
 import { RemarkCardComponent, RemarkLink } from './remark-card/remark-card.component';
@@ -40,7 +41,21 @@ const remarkKey = (id: number): string => `remark-${id}`;
 const draftKey = (id: number): string => `draft-${id}`;
 
 function isSameMark(a: TextMark, b: TextMark | undefined): boolean {
-    return a.key === b?.key && a.label === b.label && a.from === b.from && a.to === b.to && a.isOlder === b.isOlder;
+    return (
+        a.key === b?.key &&
+        a.label === b.label &&
+        a.from === b.from &&
+        a.to === b.to &&
+        a.isOlder === b.isOlder &&
+        isSameLeft(a.unchanged ?? [], b.unchanged ?? [])
+    );
+}
+
+/** Each view of a comparison finds the changes in its own way, and leaves other stretches of the same words. */
+function isSameLeft(a: readonly TextChange[], b: readonly TextChange[]): boolean {
+    return (
+        a.length === b.length && a.every(({ fromA, toA }, index) => fromA === b[index].fromA && toA === b[index].toA)
+    );
 }
 
 /**
@@ -76,7 +91,7 @@ export class RemarksComponent implements OnInit {
     /** The text on the screen the remarks are marked in. */
     readonly surface = input.required<RemarkSurface>();
     /** Two texts side by side leave the list its place beside them on a wider page only. */
-    readonly isByTwoTexts = input(false);
+    readonly isByTwoTexts = input<boolean>(false);
 
     protected readonly store = inject(RemarksStore);
     private readonly injector = inject(Injector);

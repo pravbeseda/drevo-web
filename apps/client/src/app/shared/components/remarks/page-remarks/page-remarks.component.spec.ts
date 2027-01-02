@@ -39,7 +39,7 @@ describe('PageRemarksComponent', () => {
             order: from,
         };
         expect(surface.paint([mark], jest.fn())).toEqual(new Set(['remark-1']));
-        expect(text.querySelector('mark')?.textContent).toBe('сгорел');
+        expect(text.querySelector('[data-testid="remark-mark"]')?.textContent).toBe('сгорел');
         expect(surface.find({ text: 'сгорел', place: { versionId: 700, from, to: from + 6 } })).toBeTruthy();
     });
 });

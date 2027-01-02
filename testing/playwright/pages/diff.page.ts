@@ -21,14 +21,14 @@ export class DiffPage extends BasePage {
     readonly deletedText: Locator = this.cmDiff.locator('.cm-deletedText').first();
     readonly deletedChunks: Locator = this.cmDiff.locator('.cm-deletedChunk');
     readonly deletedChunk: Locator = this.deletedChunks.first();
-    readonly marksInDeletedChunks: Locator = this.deletedChunks.locator('mark');
+    readonly marksInDeletedChunks: Locator = this.deletedChunks.getByTestId('remark-mark');
     readonly changeMarker: Locator = this.cmDiff.locator('.cm-changedLineGutter, .cm-inlineChangedLineGutter').first();
     readonly cmCollapsedLines: Locator = this.cmDiff.locator('.cm-collapsedLines').first();
     // The JsDiff view injects its markup through innerHTML, and the sanitizer strips data-testid from it.
     readonly jsDiffCollapsedLines: Locator = this.jsDiff.locator('.diff-collapsed-lines').first();
 
     /** What holds both texts, whichever view draws them. */
-    readonly texts: Locator = this.page.locator('app-cm-diff-view, app-diff-view');
+    readonly texts: Locator = this.cmDiff.or(this.jsDiff);
     readonly newerColumn: Locator = this.cmDiff.locator('.cm-merge-b');
     readonly olderColumn: Locator = this.cmDiff.locator('.cm-merge-a');
 

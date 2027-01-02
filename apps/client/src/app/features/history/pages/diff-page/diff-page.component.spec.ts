@@ -439,16 +439,18 @@ describe('DiffPageComponent with the remarks on an edit', () => {
             mockLoggerProvider(),
             mockProvider(StorageService),
             ...reviewBlockStubs.providers,
-            { provide: DiffPageDataService, useValue: createMockDataService(mockVersionPairs, undefined, 'news') },
             { provide: RemarksFlagService, useValue: { isOn } },
             { provide: RemarkService, useValue: remarkService },
             mockDraftStorageProvider(),
         ],
     });
 
-    const open = async (list$: Observable<RemarkList> = NEVER): Promise<Spectator<DiffPageComponent>> => {
+    const open = async (
+        list$: Observable<RemarkList> = NEVER,
+        data = createMockDataService(mockVersionPairs, undefined, 'news'),
+    ): Promise<Spectator<DiffPageComponent>> => {
         remarkService.getList.mockReturnValue(list$);
-        const spectator = createComponent();
+        const spectator = createComponent({ providers: [{ provide: DiffPageDataService, useValue: data }] });
         // The code of the remarks comes by a dynamic import, and the editor is made by an effect.
         await new Promise(resolve => setTimeout(resolve, 50));
         spectator.detectChanges();
@@ -463,7 +465,7 @@ describe('DiffPageComponent with the remarks on an edit', () => {
         const spectator = await open();
 
         expect(spectator.query(ComparisonRemarksComponent)).toBeNull();
-        expect(spectator.query('.with-remarks')).toBeNull();
+        expect(spectator.element).not.toHaveClass('with-remarks');
         expect(remarkService.getList).not.toHaveBeenCalled();
     });
 
@@ -473,6 +475,7 @@ describe('DiffPageComponent with the remarks on an edit', () => {
         const spectator = await open();
 
         expect(remarkService.getList).toHaveBeenCalledWith('news', 200);
+        expect(spectator.element).toHaveClass('with-remarks');
         expect(spectator.query(ComparisonRemarksComponent)?.texts()).toEqual({
             older: { versionId: 199, text: 'old content' },
             newer: { versionId: 200, text: 'new content' },
@@ -496,16 +499,44 @@ describe('DiffPageComponent with the remarks on an edit', () => {
         const quote = { text: 'content', place: { versionId: 200, from: 4, to: 11 } };
         const remarks = [createRemark({ versionId: 200, quote })];
         const spectator = await open(of(createRemarkList({ remarks })));
-        expect(spectator.query('app-cm-diff-view mark')).toHaveExactText('content');
+        expect(spectator.query('[data-testid="diff-cm"] [data-testid="remark-mark"]')).toHaveExactText('content');
 
         spectator.component.toggleDiffType();
         spectator.detectChanges();
         await spectator.fixture.whenStable();
-        expect(spectator.query('app-diff-view mark')).toHaveExactText('content');
+        expect(spectator.query('[data-testid="diff-js"] [data-testid="remark-mark"]')).toHaveExactText('content');
 
         spectator.component.toggleDiffType();
         spectator.detectChanges();
         await spectator.fixture.whenStable();
-        expect(spectator.query('app-cm-diff-view mark')).toHaveExactText('content');
+        expect(spectator.query('[data-testid="diff-cm"] [data-testid="remark-mark"]')).toHaveExactText('content');
+    });
+
+    it('should mark what is left of removed words by the changes of the view on the screen', async () => {
+        isOn.set(true);
+        const older = 'Храм построен в 1850 году у реки.';
+        const from = older.indexOf('в 1850');
+        const quote = { text: 'в 1850 году', place: { versionId: 199, from, to: from + 11 } };
+        const pairs: ComparedVersions = {
+            current: { ...mockVersionPairs.current, content: older.replace('1850', '1852') },
+            previous: { ...mockVersionPairs.previous, content: older },
+        };
+        const spectator = await open(
+            of(createRemarkList({ remarks: [createRemark({ versionId: 199, quote })] })),
+            createMockDataService(pairs),
+        );
+        const marked = (): readonly (string | null)[] =>
+            spectator.queryAll('[data-testid="remark-mark"]').map(mark => mark.textContent);
+        expect(marked()).toEqual(['в 185', '0', ' году']);
+
+        spectator.component.toggleDiffType();
+        spectator.detectChanges();
+        await spectator.fixture.whenStable();
+        expect(marked()).toEqual(['в ', '1850', ' году']);
+
+        spectator.component.toggleDiffType();
+        spectator.detectChanges();
+        await spectator.fixture.whenStable();
+        expect(marked()).toEqual(['в 185', '0', ' году']);
     });
 });
