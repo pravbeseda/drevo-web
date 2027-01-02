@@ -1,4 +1,4 @@
-import { DiffViewComponent, DrawnItem, DrawnPiece } from '../../diff-view/diff-view.component';
+import { DiffViewComponent, DrawnItem, DrawnPiece, FoldedLines } from '../../diff-view/diff-view.component';
 import { ComparedTexts, findCompared, quoteOfCompared } from './compared-places';
 import { clearMarks, findMarks, frameMarks, NO_BADGE, paintMark } from './page-marks';
 import { selectedOf, TextChunk } from './page-text';
@@ -103,28 +103,14 @@ export class DiffSurface implements RemarkSurface {
 
     /** Whether any of the mark stands in the folded lines; those did not change, so they are of the newer text. */
     private isFolded(mark: TextMark): boolean {
-        if (!this.view.collapsed()) {
-            return false;
-        }
         const { text } = this.texts.newer;
-        const drawn = this.view
-            .items()
-            .filter(isPiece)
-            .filter(({ type }) => type !== 'delete');
-        return newerPartsOf(mark).some(({ from, to }) => {
-            let read = from;
-            for (const piece of drawn) {
-                const start = piece.from ?? Infinity;
-                const end = start + piece.text.length;
-                if (read < end && start < to) {
-                    if (text.slice(read, start).trim()) {
-                        return true;
-                    }
-                    read = end;
-                }
-            }
-            return text.slice(read, to).trim() !== '';
-        });
+        const folded = this.view.items().filter(isFoldedLines);
+        return newerPartsOf(mark).some(part =>
+            folded.some(
+                ({ from = Infinity, to = 0 }) =>
+                    text.slice(Math.max(from, part.from), Math.min(to, part.to)).trim() !== '',
+            ),
+        );
     }
 }
 
@@ -169,6 +155,10 @@ function* textNodesOf(content: HTMLElement): Generator<Text, undefined> {
     return undefined;
 }
 
+function isFoldedLines(item: DrawnItem): item is FoldedLines {
+    return 'foldedLines' in item;
+}
+
 function isPiece(item: DrawnItem): item is DrawnPiece {
-    return !('foldedLines' in item);
+    return !isFoldedLines(item);
 }

@@ -138,7 +138,9 @@ describe('DiffViewComponent', () => {
                 'delete:Конец',
                 'insert:Финал',
             ]);
-            expect(spectator.component.items()).toContainEqual({ foldedLines: 3 });
+            const from = NEW_TEXT.indexOf('Первая');
+            const to = NEW_TEXT.indexOf('Третья') + 'Третья'.length;
+            expect(spectator.component.items()).toContainEqual({ foldedLines: 3, from, to });
         });
 
         it('should say it of the unfolded lines as well, and draw them', () => {
@@ -161,7 +163,7 @@ describe('DiffViewComponent', () => {
 
             const given = new JsDiffEngine().computeDiff(oldText, newText);
             expect(spectator.component.content()?.textContent).toBe(given.map(({ text }) => text).join(''));
-            expect(spectator.queryAll('.diff-insert, .diff-delete')).toHaveLength(
+            expect(spectator.queryAll('[data-testid="diff-content"] > span')).toHaveLength(
                 given.filter(({ type }) => type !== 'equal').length,
             );
         });

@@ -13,8 +13,6 @@ import { ModerationSidebarActionComponent } from '../../../../shared/components/
 import { DiffViewComponent } from '../../../../shared/components/diff-view/diff-view.component';
 import { ComparisonRemarksComponent } from '../../../../shared/components/remarks/comparison-remarks/comparison-remarks.component';
 import { createRemark, createRemarkList } from '../../../../shared/components/remarks/remarks.testing';
-import { RemarkSurface } from '../../../../shared/components/remarks/remark-text/remark-surface';
-import { RemarksComponent } from '../../../../shared/components/remarks/remarks.component';
 import { RemarkService } from '../../../../services/remarks/remark.service';
 import { RemarksFlagService } from '../../../../services/remarks/remarks-flag.service';
 import { VersionPairComponent } from '../../../../shared/components/version-pair/version-pair.component';
@@ -556,31 +554,20 @@ describe('DiffPageComponent with the remarks on an edit', () => {
         spectator.component.toggleDiffType();
         spectator.detectChanges();
         await spectator.fixture.whenStable();
-        const surface = (): RemarkSurface | undefined => spectator.query(RemarksComponent)?.surface();
-        const markedInNewer = (): readonly number[] =>
-            spectator
-                .queryAll('[data-testid="remark-mark"]')
-                .filter(mark => !mark.closest('.diff-delete'))
-                .map(mark => {
-                    const before = document.createRange();
-                    before.setStart(spectator.query('[data-testid="diff-js"] pre')!, 0);
-                    before.setEndBefore(mark);
-                    const fragment = before.cloneContents();
-                    fragment.querySelectorAll('.diff-delete').forEach(removed => removed.remove());
-                    return fragment.textContent.length;
-                });
-        const expected = (): readonly number[] =>
-            surface()
-                ?.find(quote)
-                ?.unchanged?.map(({ fromB }) => fromB) ?? [];
-        const before = markedInNewer();
-        expect(before).toEqual(expected());
+        /** What is drawn before each mark, the removed words included. */
+        const drawnBeforeMarks = (): readonly string[] =>
+            spectator.queryAll('[data-testid="remark-mark"]').map(mark => {
+                const before = document.createRange();
+                before.setStart(spectator.query('[data-testid="diff-content"]')!, 0);
+                before.setEndBefore(mark);
+                return before.toString();
+            });
+        expect(drawnBeforeMarks()).toEqual(['кот ', 'кот реки ']);
 
         spectator.query(DiffViewComponent)?.toggleEngine();
         spectator.detectChanges();
         await spectator.fixture.whenStable();
 
-        expect(expected()).not.toEqual(before);
-        expect(markedInNewer()).toEqual(expected());
+        expect(drawnBeforeMarks()).toEqual(['кот ', 'кот реки ']);
     });
 });

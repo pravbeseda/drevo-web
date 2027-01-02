@@ -245,6 +245,16 @@ describe('quoteOfCompared', () => {
                 ],
             ],
             [
+                'ве',
+                [
+                    ['equal', 'в пред'],
+                    ['delete', 'д'],
+                    ['delete', ',', 'chosen'],
+                    ['equal', 'ве', 'chosen'],
+                    ['equal', 'рии'],
+                ],
+            ],
+            [
                 'ду',
                 [
                     ['equal', 'в 185'],
@@ -256,9 +266,12 @@ describe('quoteOfCompared', () => {
                     ['insert', 'новом'],
                 ],
             ],
-        ])('should leave the ends alone where a whole word gave way: %s', (words, drawn) => {
-            expect(quoteIn(drawn)).toBe(words);
-        });
+        ])(
+            'should leave the ends alone where no chosen letter is gone out of a word that is left: %s',
+            (words, drawn) => {
+                expect(quoteIn(drawn)).toBe(words);
+            },
+        );
     });
 
     it('should quote the older text when nothing but blanks are chosen in the newer', () => {

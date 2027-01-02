@@ -22,8 +22,11 @@ export interface DrawnPiece extends DiffChange {
 }
 
 /** Unchanged lines drawn as a note of their number. */
-interface FoldedLines {
+export interface FoldedLines {
     readonly foldedLines: number;
+    /** Where the lines stand in the new text. Absent when that is not known. */
+    readonly from?: number;
+    readonly to?: number;
 }
 
 export type DrawnItem = DrawnPiece | FoldedLines;
@@ -118,7 +121,7 @@ export class DiffViewComponent implements OnInit {
 
         for (const segment of this.groupLinesIntoSegments(this.splitIntoLines(pieces))) {
             if (segment.collapsed) {
-                items.push({ foldedLines: segment.lines.length });
+                items.push({ foldedLines: segment.lines.length, ...spanOf(segment.lines.flat()) });
                 needsNewline = false;
                 continue;
             }
@@ -194,6 +197,11 @@ function cutByRuns({ type, text }: DiffChange, runs: readonly AlignedRun[]): rea
     }
     pieces.push({ type, text: text.slice(drawn) });
     return pieces.filter(piece => piece.text);
+}
+
+function spanOf(pieces: readonly DrawnPiece[]): Pick<FoldedLines, 'from' | 'to'> {
+    const placed = pieces.flatMap(({ from, text }) => (from === undefined ? [] : [{ from, to: from + text.length }]));
+    return { from: placed.at(0)?.from, to: placed.at(-1)?.to };
 }
 
 /** One element for what the reader sees as one piece. */

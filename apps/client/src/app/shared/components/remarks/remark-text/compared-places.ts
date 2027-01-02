@@ -78,12 +78,18 @@ function brokenWords(
     newer: string,
     changes: readonly TextChange[],
 ): readonly TextRange[] {
-    return changes
-        .filter(({ fromA, toA }) => fromA < selected.to && selected.from < toA)
-        .flatMap(({ fromA, toA, fromB, toB }) => [
-            ...(isWithinWord(older, fromA) ? [wordAround(newer, fromB)] : []),
-            ...(isWithinWord(older, toA) ? [wordAround(newer, toB)] : []),
-        ]);
+    return changes.flatMap(({ fromA, toA, fromB, toB }) => {
+        const chosen = { from: Math.max(fromA, selected.from), to: Math.min(toA, selected.to) };
+        // Of a stretch as «д,» the letter alone is out of the word, and the comma may be all that is chosen.
+        const isOutOfWord = (at: number): boolean => {
+            const word = wordAround(older, at);
+            return isWithinWord(older, at) && Math.max(word.from, chosen.from) < Math.min(word.to, chosen.to);
+        };
+        return [
+            ...(isOutOfWord(fromA) ? [wordAround(newer, fromB)] : []),
+            ...(isOutOfWord(toA) ? [wordAround(newer, toB)] : []),
+        ];
+    });
 }
 
 function isTouching(a: TextRange, b: TextRange): boolean {

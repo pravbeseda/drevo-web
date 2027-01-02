@@ -144,18 +144,21 @@ describe('DiffSurface', () => {
         expect(spectator.component.collapsed()).toBe(false);
     });
 
-    it('should bring up at once a quote with a mark the engine does not draw', () => {
+    it('should leave the lines folded for a quote in sight, though the engine does not draw a mark in it', () => {
+        const unchanged = '\nПервая\nВторая\nТретья';
         const text = 'а ́кот новый';
-        spectator.setInput({ oldText: 'а ́кот старый', newText: text });
-        unfold();
+        const texts = { older: `а ́кот старый${unchanged}`, newer: `${text}${unchanged}` };
+        spectator.setInput({ oldText: texts.older, newText: texts.newer });
+        spectator.detectChanges();
         surface = new DiffSurface(spectator.component, {
-            older: { versionId: OLDER_ID, text: 'а ́кот старый' },
-            newer: { versionId: NEWER_ID, text },
+            older: { versionId: OLDER_ID, text: texts.older },
+            newer: { versionId: NEWER_ID, text: texts.newer },
         });
         surface.paint([mark('remark-1', { text, place: { versionId: NEWER_ID, from: 0, to: text.length } })], pressed);
 
         surface.show('remark-1');
 
+        expect(spectator.component.collapsed()).toBe(true);
         expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
     });
 
