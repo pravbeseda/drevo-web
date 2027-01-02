@@ -1,6 +1,6 @@
 import { CmDiffEditorComponent, CmDiffMode } from '../cm-diff-editor/cm-diff-editor.component';
 import { SidebarActionComponent } from '../sidebar-action/sidebar-action.component';
-import { ChangeDetectionStrategy, Component, inject, input, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal, viewChild } from '@angular/core';
 import { LoggerService } from '@drevo-web/core';
 
 /** The diff page's diff: the CodeMirror view plus its controls in the page sidebar. */
@@ -22,6 +22,9 @@ export class CmDiffViewComponent {
 
     private readonly logger = inject(LoggerService).withContext('CmDiffViewComponent');
     private readonly editor = viewChild(CmDiffEditorComponent);
+
+    /** See `CmDiffEditorComponent.panes`. */
+    readonly panes = computed(() => this.editor()?.panes());
 
     private readonly _viewMode = signal<CmDiffMode>('unified');
     readonly viewMode = this._viewMode.asReadonly();

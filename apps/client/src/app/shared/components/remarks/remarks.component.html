@@ -96,7 +96,7 @@
                     [remark]="item.remark"
                     [canShow]="isInText(item.key)"
                     [isFocused]="focusedKey() === item.key"
-                    [versionUrl]="item.versionUrl"
+                    [elsewhere]="item.elsewhere"
                     [deletion]="store.deletions().get(item.remark.id)"
                     (shown)="showWords(item.key)"
                     (deleteConfirmed)="store.deleteRemark(item.remark.id)"
@@ -110,9 +110,7 @@
 
 @if (store.list()) {
     <app-remark-text
-        [text]="text()"
-        [markup]="markup()"
-        [versionId]="versionId()"
+        [surface]="surface()"
         [marks]="marks()"
         [focusedKey]="focusedKey()"
         [canChoose]="store.canAdd()"
@@ -122,6 +120,7 @@
 }
 
 <app-remark-bar
+    [class.two-texts]="isByTwoTexts()"
     [words]="store.canAdd() ? chosen()?.text : undefined"
     [shown]="jumpedText()"
     (pointerdown)="holdWords()"

@@ -17,13 +17,13 @@
     [text]="remark().text"
 />
 
-@if (versionUrl(); as url) {
+@if (elsewhere(); as link) {
     <a
         class="remark-card-version"
         data-testid="remark-version-link"
-        [routerLink]="url"
+        [routerLink]="link.url"
     >
-        Открыть версию, к которой написано замечание
+        {{ link.label }}
     </a>
 }
 

@@ -1,0 +1,9 @@
+@if (surface(); as surface) {
+    <app-remarks
+        [kind]="kind()"
+        [versionId]="texts().newer.versionId"
+        [approved]="approved()"
+        [surface]="surface"
+        [isByTwoTexts]="isByTwoTexts()"
+    />
+}

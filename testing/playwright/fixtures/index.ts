@@ -1,5 +1,6 @@
 export { test } from './auth.fixture';
 export { expect } from '@playwright/test';
+export type { RemarkRequests } from './mock-api.fixture';
 export {
     ARTICLES_LIST_RE,
     mockAuthApi,

@@ -26,7 +26,8 @@ export class RemarksPage extends BasePage {
     readonly marks: Locator;
     readonly badges: Locator;
 
-    constructor(page: Page) {
+    /** `text` is what holds the text with the marks: that of a version's page unless another is given. */
+    constructor(page: Page, text: Locator = page.locator('app-wiki-content')) {
         super(page);
         this.list = page.getByTestId('remarks');
         this.count = page.getByTestId('remarks-count');
@@ -43,7 +44,7 @@ export class RemarksPage extends BasePage {
         this.letWordsGoButton = page.getByTestId('remark-bar-cancel');
         this.jumpedTo = page.getByTestId('remark-bar-shown');
         this.toCardButton = page.getByTestId('remark-bar-to-card');
-        this.text = page.locator('app-wiki-content');
+        this.text = text;
         this.marks = this.text.locator('mark');
         this.badges = this.text.locator('.remark-badge');
     }

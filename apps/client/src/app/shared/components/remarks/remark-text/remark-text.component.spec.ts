@@ -1,4 +1,6 @@
-import { RemarkTextComponent, TextMark } from './remark-text.component';
+import { PageSurface } from './page-surface';
+import { TextMark } from './remark-surface';
+import { RemarkTextComponent } from './remark-text.component';
 import { RemarkQuote } from '@drevo-web/shared';
 import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
 
@@ -26,11 +28,12 @@ describe('RemarkTextComponent', () => {
             isDraft: false,
             from,
             to: from + words.length,
+            order: from,
             ...overrides,
         };
     };
     const create = (marks: readonly TextMark[] = []): void => {
-        spectator = createComponent({ props: { text, markup: MARKUP, versionId: 700, marks, canChoose: true } });
+        spectator = createComponent({ props: { surface: new PageSurface(text, MARKUP, 700), marks, canChoose: true } });
         spectator.output('chosen').subscribe(chosen);
         spectator.output('badgePressed').subscribe(pressed);
     };
@@ -191,7 +194,9 @@ describe('RemarkTextComponent', () => {
         it('should cut words longer than the API takes, and not their place', () => {
             const long = 'слово '.repeat(500).trim();
             text.innerHTML = `<p>${long}</p>`;
-            spectator = createComponent({ props: { text, markup: long, versionId: 700, marks: [], canChoose: true } });
+            spectator = createComponent({
+                props: { surface: new PageSurface(text, long, 700), marks: [], canChoose: true },
+            });
             spectator.output('chosen').subscribe(chosen);
 
             getSelection()?.selectAllChildren(text);

@@ -88,9 +88,9 @@ describe('RemarkCardComponent', () => {
         create({ quote: { text: 'сгорел весной' } });
         expect(spectator.query(VERSION_LINK)).toBeNull();
 
-        spectator.setInput('versionUrl', '/articles/5/version/690');
+        spectator.setInput('elsewhere', { url: '/articles/5/version/690', label: 'Открыть ту версию' });
 
-        expect(spectator.query(VERSION_LINK)).toHaveExactTrimmedText('Открыть версию, к которой написано замечание');
+        expect(spectator.query(VERSION_LINK)).toHaveExactTrimmedText('Открыть ту версию');
         expect(spectator.query(VERSION_LINK)).toHaveAttribute('href', '/articles/5/version/690');
     });
 

@@ -109,4 +109,47 @@ describe('DiffViewComponent', () => {
             });
         });
     });
+
+    describe('for whoever marks words in it', () => {
+        const OLD_TEXT = 'Храм построен в 1850 году.\nПервая\nВторая\nТретья\nКонец';
+        const NEW_TEXT = 'Храм построен в 1852 году.\nПервая\nВторая\nТретья\nФинал';
+
+        const placed = (): readonly string[] =>
+            spectator.component
+                .items()
+                .flatMap(item => ('foldedLines' in item || item.from === undefined ? [] : [item]))
+                .map(({ type, text, from = 0 }) => {
+                    const source = type === 'delete' ? OLD_TEXT : NEW_TEXT;
+                    return source.slice(from, from + text.length) === text ? `${type}:${text}` : `misplaced:${text}`;
+                });
+
+        beforeEach(() => {
+            spectator.setInput({ oldText: OLD_TEXT, newText: NEW_TEXT });
+            spectator.detectChanges();
+        });
+
+        it('should say where each piece it draws stands, a removed one in the old text and the rest in the new', () => {
+            expect(placed()).toEqual([
+                'equal:Храм построен в ',
+                'delete:1850',
+                'insert:1852',
+                'equal: году.',
+                'delete:Конец',
+                'insert:Финал',
+            ]);
+            expect(spectator.component.items()).toContainEqual({ foldedLines: 3 });
+        });
+
+        it('should say it of the unfolded lines as well, and draw them', () => {
+            spectator.component.unfold();
+            spectator.detectChanges();
+
+            expect(placed()).toContain('equal: году.\nПервая\nВторая\nТретья\n');
+            expect(spectator.component.content()?.textContent).toContain('Вторая');
+        });
+
+        it('should know what changed between the texts', () => {
+            expect(spectator.component.changes()).toContainEqual({ fromA: 16, toA: 20, fromB: 16, toB: 20 });
+        });
+    });
 });

@@ -7,6 +7,7 @@ import { mockLoggerProvider } from '@drevo-web/core/testing';
 import { expectAny } from '@drevo-web/shared/testing';
 import { ApprovalStatus, RemarkList, RemarkQuote } from '@drevo-web/shared';
 import { provideRouter } from '@angular/router';
+import { PageSurface } from './remark-text/page-surface';
 import { RemarkTextComponent } from './remark-text/remark-text.component';
 import { ModalService } from '@drevo-web/ui/modal';
 import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
@@ -51,7 +52,12 @@ describe('RemarksComponent', () => {
         drafts: readonly RemarkDraft[] = [],
     ): Promise<void> => {
         spectator = createComponent({
-            props: { kind: 'news', versionId: 700, approved: ApprovalStatus.Pending, markup: MARKUP, text },
+            props: {
+                kind: 'news',
+                versionId: 700,
+                approved: ApprovalStatus.Pending,
+                surface: new PageSurface(text, MARKUP, 700),
+            },
         });
         remarkService = spectator.inject(RemarkService);
         draftService = spectator.inject(RemarkDraftService);
@@ -350,6 +356,15 @@ describe('RemarksComponent', () => {
                 'href',
                 '/news/5/version/690',
             );
+        });
+
+        it('should lead a remark on words the edit removed to the comparison that shows them', async () => {
+            const removed = createRemark({ id: 18, versionId: 700, quote: quoteOf('сгорел весной', 690) });
+            await create(of(createRemarkList({ remarks: [removed] })));
+
+            const link = spectator.query('[data-testid="remark-version-link"]');
+            expect(link).toHaveAttribute('href', '/history/news/diff/700/690');
+            expect(link).toHaveExactTrimmedText('Открыть сравнение, где видны эти слова');
         });
 
         it('should not lead to another version for a remark on the whole edit', async () => {

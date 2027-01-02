@@ -1,0 +1,18 @@
+@use 'functions' as *;
+@use 'tokens' as *;
+
+// Where the list of remarks on an edit stands beside the text and not over it. Two texts side by side, which
+// the host tells of by the class `two-texts`, leave it a place on a wider page only.
+@mixin remarks-beside {
+    @container (min-width: #{rem($remarks-beside-min-width)}) {
+        :host(:not(.two-texts)) {
+            @content;
+        }
+    }
+
+    @container (min-width: #{rem($remarks-beside-two-texts-min-width)}) {
+        :host(.two-texts) {
+            @content;
+        }
+    }
+}

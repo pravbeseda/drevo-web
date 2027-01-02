@@ -52,3 +52,24 @@ export const remarkedText = {
             '<p><a class="link-source" href="#fnref1">[1]</a> Летопись прихода, с. 14</p></div></section>',
     ].join('\n'),
 };
+
+const UNCHANGED = Array.from({ length: 40 }, (_, index) => `Абзац ${index + 1}. ${FILLER}`);
+
+/**
+ * Two versions of a text: a figure and a word differ within the second line, the last paragraph is written anew,
+ * and what stands between them did not change and is folded in a comparison.
+ */
+export const comparedTexts = {
+    older: [
+        'Троицкий храм.',
+        'Его построили в 1850 году у старой реки.',
+        ...UNCHANGED,
+        'Сгорел весной, отстроен через двадцать лет.',
+    ].join('\n'),
+    newer: [
+        'Троицкий храм.',
+        'Его построили в 1852 году у реки.',
+        ...UNCHANGED,
+        'Ныне здесь стоит памятный крест, у которого служат молебны.',
+    ].join('\n'),
+};

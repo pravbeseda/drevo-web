@@ -4,8 +4,10 @@ import { ModerationSidebarActionComponent } from '../../../../shared/components/
 import { ReviewBlockComponent } from '../../../../shared/components/review-block/review-block.component';
 import { SidebarActionComponent } from '../../../../shared/components/sidebar-action/sidebar-action.component';
 import { VersionPairComponent } from '../../../../shared/components/version-pair/version-pair.component';
+import { loadRemarks } from '../../../../shared/helpers/load-remarks';
 import { DiffPageDataService } from '../../services/diff-page-data.service';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { NgComponentOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import { LoggerService, StorageService } from '@drevo-web/core';
 import { validateWikiContent, ValidationResult } from '@drevo-web/editor';
 import { ApprovalStatus, ModerationResult, REVIEW_TARGET, SidebarActionPriority } from '@drevo-web/shared';
@@ -21,6 +23,7 @@ const VALID_TYPES: readonly DiffViewType[] = ['cm', 'jsdiff'];
         CmDiffViewComponent,
         DiffViewComponent,
         ModerationSidebarActionComponent,
+        NgComponentOutlet,
         ReviewBlockComponent,
         SidebarActionComponent,
         VersionPairComponent,
@@ -28,6 +31,10 @@ const VALID_TYPES: readonly DiffViewType[] = ['cm', 'jsdiff'];
     templateUrl: './diff-page.component.html',
     styleUrl: './diff-page.component.scss',
     changeDetection: ChangeDetectionStrategy.OnPush,
+    host: {
+        '[class.with-remarks]': '!!remarks()',
+        '[class.two-texts]': 'isByTwoTexts()',
+    },
 })
 export class DiffPageComponent {
     readonly data = inject(DiffPageDataService);
@@ -63,6 +70,31 @@ export class DiffPageComponent {
 
     private readonly _diffType = signal<DiffViewType>(this.loadDiffType());
     readonly diffType = this._diffType.asReadonly();
+
+    private readonly cmView = viewChild(CmDiffViewComponent);
+    private readonly htmlView = viewChild(DiffViewComponent);
+
+    /** The remarks on the edit; their code is loaded only for a reader who has turned them on. */
+    readonly remarks = loadRemarks(
+        async () =>
+            (await import('../../../../shared/components/remarks/comparison-remarks/comparison-remarks.component'))
+                .ComparisonRemarksComponent,
+    );
+    readonly comparedTexts = computed(() => {
+        const pairs = this.data.versionPairs();
+        return (
+            pairs && {
+                older: { versionId: pairs.previous.versionId, text: pairs.previous.content },
+                newer: { versionId: pairs.current.versionId, text: pairs.current.content },
+            }
+        );
+    });
+    /** What the remarks are marked in, once it has drawn the texts. */
+    readonly comparisonView = computed(() => {
+        const htmlView = this.htmlView();
+        return this.cmView()?.panes() ?? (htmlView?.hasTexts() ? htmlView : undefined);
+    });
+    readonly isByTwoTexts = computed(() => this.cmView()?.panes()?.older !== undefined);
 
     onModerated(result: ModerationResult): void {
         this.data.updateCurrentApproval(result.approved, result.comment);
