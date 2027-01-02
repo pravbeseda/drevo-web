@@ -34,6 +34,17 @@ describe('TextInputComponent', () => {
         expect(valueChangedSpy).toHaveBeenCalledWith('test value');
     });
 
+    it.each([
+        [false, 'input'],
+        [true, 'textarea'],
+    ])('should take the focus, multiline: %s', (multiline, element) => {
+        spectator.setInput('multiline', multiline);
+
+        spectator.component.focus();
+
+        expect(spectator.query(element)).toBeFocused();
+    });
+
     it('should implement ControlValueAccessor writeValue', () => {
         spectator.component.writeValue('initial value');
         spectator.detectChanges();

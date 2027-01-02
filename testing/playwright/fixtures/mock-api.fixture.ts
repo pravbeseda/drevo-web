@@ -23,6 +23,7 @@ import {
 import { createForumTopicListResponse, mockForumSections } from '../mocks/forum';
 import { createLinkedHereResponse } from '../mocks/linked-here';
 import { mockNewsSections } from '../mocks/news';
+import { createRemarkDto } from '../mocks/remarks';
 import {
     ArticleCountsDto,
     ArticleHistoryResponseDto,
@@ -39,6 +40,7 @@ import {
     HistoryCountsDto,
     InworkItemDto,
     ModerationResponseDto,
+    NewRemark,
     NewsListResponseDto,
     NewsListSource,
     NewsMetaResponseDto,
@@ -49,6 +51,7 @@ import {
     PictureRequestListResponseDto,
     PicturesListResponseDto,
     PictureUsageDto,
+    RemarkListDto,
     ReviewDto,
     ReviewSummaryDto,
     SaveArticleVersionResponseDto,
@@ -1013,6 +1016,81 @@ export async function mockReviewsSummaryFeatureOff(page: Page): Promise<void> {
     await page.route('**/api/reviews/summary/**', route =>
         route.fulfill({ status: 404, json: apiError('Feature disabled', 'FEATURE_DISABLED') }),
     );
+}
+
+// ---------------------------------------------------------------------------
+// Remarks on an edit
+// ---------------------------------------------------------------------------
+
+const REMARKS_RE = /\/api\/v2\/(?:article|news)-versions\/(\d+)\/remarks$/;
+const REMARK_RE = /\/api\/v2\/edit-remarks\/(\d+)$/;
+
+/** Turn the remarks on in this browser, as a reader has to do for themselves */
+export async function turnRemarksOn(page: Page): Promise<void> {
+    await page.addInitScript(() => localStorage.setItem('drevo-remarks', 'on'));
+}
+
+/** What `mockRemarks` was asked for so far */
+export interface RemarkRequests {
+    /** The ids of the versions whose list was read, in order */
+    readonly read: number[];
+    readonly written: (NewRemark & { readonly versionId: number })[];
+}
+
+/**
+ * Mock the remarks of one edit: every version answers the same list, a POST adds to it as the signed-in
+ * reader and a DELETE takes from it. A remark whose text is a key of `refusals` is refused with its value.
+ */
+export async function mockRemarks(
+    page: Page,
+    initial: RemarkListDto,
+    refusals: Readonly<Record<string, string>> = {},
+): Promise<RemarkRequests> {
+    let list = initial;
+    let lastId = Math.max(0, ...initial.remarks.map(remark => remark.id));
+    const requests: RemarkRequests = { read: [], written: [] };
+
+    await page.route(REMARKS_RE, route => {
+        const versionId = Number(REMARKS_RE.exec(route.request().url())?.[1]);
+        if (route.request().method() === 'GET') {
+            requests.read.push(versionId);
+            return route.fulfill({ json: list });
+        }
+        const remark = route.request().postDataJSON() as NewRemark;
+        requests.written.push({ ...remark, versionId });
+        const refusal = refusals[remark.text];
+        if (refusal) {
+            return fulfillProblem(route, 422, 'Unprocessable Content', {
+                type: 'https://drevo-info.ru/problems/edit-remark-refused',
+                errors: { text: [refusal] },
+            });
+        }
+        lastId += 1;
+        const { text, quote } = remark;
+        const added = createRemarkDto(
+            {
+                text,
+                quote: quote ? { text: quote.text, place: quote.place ?? null } : null,
+                versionId,
+                allowed: ['delete'],
+            },
+            lastId,
+        );
+        list = { ...list, remarks: [...list.remarks, added] };
+        return route.fulfill({ status: 201, json: list });
+    });
+    await page.route(REMARK_RE, route => {
+        const id = Number(REMARK_RE.exec(route.request().url())?.[1]);
+        list = { ...list, remarks: list.remarks.filter(remark => remark.id !== id) };
+        return route.fulfill({ json: list });
+    });
+
+    return requests;
+}
+
+/** Mock the remarks of every version: a server failure */
+export async function mockRemarksError(page: Page): Promise<void> {
+    await page.route(REMARKS_RE, route => fulfillProblem(route, 500, 'Internal Server Error'));
 }
 
 // ---------------------------------------------------------------------------

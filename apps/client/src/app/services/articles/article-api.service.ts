@@ -22,6 +22,7 @@ import {
     RenameArticleResponseDto,
     SaveArticleVersionRequestDto,
     SaveArticleVersionResponseDto,
+    VERSIONS_SEGMENT,
     VersionComparisonDto,
     WikiPreviewRequestDto,
     WikiPreviewResponseDto,
@@ -31,11 +32,6 @@ import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 
 const NOT_FOUND_STATUS = 404;
-/** The route segment of the versions of each page kind in `/api/v2/`. */
-const VERSIONS_SEGMENT: Readonly<Record<PageKind, string>> = {
-    articles: 'article-versions',
-    news: 'news-versions',
-};
 
 /**
  * Low-level API service for article-related HTTP requests.

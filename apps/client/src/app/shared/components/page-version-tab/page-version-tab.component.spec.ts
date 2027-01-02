@@ -2,13 +2,16 @@ import { PageSidebarActionsComponent } from '../page-sidebar-actions/page-sideba
 import { ArticleService } from '../../../services/articles';
 import { PageContext } from '../../services/page-context/page-context';
 import { createRouteSnapshot } from '../../testing/route-testing.helper';
+import { RemarksFlagService } from '../../../services/remarks/remarks-flag.service';
+import { RemarkService } from '../../../services/remarks/remark.service';
 import { createReviewBlockStubs } from '../review-block/review-block.testing';
+import { RemarksComponent } from '../remarks/remarks.component';
 import { UserLinkComponent } from '../user-link/user-link.component';
 import { PageVersionTabComponent } from './page-version-tab.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, provideRouter, Router, UrlSegment } from '@angular/router';
 import { LoggerService } from '@drevo-web/core';
-import { mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
+import { mockDraftStorageProvider, mockLoggerProvider, MockLoggerService } from '@drevo-web/core/testing';
 import { createComponentFactory, Spectator } from '@ngneat/spectator/jest';
 import { signal } from '@angular/core';
 import { ApprovalStatus, ArticleVersion, Review, ReviewStatus } from '@drevo-web/shared';
@@ -415,5 +418,54 @@ describe('PageVersionTabComponent on a news item', () => {
 
         expect(actions?.kind()).toBe('news');
         expect(actions?.editUrl()).toBe('/news/100/version/789/edit');
+    });
+});
+
+describe('PageVersionTabComponent with the remarks on an edit', () => {
+    const reviewBlockStubs = createReviewBlockStubs();
+    const isOn = signal(false);
+    const remarkService = { getList: jest.fn() };
+
+    const createComponent = createComponentFactory({
+        component: PageVersionTabComponent,
+        providers: [
+            provideRouter([]),
+            mockLoggerProvider(),
+            { provide: ArticleService, useValue: { getVersionShow: () => of(mockVersion) } },
+            { provide: PageContext, useValue: { kind: 'news', articleId: signal(100), article: signal(undefined) } },
+            { provide: ActivatedRoute, useValue: routeStub({ versionId: '789' }) },
+            { provide: RemarksFlagService, useValue: { isOn } },
+            { provide: RemarkService, useValue: remarkService },
+            mockDraftStorageProvider(),
+            ...reviewBlockStubs.providers,
+        ],
+    });
+
+    const open = async (): Promise<Spectator<PageVersionTabComponent>> => {
+        remarkService.getList.mockReturnValue(NEVER);
+        const spectator = createComponent();
+        await new Promise(resolve => setTimeout(resolve));
+        spectator.detectChanges();
+        return spectator;
+    };
+
+    beforeEach(() => jest.clearAllMocks());
+
+    it('asks for nothing and shows nothing while they are off', async () => {
+        isOn.set(false);
+
+        const spectator = await open();
+
+        expect(spectator.query(RemarksComponent)).toBeNull();
+        expect(remarkService.getList).not.toHaveBeenCalled();
+    });
+
+    it('shows them beside the version once they are on', async () => {
+        isOn.set(true);
+
+        const spectator = await open();
+
+        expect(spectator.query(RemarksComponent)).toBeTruthy();
+        expect(remarkService.getList).toHaveBeenCalledWith('news', 789);
     });
 });

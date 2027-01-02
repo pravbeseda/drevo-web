@@ -1,0 +1,12 @@
+@for (segment of segments(); track $index) {
+    @if (segment.href) {
+        <a
+            [href]="segment.href"
+            target="_blank"
+            rel="noopener noreferrer nofollow"
+            [textContent]="segment.text"
+        ></a>
+    } @else {
+        <span [textContent]="segment.text"></span>
+    }
+}

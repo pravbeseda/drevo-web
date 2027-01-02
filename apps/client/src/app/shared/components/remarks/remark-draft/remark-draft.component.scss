@@ -1,0 +1,22 @@
+@use 'index' as *;
+
+:host {
+    display: flex;
+    flex-direction: column;
+    gap: $remark-gap;
+    padding: $remark-padding-v $remark-padding-h;
+    border: 1px dashed var(--themed-link-color);
+    border-radius: $panel-border-radius;
+    background: var(--themed-primary-bg);
+}
+
+.remark-draft-refusal {
+    margin: 0;
+    color: var(--themed-text-error);
+}
+
+.remark-draft-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $remark-gap;
+}

@@ -1,0 +1,47 @@
+<app-remark-quote [quote]="draft().quote" />
+
+<ui-text-input
+    data-testid="remark-draft-text"
+    label="Что поправить"
+    placeholder="Одно замечание - одна просьба"
+    [multiline]="true"
+    [autoHeight]="true"
+    [rows]="2"
+    [maxRows]="12"
+    [readonly]="draft().isSending"
+    [value]="draft().text"
+    (valueChanged)="textChanged.emit($event)"
+/>
+
+@if (draft().refusal; as refusal) {
+    <p
+        class="remark-draft-refusal"
+        role="alert"
+        data-testid="remark-draft-refusal"
+    >
+        {{ refusal }}
+    </p>
+}
+
+<div class="remark-draft-actions">
+    @if (canPublish()) {
+        <ui-button
+            testId="remark-draft-publish"
+            variant="outlined"
+            accent="primary"
+            [disabled]="isEmpty()"
+            [loading]="draft().isSending"
+            (click)="published.emit()"
+        >
+            Опубликовать
+        </ui-button>
+    }
+    <ui-button
+        testId="remark-draft-remove"
+        variant="text"
+        [disabled]="draft().isSending"
+        (click)="removed.emit()"
+    >
+        Удалить черновик
+    </ui-button>
+</div>

@@ -1,0 +1,63 @@
+<div class="remark-card-header">
+    <span class="remark-card-number">№ {{ remark().number }}</span>
+    @if (remark().author; as author) {
+        <app-user-link [name]="author" />
+    }
+    <span>{{ remark().writtenAt | formatDate }}</span>
+</div>
+
+<app-remark-quote [quote]="remark().quote" />
+
+<app-comment-text
+    data-testid="remark-text"
+    [text]="remark().text"
+/>
+
+@if (canDelete()) {
+    @if (isAsking()) {
+        <p
+            class="remark-card-question"
+            data-testid="remark-delete-question"
+        >
+            Удалить замечание совсем? На него ещё никто не ответил.
+        </p>
+        <div class="remark-card-actions">
+            <ui-button
+                testId="remark-delete-confirm"
+                accent="danger"
+                [loading]="isDeleting()"
+                (click)="deleteConfirmed.emit()"
+            >
+                Удалить
+            </ui-button>
+            <ui-button
+                testId="remark-delete-cancel"
+                variant="text"
+                [disabled]="isDeleting()"
+                (click)="isAsking.set(false)"
+            >
+                Не надо
+            </ui-button>
+        </div>
+    } @else {
+        <div class="remark-card-actions">
+            <ui-button
+                testId="remark-delete"
+                variant="text"
+                (click)="isAsking.set(true)"
+            >
+                Удалить
+            </ui-button>
+        </div>
+    }
+}
+
+@if (deletion()?.refusal; as refusal) {
+    <p
+        class="remark-card-refusal"
+        role="alert"
+        data-testid="remark-delete-refusal"
+    >
+        {{ refusal }}
+    </p>
+}

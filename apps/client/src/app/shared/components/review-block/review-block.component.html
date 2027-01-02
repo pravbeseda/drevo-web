@@ -105,21 +105,10 @@
                                         />
                                     }
                                 </div>
-                                <p class="review-cmt-text">
-                                    @for (segment of item.segments; track $index) {
-                                        @if (segment.href) {
-                                            <a
-                                                [href]="segment.href"
-                                                target="_blank"
-                                                rel="noopener noreferrer nofollow"
-                                            >
-                                                {{ segment.text }}
-                                            </a>
-                                        } @else {
-                                            {{ segment.text }}
-                                        }
-                                    }
-                                </p>
+                                <app-comment-text
+                                    class="review-cmt-text"
+                                    [text]="item.review.comment"
+                                />
                             </li>
                         }
                     </ul>
